@@ -144,3 +144,89 @@ def test_api_jobs_includes_classification_fields():
     for key in ["job_category", "job_subcategory", "job_level", "classification_source"]:
         assert key in first
 
+
+def test_rule_based_classifier_real_world_regression_guards():
+    """Verify title-first precedence and immunity to Khmer 'ជ្រើសរើសបុគ្គលិក' / HR emails / logistics company names."""
+    # 1. Khmer hiring header 'ជ្រើសរើសបុគ្គលិក' + 'hr@' must NOT turn an assistant chef into Human Resources
+    chef = rule_based_classify(
+        title="ជំនួយការចុងភៅ",
+        description="ដំណឹងជ្រើសរើសបុគ្គលិក ជំនួយការចុងភៅ អ៊ីមែល hr@school.edu.kh",
+        company="Cambodia Hiring Organization",
+    )
+    assert chef["job_category"] == "Hospitality & Tourism"
+
+    # 2. Company name containing 'LOGISTICS' must NOT override 'UX/UI Designer'
+    ux = rule_based_classify(
+        title="UX/UI Designer",
+        description="Monday to Saturday. Telegram: https://t.me/hrvts",
+        company="VTS LOGISTICS SERVICE SOLUTIONS",
+    )
+    assert ux["job_category"] == "Information Technology"
+    assert ux["job_subcategory"] == "UI/UX Design"
+
+    # 3. 'Chinese Translator' at a software company must NOT become Information Technology
+    trans = rule_based_classify(
+        title="Chinese Translator",
+        description="Translate documents cleanly between Chinese and Khmer.",
+        company="VTECH Software Development",
+    )
+    assert trans["job_category"] == "Administration"
+
+    # 4. Event 'Expand your network' must NOT turn Booth Assistant into IT Network Administration
+    booth = rule_based_classify(
+        title="Booth Assistant",
+        description="Gain volunteer experience and expand your network at our forum.",
+        company="VIYA Cambodia",
+    )
+    assert booth["job_category"] != "Information Technology"
+
+    # 5. 'Backend' title mentioning 'mobile application' in description stays Backend Development
+    backend = rule_based_classify(
+        title="Senior Digital Backend Development Officer (JAVA Springboot)",
+        description="Develop APIs used by frontend developers and mobile application developers.",
+        company="KB PRASAC Bank",
+    )
+    assert backend["job_category"] == "Information Technology"
+    assert backend["job_subcategory"] == "Backend Development"
+
+    # 6. 'Salon Manager Assistant' must NOT become senior Manager level
+    asst = rule_based_classify(
+        title="Salon Manager Assistant",
+        description="Support daily salon operations.",
+        company="Local Salon",
+    )
+    assert asst["job_level"] != "Manager"
+
+
+def test_classify_job_minilm_fallback_and_generic_guard():
+    """Unseen specific roles fall back to local MiniLM, while generic placeholders stay Unknown."""
+    with patch("app.services.job_classifier.JEV_API_KEY", ""):
+        # Unseen specific NGO/development role (rule returns Unknown) -> MiniLM fills Administration
+        ngo_res = classify_job(
+            title="Human Rights Intern",
+            description="Looking to gain practical experience in human rights, international development, and UN policy work.",
+            company="United Nations Human Rights",
+        )
+        assert ngo_res["classification_source"] == "minilm"
+        assert ngo_res["job_category"] == "Administration"
+        assert ngo_res["classification_confidence"] >= 0.70
+
+        # Generic placeholder without clear domain signal stays Unknown
+        generic_res = classify_job(
+            title="General Vacancy",
+            description="Please contact office for details.",
+            company="Local Shop",
+        )
+        assert generic_res["job_category"] == "Unknown"
+        assert generic_res["classification_source"] == "rule"
+
+        # Graceful degradation if local MiniLM fails to load
+        with patch("app.services.job_classifier._get_minilm_model", return_value=None):
+            no_ml_res = classify_job(
+                title="Human Rights Intern",
+                description="Looking to gain practical experience in human rights, international development, and UN policy work.",
+                company="United Nations Human Rights",
+            )
+            assert no_ml_res["job_category"] == "Unknown"
+            assert no_ml_res["classification_source"] == "rule"
+

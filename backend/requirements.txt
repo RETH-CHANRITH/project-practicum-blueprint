@@ -15,6 +15,6 @@ requests>=2.31.0
 httpx>=0.27.0
 pytest>=8.0.0
 # Semantic embedding model — paraphrase-multilingual-MiniLM-L12-v2
-# supports both English and Khmer (Unicode-based tokenization)
+# 50+ languages natively; Khmer postings rely on English technical tokens/aliases
 sentence-transformers>=3.0.0
 rapidfuzz>=3.0.0

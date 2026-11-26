@@ -1,3 +1,4 @@
+
 """
 backend/tests/test_recommendations.py
 =======================================
@@ -662,8 +663,9 @@ class TestThesisRecommendationHardening:
         assert normalize_skill("postgres") == "postgresql"
 
         # Direct coverage verification with aliases
-        cov = _compute_skill_coverage({"ReactJS", "Node.js"}, {"react.js", "postgres"})
-        assert cov == 0.5  # react.js matches ReactJS
+        assert normalize_skill("REST API") == normalize_skill("REST APIs")
+        cov = _compute_skill_coverage({"ReactJS", "Node.js", "REST API"}, {"react.js", "postgres", "REST APIs"})
+        assert math.isclose(cov, 2 / 3, abs_tol=1e-4)  # react.js + REST APIs match
 
     def test_min_ranking_filter(self):
         """

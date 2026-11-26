@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "JobMatch API Collection",
-    "description": "API Test Collection covering all EP-01 to EP-13 endpoints for Phase 3",
+    "description": "API Test Collection covering EP-01 to EP-20, INGEST, Company Resolution, and Admin Stats",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -87,7 +87,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"full_name\": \"Dara Sok\",\n  \"education\": \"Bachelor of Computer Science\",\n  \"experience_level\": \"entry\",\n  \"preferred_role\": \"Mobile Developer\",\n  \"preferred_location\": \"Phnom Penh\",\n  \"expected_salary\": 800.00,\n  \"skill_ids\": [1, 2, 3]\n}"
+          "raw": "{\n  \"full_name\": \"Dara Sok\",\n  \"education\": \"Bachelor of Computer Science\",\n  \"experience_level\": \"entry\",\n  \"preferred_role\": \"Mobile Developer\",\n  \"preferred_location\": \"Phnom Penh\",\n  \"expected_salary\": 800.00,\n  \"skills\": [\"Flutter\", \"Dart\", \"REST API\"]\n}"
         },
         "url": {
           "raw": "{{baseUrl}}/api/v1/profile",
@@ -114,13 +114,13 @@
         "method": "GET",
         "header": [],
         "url": {
-          "raw": "{{baseUrl}}/api/v1/jobs?q=Flutter&location=Phnom+Penh&page=1&limit=20",
+          "raw": "{{baseUrl}}/api/v1/jobs?search=Flutter&location=Phnom+Penh&skip=0&limit=20",
           "host": ["{{baseUrl}}"],
           "path": ["api", "v1", "jobs"],
           "query": [
-            {"key": "q", "value": "Flutter"},
+            {"key": "search", "value": "Flutter"},
             {"key": "location", "value": "Phnom Penh"},
-            {"key": "page", "value": "1"},
+            {"key": "skip", "value": "0"},
             {"key": "limit", "value": "20"}
           ]
         }
@@ -246,6 +246,116 @@
           "raw": "{{baseUrl}}/api/v1/auth/otp/verify",
           "host": ["{{baseUrl}}"],
           "path": ["api", "v1", "auth", "otp", "verify"]
+        }
+      }
+    },
+    {
+      "name": "EP-16 List Sources",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/sources",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "sources"]
+        }
+      }
+    },
+    {
+      "name": "EP-17 Get Source Detail",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/sources/1",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "sources", "1"]
+        }
+      }
+    },
+    {
+      "name": "EP-18 List Companies",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/companies",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "companies"]
+        }
+      }
+    },
+    {
+      "name": "EP-19 Get Company Detail",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/companies/1",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "companies", "1"]
+        }
+      }
+    },
+    {
+      "name": "EP-20 Get Company Jobs",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/companies/1/jobs",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "companies", "1", "jobs"]
+        }
+      }
+    },
+    {
+      "name": "Resolve Company Name",
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "Content-Type", "value": "application/json"}
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"raw_name\": \"ABA Bank (Cambodia) Plc.\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/companies/resolve",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "companies", "resolve"]
+        }
+      }
+    },
+    {
+      "name": "Ingest Job Listing",
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "Content-Type", "value": "application/json"}
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Junior Flutter Developer\",\n  \"company\": \"TechKhmer Solutions\",\n  \"location\": \"Phnom Penh\",\n  \"description\": \"Looking for a Junior Flutter Developer in Phnom Penh.\",\n  \"source\": \"Telegram\",\n  \"source_url\": \"https://t.me/techkhmer/999\",\n  \"job_type\": \"full-time\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/jobs/ingest",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "jobs", "ingest"]
+        }
+      }
+    },
+    {
+      "name": "Admin Dashboard Stats",
+      "request": {
+        "method": "GET",
+        "header": [
+          {"key": "Authorization", "value": "Bearer {{token}}"}
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/admin/stats",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "admin", "stats"]
         }
       }
     }

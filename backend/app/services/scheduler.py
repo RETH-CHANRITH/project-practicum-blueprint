@@ -82,12 +82,14 @@ def _execute_scrape_sync() -> Dict[str, Any]:
     sources_scraped: List[str] = []
 
     try:
-        # --- 1. Telegram Channels ---
+        # --- 1. Telegram Channels (active Source records + existing Telegram listings) ---
+        from app.models.models import Source
         seed_channels = {"internshipscambodia"}
+        active_tg_sources = db.query(Source.url).filter(Source.platform_type == "telegram", Source.is_active == True).all()
         tg_jobs = db.query(JobListing.source_url).filter(JobListing.source == "Telegram").all()
-        for row in tg_jobs:
+        for row in active_tg_sources + tg_jobs:
             url = row[0] or ""
-            match = re.search(r't\.me/(?:s/)?([^/]+)', url)
+            match = re.search(r't\.me/(?:s/)?([^/?]+)', url)
             if match:
                 seed_channels.add(match.group(1).lstrip("@"))
 

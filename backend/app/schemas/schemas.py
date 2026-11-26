@@ -253,7 +253,7 @@ class RecommendationItemResponse(BaseModel):
 class ScrapeRequest(BaseModel):
     source: str = Field(
         default="all",
-        description="Target source: 'all', 'telegram', 'khmer24', 'bongthom', 'jobnet', 'cambojob', 'workingna', or specific channel name."
+        description="Target source: 'all', 'linkedin', 'linkedin:<keyword>', 'telegram', 'khmer24', 'bongthom', 'jobnet', 'cambojob', 'workingna', specific channel name, or web URL."
     )
     dry_run: bool = Field(
         default=False,
@@ -268,6 +268,7 @@ class ScrapeResponse(BaseModel):
     total_jobs: int
     channel: Optional[str] = None
     saved_job: Optional[Dict[str, Any]] = None
+    message: Optional[str] = None
 
 class AdminStatsResponse(BaseModel):
     total_candidates: int

@@ -17,9 +17,9 @@ Update this section whenever you work on a phase. Your advisor reads it to follo
 
 | | |
 |---|---|
-| Now working on | Phase 6 — Frontend Client & Integration |
+| Now working on | Phase 5 — Backend Hardening & QA (preparing Phase 6 — Flutter Client) |
 | Blockers | None |
-| Last updated | 2026-11-10 |
+| Last updated | 2026-11-27 |
 
 | Phase | Planned due | Status | Submitted on |
 |---|---|---|---|
@@ -41,6 +41,8 @@ Status values: Not started · In progress · Submitted · Rework needed
 | Figma file | [Figma Design Canvas](https://www.figma.com/design/WzpxtrgeDvPQbwbw0XwyFt/MATCH-JOB?node-id=0-1&t=hzv0ZKwELP0s4A3C-1) |
 | Figma prototype | [Figma Interactive Prototype](https://www.figma.com/proto/WzpxtrgeDvPQbwbw0XwyFt/MATCH-JOB?node-id=0-1&t=hzv0ZKwELP0s4A3C-1) |
 | Interactive ERD | [Interactive Database ERD Canvas](https://claude.ai/artifact/L3Acd5cYvVLHfjumXQkZ3P) |
+| pgAdmin 4 (Teacher) | http://localhost:5050 (`chanrith@jobmatch.com` / `chanrith_1280`) |
+| Adminer Web UI (Mine) | http://localhost:8080 (`chanrith_db` / `chanrith_1280`) |
 | Alpha demo video | |
 | Thesis | |
 | Defense slides | |
@@ -61,7 +63,7 @@ alembic upgrade head
 # 4. Start the FastAPI backend server (port 8000)
 uvicorn main:app --reload --port 8000
 
-# 5. Run the complete test suite (88 automated tests)
+# 5. Run the complete test suite (108 automated tests)
 PYTHONPATH=. tests/venv/bin/pytest tests/ -v
 ```
 

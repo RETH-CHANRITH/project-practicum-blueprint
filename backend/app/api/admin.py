@@ -54,7 +54,11 @@ def get_admin_stats(
     )
 
 from app.services.importer import import_from_json_file
-from app.services.scraper import scrape_and_ingest_telegram, scrape_and_ingest_web_url
+from app.services.scraper import (
+    scrape_and_ingest_telegram,
+    scrape_and_ingest_web_url,
+    scrape_and_ingest_linkedin,
+)
 import os
 
 @router.post("/scrape", response_model=ScrapeResponse, status_code=status.HTTP_200_OK)
@@ -65,7 +69,8 @@ def trigger_scrape(
 ):
     """
     EP-13: Trigger live data ingestion from specified sources:
-    - Web job URL (e.g. https://www.bongthom.com/job/123 or any job posting)
+    - Public LinkedIn Cambodia ('linkedin', 'linkedin:developer', or LinkedIn search URL)
+    - Web job URL (e.g. https://www.bongthom.com/job/123 or public LinkedIn job view URL)
     - Telegram channel / URL (e.g. 'internshipscambodia', '@channel', 'https://t.me/s/...')
     - Historical dataset ('khmer24', 'bongthom', 'jobnet', 'cambojob', etc.)
     Admin privileges required.
@@ -74,9 +79,50 @@ def trigger_scrape(
     src_lower = src_clean.lower()
     poc_dir = "/Users/microstore/Documents/RUPP_YEAR_4/PP/POC"
 
-    # 1. Direct Web Scraping: When a web URL is passed (http:// or https:// not t.me)
+    # 1. Public LinkedIn Cambodia guest scraper ('linkedin', 'linkedin:<keywords>', or search URL)
+    if (
+        src_lower == "linkedin"
+        or src_lower.startswith("linkedin:")
+        or "linkedin.com/jobs/search" in src_lower
+    ):
+        keywords = None
+        search_url = None
+        if src_lower.startswith("linkedin:"):
+            keywords = src_clean.split(":", 1)[1].strip() or None
+        elif "linkedin.com/jobs/search" in src_lower:
+            search_url = src_clean
+
+        li_res = scrape_and_ingest_linkedin(
+            db=db,
+            keywords=keywords,
+            search_url=search_url,
+            dry_run=request.dry_run,
+        )
+        return ScrapeResponse(
+            status=li_res.get("status", "success"),
+            source="LinkedIn",
+            new_jobs_added=li_res.get("new_jobs_added", 0),
+            duplicates_skipped=li_res.get("duplicates_skipped", 0),
+            total_jobs=li_res.get("total_jobs", db.query(JobListing).count()),
+            channel=None,
+            saved_job=li_res.get("job"),
+            message=li_res.get("message"),
+        )
+
+    # 2. Direct Web Scraping: When a web URL is passed (http:// or https:// not t.me)
     if (src_lower.startswith("http://") or src_lower.startswith("https://")) and "t.me" not in src_lower:
-        web_res = scrape_and_ingest_web_url(db=db, web_url=src_clean)
+        try:
+            web_res = scrape_and_ingest_web_url(db=db, web_url=src_clean)
+        except Exception as exc:
+            return ScrapeResponse(
+                status="error",
+                source="Web",
+                new_jobs_added=0,
+                duplicates_skipped=0,
+                total_jobs=db.query(JobListing).count(),
+                channel=None,
+                message=f"Could not fetch URL cleanly: {exc}",
+            )
         return ScrapeResponse(
             status=web_res.get("status", "success"),
             source=web_res.get("source", "Web"),
@@ -84,7 +130,8 @@ def trigger_scrape(
             duplicates_skipped=web_res.get("duplicates_skipped", 0),
             total_jobs=web_res.get("total_jobs", db.query(JobListing).count()),
             channel=None,
-            saved_job=web_res.get("job")
+            saved_job=web_res.get("job"),
+            message=web_res.get("message"),
         )
 
     # 2. Local POC dataset imports (if file exists)
@@ -106,17 +153,27 @@ def trigger_scrape(
             matched_key = key
             break
 
-    if matched_key and os.path.exists(os.path.join(poc_dir, source_files[matched_key])):
+    if matched_key:
         filepath = os.path.join(poc_dir, source_files[matched_key])
-        res = import_from_json_file(db, filepath, dry_run=request.dry_run)
-        total_jobs = db.query(JobListing).count()
+        if os.path.exists(filepath):
+            res = import_from_json_file(db, filepath, dry_run=request.dry_run)
+            total_jobs = db.query(JobListing).count()
+            return ScrapeResponse(
+                status="completed" if not request.dry_run else "dry_run",
+                source=matched_key.capitalize(),
+                new_jobs_added=res["inserted"],
+                duplicates_skipped=res["updated"],
+                total_jobs=total_jobs,
+                channel=None
+            )
         return ScrapeResponse(
-            status="completed" if not request.dry_run else "dry_run",
+            status="unavailable",
             source=matched_key.capitalize(),
-            new_jobs_added=res["inserted"],
-            duplicates_skipped=res["updated"],
-            total_jobs=total_jobs,
-            channel=None
+            new_jobs_added=0,
+            duplicates_skipped=0,
+            total_jobs=db.query(JobListing).count(),
+            channel=None,
+            message=f"Local dataset file {source_files[matched_key]} not found; provide a live job URL or Telegram channel instead.",
         )
 
     # 3. Default to live Telegram scraping
@@ -125,7 +182,7 @@ def trigger_scrape(
         status=tg_result.get("status", "success"),
         source="Telegram",
         new_jobs_added=tg_result.get("new_jobs_added", 0),
-        duplicates_skipped=0,
+        duplicates_skipped=tg_result.get("duplicates_skipped", 0),
         total_jobs=tg_result.get("total_jobs", db.query(JobListing).count()),
         channel=tg_result.get("channel")
     )

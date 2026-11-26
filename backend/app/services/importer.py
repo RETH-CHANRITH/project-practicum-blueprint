@@ -26,8 +26,15 @@ from datetime import datetime, date, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session
-from app.models.models import JobListing, Skill, JobSkill
-from app.services.job_classifier import classify_job
+from app.models.models import JobListing, Skill, JobSkill, Source
+from app.services.job_classifier import (
+    classify_job,
+    canonicalize_experience_level as _canonical_exp_level,
+    normalize_job_type as _shared_normalize_job_type,
+    normalize_work_arrangement as _shared_normalize_work_arrangement,
+)
+from app.services.dedup_manager import compute_dedup_hash, save_job_with_dedup
+from app.services.scraper import _normalize_location as _shared_normalize_province, _parse_salary_from_text
 
 logger = logging.getLogger(__name__)
 
@@ -66,28 +73,33 @@ def parse_safe_date(val: Any) -> Optional[date]:
     return None
 
 def normalize_location(loc_raw: Optional[str]) -> str:
-    """Standardize location string and handle translations."""
+    """Standardize location string across all 25 Cambodian provinces and common Chinese names."""
     if not loc_raw:
         return "Phnom Penh"
     loc = str(loc_raw).strip()
     for ch, en in CHINESE_LOCATION_MAP.items():
         loc = loc.replace(ch, en)
-    # Common standardizations
-    if "phnom penh" in loc.lower():
-        return "Phnom Penh"
-    if "siem reap" in loc.lower():
-        return "Siem Reap"
-    if "sihanouk" in loc.lower():
-        return "Sihanoukville"
+    norm_cambodia = _shared_normalize_province(loc.lower())
+    # Keep non-Cambodian freeform strings if no Cambodian province matched unless generic/Phnom Penh
+    if norm_cambodia != "Phnom Penh, Cambodia" or any(k in loc.lower() for k in ("phnom penh", "phnompenh", "cambodia", "pp")):
+        return norm_cambodia.replace(", Cambodia", "").strip()
     return loc[:250].strip() or "Phnom Penh"
 
+_JS_GARBAGE_RE = re.compile(
+    r'\(\s*function\s*\(|window\.__cf|contentDocument|createElement\s*\(|<script|</script>',
+    re.IGNORECASE,
+)
+
+
 def normalize_company(comp_raw: Optional[str]) -> str:
-    """Clean and constrain company name."""
+    """Clean, sanitize JS/script noise, and constrain company name to PostgreSQL column width."""
     if not comp_raw:
         return "Confidential / Hiring Organization"
     comp = str(comp_raw).strip().replace("\n", " ")
     comp = re.sub(r"\s+", " ", comp)
-    return comp[:250] or "Confidential / Hiring Organization"
+    if _JS_GARBAGE_RE.search(comp):
+        return "Confidential / Hiring Organization"
+    return comp[:195] or "Confidential / Hiring Organization"
 
 def normalize_title(title_raw: Optional[str]) -> str:
     """Clean title string."""
@@ -98,32 +110,12 @@ def normalize_title(title_raw: Optional[str]) -> str:
     return t[:200]
 
 def normalize_job_type(job_type_raw: Optional[str], text_context: str = "") -> str:
-    """Determine standardized job type (snake_case values)."""
-    combined = f"{job_type_raw or ''} {text_context}".lower()
-    if "intern" in combined:
-        return "internship"
-    if "part" in combined and "time" in combined:
-        return "part_time"
-    if "contract" in combined or "temporary" in combined:
-        return "contract"
-    if "freelance" in combined:
-        return "freelance"
-    return "full_time"
+    """Delegate standardized snake_case job type normalization to shared helper."""
+    return _shared_normalize_job_type(job_type_raw=job_type_raw, text=text_context)
 
 def normalize_experience_level(level_raw: Optional[str], seniority_raw: Optional[str], title: str = "") -> str:
-    """Determine standardized experience level."""
-    combined = f"{level_raw or ''} {seniority_raw or ''} {title}".lower()
-    if "intern" in combined or "student" in combined or "fresh" in combined or "entry" in combined:
-        return "entry"
-    if "junior" in combined:
-        return "junior"
-    if "senior" in combined or "lead" in combined or "principal" in combined:
-        return "senior"
-    if "manager" in combined or "director" in combined or "head" in combined:
-        return "manager"
-    if "mid" in combined:
-        return "mid"
-    return "entry"
+    """Delegate canonical experience level normalization to shared helper."""
+    return _canonical_exp_level(level_raw=level_raw, seniority_raw=seniority_raw, title=title)
 
 def normalize_source_name(source_raw: Optional[str], url: str = "") -> str:
     """Return a clean standardized source name."""
@@ -256,8 +248,12 @@ def import_jobs_from_records(
                 is_negotiable = bool(salary_data.get("negotiable", False))
                 salary_currency = str(salary_data.get("currency") or "USD")[:10]
             elif isinstance(salary_data, str):
-                if "negotiable" in salary_data.lower():
-                    is_negotiable = True
+                s_min, s_max, s_curr, s_per, s_neg = _parse_salary_from_text(salary_data)
+                salary_min = s_min
+                salary_max = s_max
+                salary_currency = s_curr
+                is_negotiable = s_neg
+                item.setdefault("salary_period", s_per)
 
             # Job type & level
             insights = item.get("insights") or {}
@@ -278,17 +274,12 @@ def import_jobs_from_records(
                 or item.get("work_type")
                 or item.get("remote")
             )
-            work_arrangement = None
-            if work_arr_raw:
-                wa = str(work_arr_raw).lower().strip()
-                if "remote" in wa:
-                    work_arrangement = "remote"
-                elif "hybrid" in wa:
-                    work_arrangement = "hybrid"
-                elif "on-site" in wa or "onsite" in wa or "office" in wa:
-                    work_arrangement = "on-site"
-                else:
-                    work_arrangement = str(work_arr_raw)[:50]
+            work_arrangement = _shared_normalize_work_arrangement(
+                raw_val=str(work_arr_raw) if work_arr_raw is not None else None,
+                title=clean_title,
+                text=full_description,
+                default="on-site",
+            )
 
             # Application URL (direct apply link, may differ from source_url)
             application_url = str(item.get("application_url") or "").strip() or None
@@ -340,17 +331,18 @@ def import_jobs_from_records(
                 else:
                     salary_period = "monthly"
 
-            # Dedup hash — SHA-256 of normalized title|company|location (more collision-resistant)
-            dedup_raw = f"{clean_title.lower()}|{company.lower()}|{location.lower()}"
-            dedup_hash = hashlib.sha256(dedup_raw.encode("utf-8")).hexdigest()[:64]
+            # Unified canonical dedup hash across all sources
+            dedup_hash = compute_dedup_hash(clean_title, company, normalized_location)
 
             # Scraped timestamp
             now_utc = datetime.now(timezone.utc)
 
-            # Source name
+            # Source name & source_id lookup
             source_name = normalize_source_name(item.get("source") or source_label, clean_url)
+            source_obj = db.query(Source).filter(Source.name.ilike(source_name)).first()
+            source_id = source_obj.id if source_obj else None
 
-            # Check existing for idempotency / deduplication
+            # Check existing for dry-run / idempotency
             existing = db.query(JobListing).filter(JobListing.source_url == clean_url).first()
 
             if dry_run:
@@ -372,96 +364,50 @@ def import_jobs_from_records(
             job_level_val = classification.get("job_level", "Unknown")
             class_conf_val = classification.get("classification_confidence")
             class_source_val = classification.get("classification_source", "rule")
-            if not work_arrangement and classification.get("work_arrangement") != "Unknown":
-                work_arrangement = classification.get("work_arrangement")
+            if not (pos_info.get("level") or insights.get("seniority")) and job_level_val != "Unknown":
+                experience_level = _canonical_exp_level(job_level_val, title=clean_title, fallback=experience_level)
+            work_arrangement = _shared_normalize_work_arrangement(
+                raw_val=classification.get("work_arrangement"),
+                default=work_arrangement,
+            )
 
-            if existing:
-                # Update existing record
-                existing.title = clean_title
-                existing.company = company
-                existing.location = location
-                existing.description = full_description
-                existing.job_type = job_type
-                existing.experience_level = experience_level
-                existing.job_category = job_category_val
-                existing.job_subcategory = job_subcategory_val
-                existing.job_level = job_level_val
-                existing.classification_confidence = class_conf_val
-                existing.classification_source = class_source_val
-                if salary_min is not None:
-                    existing.salary_min = salary_min
-                if salary_max is not None:
-                    existing.salary_max = salary_max
-                existing.is_negotiable = is_negotiable
-                if posted_date:
-                    existing.posted_at = posted_date
-                if deadline_date:
-                    existing.deadline = deadline_date
-                existing.is_active = True
-                existing.status = "active"
-                existing.scraped_at = now_utc
-                existing.dedup_hash = dedup_hash
-                existing.salary_period = salary_period
-                if work_arrangement:
-                    existing.work_arrangement = work_arrangement
-                if application_url:
-                    existing.application_url = application_url
-                if company_url:
-                    existing.company_url = company_url
-                if company_logo_url:
-                    existing.company_logo_url = company_logo_url
-                existing.raw_title = raw_title_val
-                existing.normalized_location = normalized_location
-                existing.openings = openings_val
-                if source_post_id:
-                    existing.source_post_id = source_post_id
-
-                # Refresh linked skills
-                db.query(JobSkill).filter(JobSkill.job_id == existing.id).delete()
-                extract_and_link_skills(db, existing.id, f"{clean_title} {full_description}", catalog_skills)
-                stats["updated"] += 1
-            else:
-                # Insert new record
-                new_job = JobListing(
-                    title=clean_title,
-                    raw_title=raw_title_val,
-                    company=company,
-                    company_logo_url=company_logo_url,
-                    location=location,
-                    normalized_location=normalized_location,
-                    experience_level=experience_level,
-                    job_type=job_type,
-                    job_category=job_category_val,
-                    job_subcategory=job_subcategory_val,
-                    job_level=job_level_val,
-                    classification_confidence=class_conf_val,
-                    classification_source=class_source_val,
-                    openings=openings_val,
-                    salary_min=salary_min,
-                    salary_max=salary_max,
-                    salary_currency=salary_currency,
-                    salary_period=salary_period,
-                    is_negotiable=is_negotiable,
-                    description=full_description,
-                    source=source_name,
-                    source_url=clean_url,
-                    source_post_id=source_post_id,
-                    company_url=company_url,
-                    posted_at=posted_date,
-                    deadline=deadline_date,
-                    work_arrangement=work_arrangement,
-                    application_url=application_url,
-                    scraped_at=now_utc,
-                    status="active",
-                    dedup_hash=dedup_hash,
-                    is_active=True
-                )
-                db.add(new_job)
-                db.flush()
-
-                # Link matching skills
-                extract_and_link_skills(db, new_job.id, f"{clean_title} {full_description}", catalog_skills)
+            payload = {
+                "title": clean_title,
+                "raw_title": raw_title_val,
+                "company": company,
+                "source_id": source_id,
+                "company_logo_url": company_logo_url,
+                "company_url": company_url,
+                "location": location,
+                "normalized_location": normalized_location,
+                "experience_level": experience_level,
+                "job_type": job_type,
+                "job_category": job_category_val,
+                "job_subcategory": job_subcategory_val,
+                "job_level": job_level_val,
+                "classification_confidence": class_conf_val,
+                "classification_source": class_source_val,
+                "openings": openings_val,
+                "salary_min": salary_min,
+                "salary_max": salary_max,
+                "salary_currency": salary_currency,
+                "salary_period": salary_period,
+                "is_negotiable": is_negotiable,
+                "description": full_description,
+                "source": source_name,
+                "source_url": clean_url,
+                "source_post_id": source_post_id,
+                "posted_at": posted_date,
+                "deadline": deadline_date,
+                "work_arrangement": work_arrangement,
+                "application_url": application_url,
+            }
+            with db.begin_nested():
+                target_job, is_new_record, dup_of = save_job_with_dedup(db=db, job_data=payload)
+            if is_new_record and dup_of is None:
                 stats["inserted"] += 1
+            else:
+                stats["updated"] += 1
 
         except Exception as exc:
             logger.error("Error processing job record %s: %s", item.get("application_url"), exc)

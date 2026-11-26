@@ -2,7 +2,7 @@ import pytest
 from app.services.scraper import _normalize_location, _parse_salary_from_text
 from app.services.job_classifier import rule_based_classify
 from app.services.matching_engine import normalize_skill
-from app.services.dedup_manager import normalize_text_for_matching
+from app.services.dedup_manager import normalize_text_for_matching, normalize_phone_digits
 
 def test_salary_normalization_khmer_and_riel():
     """Verify Khmer numeral parsing, KHR currency detection, and period detection."""
@@ -15,10 +15,14 @@ def test_salary_normalization_khmer_and_riel():
     assert s_period == "monthly"
     assert is_neg is True
 
-    # 2. Hourly salary detection (e.g. Barista / Tutor)
+    # 2. Hourly salary detection (including decimal rate e.g. $1.50 - $2.50 / hour)
     raw_hourly = "Barista: $1.50 - $2.50 / hour, part-time"
     s_min, s_max, s_curr, s_period, is_neg = _parse_salary_from_text(raw_hourly)
-    # The regex checks 2-9 digits; let's test integer hourly rate e.g. $10 - $20 / hr
+    assert s_min == 1.5
+    assert s_max == 2.5
+    assert s_curr == "USD"
+    assert s_period == "hourly"
+
     raw_hourly_int = "Private English Tutor: $10 - $20 / hour"
     s_min, s_max, s_curr, s_period, is_neg = _parse_salary_from_text(raw_hourly_int)
     assert s_min == 10.0
@@ -38,6 +42,43 @@ def test_salary_normalization_khmer_and_riel():
     s_min, s_max, s_curr, s_period, is_neg = _parse_salary_from_text(raw_single)
     assert s_min == 600.0
     assert s_max == 600.0  # Exact match, not inflated to 780!
+
+
+def test_salary_and_location_regression_guards():
+    """Guard against /\\nh Telegram URL hourly bug, learning budget false salary, Sr. Siem Reap bug, and international intern bug."""
+    from app.services.job_classifier import normalize_job_type
+
+    # Monthly salary must NOT turn hourly just because Telegram handles use ' / \nhttps://...' or mention leave days
+    tg_salary_post = (
+        "ជ្រើសរើសផ្នែកដឹកជញ្ជូន(ម៉ូតូ)\n"
+        "ប្រាក់សរុប $300-$500/ខែ\n"
+        "ច្បាប់ឈប់សម្រាក១៨ថ្ងៃ\n"
+        "តេលេក្រាម៖ https://t.me/CE_HR_EXPRESS / \nhttps://t.me/HRCEexpress"
+    )
+    s_min, s_max, s_curr, s_period, _ = _parse_salary_from_text(tg_salary_post)
+    assert (s_min, s_max, s_curr, s_period) == (300.0, 500.0, "USD", "monthly")
+
+    # Non-salary learning budget must NOT become $2000/daily salary
+    budget_post = (
+        "Changing the world on a daily basis.\n"
+        "Personal learning and development budget of USD 2,000 per year\n"
+        "Annual holiday leave"
+    )
+    s_min, s_max, _, s_period, _ = _parse_salary_from_text(budget_post)
+    assert s_min is None and s_max is None and s_period == "monthly"
+
+    # 'Sr. Engineer' must NOT match Siem Reap abbreviation 'sr'
+    assert _normalize_location("Sr. Software Engineer") == "Phnom Penh, Cambodia"
+    assert _normalize_location("Office in SR, Cambodia") == "Siem Reap, Cambodia"
+
+    # 'International' company name must NOT misclassify Admin Staff as internship
+    assert normalize_job_type(title="Admin Staff", text="CETIC International Hydropower Development is hiring.") == "full_time"
+    assert normalize_job_type(title="Flutter Intern", text="Open internship position.") == "internship"
+
+    # Daily KHR wage and Khmer coeng-D spelling variant ('កណ្ដាល' vs 'កណ្តាល')
+    assert _parse_salary_from_text("កម្មករសំណង់: ៤០,០០០ រៀល / ថ្ងៃ")[:4] == (40000.0, 40000.0, "KHR", "daily")
+    assert _parse_salary_from_text("Pay: $15 / day (working hours: 8am-5pm)")[:4] == (15.0, 15.0, "USD", "daily")
+    assert _normalize_location("ការិយាល័យនៅខេត្តកណ្ដាល") == "Kandal, Cambodia"
 
 
 def test_location_normalization_25_provinces_bilingual():
@@ -133,6 +174,10 @@ def test_cross_industry_job_title_normalization():
     """Verify title standardization cleans abbreviations across industries and Khmer titles."""
     assert "accountant" in normalize_text_for_matching("Sr. Acct. Officer")
     assert "assistant" in normalize_text_for_matching("Exec. Asst. to Director")
+    assert normalize_text_for_matching("Sr. Eng") == normalize_text_for_matching("Senior Engineer")
+    assert normalize_text_for_matching("Jr. Dev") == normalize_text_for_matching("Junior Developer")
     assert "intern" in normalize_text_for_matching("អ្នកហាត់ការផ្នែកព័ត៌មានវិទ្យា")
     assert "teacher" in normalize_text_for_matching("គ្រូបង្រៀនភាសាខ្មែរ")
+    assert normalize_phone_digits("០១២ ៣៤៥ ៦៧៨") == "012345678"
+    assert normalize_phone_digits("+៨៥៥ ៧១៧ ៨៣១ ៨០០") == "0717831800"
 

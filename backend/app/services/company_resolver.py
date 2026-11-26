@@ -15,12 +15,22 @@ from app.models.models import Company, CompanyAlias
 from app.services.dedup_manager import normalize_company_name
 
 
+_GARBAGE_COMPANY_RE = re.compile(
+    r'\(\s*function\s*\(|window\.__cf|contentDocument|createElement\s*\(|<script|</script>',
+    re.IGNORECASE,
+)
+
+
+def _is_garbage_company_string(name: str) -> bool:
+    return bool(_GARBAGE_COMPANY_RE.search(name or ""))
+
+
 def generate_company_slug(name: str) -> str:
-    """Generate a clean, URL-safe slug for a company."""
+    """Generate a clean, URL-safe slug bounded to DB column width."""
     slug = name.lower()
     slug = re.sub(r"[^\w\s-]", "", slug)
     slug = re.sub(r"[\s_-]+", "-", slug).strip("-")
-    return slug or "company"
+    return (slug or "company")[:200]
 
 
 def resolve_company(
@@ -35,11 +45,11 @@ def resolve_company(
     Resolve an incoming raw company name string into a canonical Company entity.
     Returns: (Company, is_newly_created)
     """
-    if not raw_company_name or not raw_company_name.strip():
+    if not raw_company_name or not raw_company_name.strip() or _is_garbage_company_string(raw_company_name):
         return None, False
 
-    clean_name = raw_company_name.strip()
-    norm_name = normalize_company_name(clean_name)
+    clean_name = re.sub(r"\s+", " ", raw_company_name.strip())[:195]
+    norm_name = normalize_company_name(clean_name)[:195]
     if not norm_name or len(norm_name) < 2:
         return None, False
 
@@ -71,22 +81,23 @@ def resolve_company(
     if not auto_create:
         return None, False
 
-    # Generate unique slug
-    base_slug = generate_company_slug(norm_name)
+    # Generate unique slug bounded cleanly within VARCHAR(220)
+    base_slug = generate_company_slug(norm_name)[:200]
     slug = base_slug
     counter = 1
     while db.query(Company).filter(Company.slug == slug).first():
-        slug = f"{base_slug}-{counter}"
+        suffix = f"-{counter}"
+        slug = f"{base_slug[:220 - len(suffix)]}{suffix}"
         counter += 1
 
     display_name = clean_name
-    # Strip obvious noise emoji or prefixes
-    display_name = re.sub(r"^[🔥⚡📢\s]+", "", display_name).strip()
+    # Strip obvious noise emoji or prefixes and enforce VARCHAR(200) limit
+    display_name = re.sub(r"^[🔥⚡📢\s]+", "", display_name).strip()[:195] or "Hiring Organization"
 
     new_company = Company(
         name=display_name,
-        normalized_name=norm_name,
-        slug=slug,
+        normalized_name=norm_name[:195],
+        slug=slug[:220],
         logo_url=logo_url,
         website_url=website_url,
         is_verified=False,
@@ -100,8 +111,8 @@ def resolve_company(
         alias_record = CompanyAlias(
             company_id=new_company.id,
             source_id=source_id,
-            alias_name=clean_name,
-            normalized_alias=norm_name,
+            alias_name=clean_name[:195],
+            normalized_alias=norm_name[:195],
             is_verified=False
         )
         db.add(alias_record)

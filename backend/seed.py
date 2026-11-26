@@ -183,6 +183,15 @@ def seed_database():
                 "is_active": False,
                 "scrape_interval_minutes": 120,
             },
+            {
+                "name": "LinkedIn Cambodia",
+                "code": "linkedin",
+                "platform_type": "web_portal",
+                "url": "https://www.linkedin.com/jobs/search?location=Cambodia",
+                "logo_url": "assets/icons/linkedin.png",
+                "is_active": True,
+                "scrape_interval_minutes": 120,
+            },
         ]
 
         print("📡 Seeding master aggregation sources...")

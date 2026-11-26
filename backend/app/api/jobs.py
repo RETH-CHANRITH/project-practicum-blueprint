@@ -2,7 +2,7 @@ from typing import Optional, List
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from app.core.database import get_db
 from app.models.models import JobListing, Skill, JobSkill
 from app.schemas.schemas import (
@@ -10,7 +10,13 @@ from app.schemas.schemas import (
     JobIngestRequest, JobIngestResponse
 )
 from app.services.dedup_manager import save_job_with_dedup
-from app.services.job_classifier import classify_job
+from app.services.job_classifier import (
+    classify_job,
+    canonicalize_experience_level,
+    normalize_job_type,
+    normalize_work_arrangement,
+)
+from app.services.scraper import _normalize_location, _extract_location_hint
 
 router = APIRouter(prefix="/jobs", tags=["Job Discovery"])
 
@@ -91,13 +97,20 @@ def list_jobs(
         )
 
     if experience_level:
-        query = query.filter(JobListing.experience_level == experience_level.strip().lower())
+        exp_key = canonicalize_experience_level(experience_level.strip().lower(), fallback=experience_level.strip().lower())
+        query = query.filter(func.lower(JobListing.experience_level) == exp_key)
 
     if job_category:
         query = query.filter(JobListing.job_category.ilike(f"%{job_category.strip()}%"))
 
     if location:
-        query = query.filter(JobListing.location.ilike(f"%{location.strip()}%"))
+        loc_term = f"%{location.strip()}%"
+        query = query.filter(
+            or_(
+                JobListing.location.ilike(loc_term),
+                JobListing.normalized_location.ilike(loc_term),
+            )
+        )
 
     if min_salary is not None:
         query = query.filter(
@@ -150,11 +163,32 @@ def ingest_job_endpoint(
         company=payload.company
     )
 
-    # 2. Prepare structured dictionary
+    # 2. Prepare structured and normalized dictionary
+    raw_loc = payload.location or "Phnom Penh"
+    loc_hint = _extract_location_hint(f"{raw_loc}\n{payload.description or ''}")
+    norm_loc = _normalize_location(raw_loc.lower())
+    if norm_loc == "Phnom Penh, Cambodia" and "phnom penh" not in raw_loc.lower() and loc_hint:
+        norm_loc = _normalize_location(loc_hint.lower())
+    clean_loc = norm_loc.replace(", Cambodia", "").strip() or raw_loc
+
+    norm_job_type = normalize_job_type(payload.job_type, title=payload.title, text=payload.description or "")
+    norm_work_arr = normalize_work_arrangement(
+        payload.work_arrangement or classification.get("work_arrangement"),
+        title=payload.title,
+        text=payload.description or "",
+        default="on-site",
+    )
+    norm_exp = canonicalize_experience_level(
+        payload.experience_level or classification.get("job_level"),
+        title=payload.title,
+        fallback="internship" if norm_job_type == "internship" else "entry",
+    )
+
     job_dict = {
         "title": payload.title,
         "company": payload.company,
-        "location": payload.location or "Phnom Penh",
+        "location": clean_loc,
+        "normalized_location": norm_loc,
         "description": payload.description or "",
         "source": payload.source or "Telegram",
         "source_url": payload.source_url or f"https://t.me/internshipscambodia/{payload.title.lower().replace(' ', '_')}",
@@ -162,9 +196,9 @@ def ingest_job_endpoint(
         "salary_max": payload.salary_max,
         "salary_currency": payload.salary_currency or "USD",
         "is_negotiable": payload.is_negotiable,
-        "job_type": payload.job_type or "full-time",
-        "experience_level": payload.experience_level or "entry",
-        "work_arrangement": payload.work_arrangement or "on-site",
+        "job_type": norm_job_type,
+        "experience_level": norm_exp,
+        "work_arrangement": norm_work_arr,
         "apply_email": payload.apply_email,
         "apply_phone": payload.apply_phone,
         "apply_telegram": payload.apply_telegram,

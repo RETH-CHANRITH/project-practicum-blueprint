@@ -1,31 +1,33 @@
 """
 backend/app/services/job_classifier.py
 ======================================
-TypeSafe AI Jev Job Classification & Hybrid Fallback Engine.
+Hybrid 3-Tier Job Classification Engine (Jev Optional API -> Bilingual Rules -> Local MiniLM Fallback).
 
-Responsibilities:
+Pipeline (in order):
 1. Receives normalized job data (title, company, description).
-2. Formulates structured queries for TypeSafe AI's Jev "System One" decision engine.
-   - Uses the 'choice' primitive with 'criteria' mappings (label -> description).
-3. Evaluates returned answers and confidence scores against the threshold.
-4. Falls back gracefully to local Python rule-based classification if:
-   - JEV_API_KEY is unset or invalid
-   - API timeout or network failure occurs
-   - Classification confidence < threshold
-   - Content is primarily non-English/Khmer without clear English signals
+2. Tier 1 (Optional external API): TypeSafe AI's Jev "System One" decision engine when JEV_API_KEY is set.
+   - Falls back automatically when JEV_API_KEY is unset, API errors, or confidence < threshold.
+   - Returns classification_source = 'jev'
+3. Tier 2 (Deterministic local bilingual engine): Python rule-based classifier (English + Khmer).
+   - High-precision title-first regex rules across 14 domains (returns classification_source = 'rule').
+4. Tier 3 (Local free AI semantic fallback): paraphrase-multilingual-MiniLM-L12-v2 zero-shot.
+   - Activated only when rules return 'Unknown' on a specific (non-generic) title and cosine + margin pass thresholds.
+   - Cached singleton model (100% local, offline, $0 cost); returns classification_source = 'minilm'.
 5. Returns a typed dictionary with:
    - job_category
    - job_subcategory
    - job_level
    - work_arrangement (inferred if missing)
    - classification_confidence
-   - classification_source ('jev' | 'rule')
+   - classification_source ('jev' | 'rule' | 'minilm')
 """
 
 import os
 import re
 import logging
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, Tuple
+
+import numpy as np
 import requests
 
 logger = logging.getLogger(__name__)
@@ -33,6 +35,8 @@ logger = logging.getLogger(__name__)
 JEV_API_URL = os.getenv("JEV_API_URL", "https://api.typesafe.ai/v1/systemone")
 JEV_API_KEY = os.getenv("JEV_API_KEY", "").strip()
 CONFIDENCE_THRESHOLD = float(os.getenv("JEV_CONFIDENCE_THRESHOLD", "0.65"))
+MINILM_MIN_COSINE = 0.40
+MINILM_MIN_MARGIN = 0.035
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 1. Classification Taxonomies & Criteria for Jev
@@ -94,142 +98,392 @@ WORK_ARRANGEMENT_CRITERIA = {
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 2. Local Python Rule-Based Fallback Classifier
+# 2. Shared Attribute Normalization & Local Python Rule-Based Fallback Engine
 # ─────────────────────────────────────────────────────────────────────────────
+
+_URL_RE = re.compile(r'https?://\S+|www\.\S+', re.IGNORECASE)
+_EMAIL_RE = re.compile(r'\S+@\S+')
+_HANDLE_RE = re.compile(r'(?<!\w)@[A-Za-z0-9_]+')
+_FOOTER_LINE_RE = re.compile(
+    r'^(?:chinese\s+channel|explore\s+jobs|join\s+for\s+more|source|follow\s+us)\s*:',
+    re.IGNORECASE,
+)
+
+
+def _strip_boilerplate(text: Optional[str]) -> str:
+    """Remove URLs, emails, Telegram handles, and promo footers before NLP/rule matching."""
+    if not text:
+        return ""
+    kept: list[str] = []
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line or _FOOTER_LINE_RE.match(line):
+            continue
+        line = _URL_RE.sub(" ", line)
+        line = _EMAIL_RE.sub(" ", line)
+        line = _HANDLE_RE.sub(" ", line)
+        if line.strip():
+            kept.append(line.strip())
+    return "\n".join(kept)
+
+
+def normalize_work_arrangement(
+    raw_val: Optional[str] = None,
+    title: str = "",
+    text: str = "",
+    default: str = "on-site",
+) -> str:
+    """Standardize work arrangement using word boundaries and stripped boilerplate."""
+    clean_body = _strip_boilerplate(text)
+    combined = f"{raw_val or ''} {title} {clean_body}".lower()
+    if re.search(r'\b(?:remote|remote-first|work\s+from\s+home|wfh|telecommute)\b|ធ្វើការពីផ្ទះ', combined):
+        return "remote"
+    if re.search(r'\bhybrid\b|ចម្រុះ', combined):
+        return "hybrid"
+    if re.search(r'\b(?:on[\s\-]?site|onsite|office[\s\-]?based|in[\s\-]?office)\b|នៅការិយាល័យ', combined):
+        return "on-site"
+    return default
+
+
+def normalize_job_type(
+    job_type_raw: Optional[str] = None,
+    title: str = "",
+    text: str = "",
+) -> str:
+    """Standardize job_type to snake_case without false 'international'/'internal' intern hits."""
+    clean_raw = _strip_boilerplate(job_type_raw or "").lower()
+    clean_title = _strip_boilerplate(title).lower()
+    clean_body = _strip_boilerplate(text).lower()
+
+    # Check explicit internship markers on title, structured type field, or vacancy headers ONLY
+    intern_pat = r'\b(?:intern|interns|internship|trainee|apprentice)\b|អ្នកហាត់ការ|កម្មសិក្សា'
+    if re.search(intern_pat, f"{clean_raw} {clean_title}"):
+        return "internship"
+    if re.search(r'\[\s*internship(?:\s+&\s+volunteering)?\s+opportunity\s*\]|opportunities\s+for\s+interns|open\s+internship\s+positions', clean_body):
+        return "internship"
+
+    combined = f"{clean_raw} {clean_title} {clean_body}"
+    if re.search(r'\bpart[\s\-]?time\b|ក្រៅម៉ោង', combined):
+        return "part_time"
+    if re.search(r'\bfreelance\b', combined):
+        return "freelance"
+    if re.search(r'\b(?:contract|temporary)\b|កិច្ចសន្យា', combined):
+        return "contract"
+    return "full_time"
+
+
+def canonicalize_experience_level(
+    level_raw: Optional[str] = None,
+    seniority_raw: Optional[str] = None,
+    title: str = "",
+    fallback: str = "entry",
+) -> str:
+    """Map classification or scraped seniority labels to canonical lowercase API filter tokens."""
+    combined = f"{level_raw or ''} {seniority_raw or ''}".strip().lower()
+    if not combined or combined == "unknown":
+        combined = (title or "").strip().lower()
+    if re.search(r'\b(?:intern|internship|trainee|apprentice)\b|កម្មសិក្សា|អ្នកហាត់ការ', combined):
+        return "internship"
+    if re.search(r'\b(?:entry[\s\-]?level|entry|fresh|graduate|student)\b', combined):
+        return "entry"
+    if re.search(r'\b(?:junior|jr\.?|associate)\b', combined):
+        return "junior"
+    if re.search(r'\b(?:mid[\s\-]?level|mid)\b', combined):
+        return "mid"
+    if re.search(r'\b(?:assistant\s+to\s+(?:the\s+)?(?:general\s+)?manager|manager\s+assistant)\b', combined):
+        return "junior"
+    if re.search(r'\b(?:director|head\s+of|vp|chief|manager)\b', combined):
+        return "manager"
+    if re.search(r'\b(?:senior|sr\.?|lead|principal)\b|\bstaff\s+(?:engineer|developer|scientist|architect)\b', combined):
+        return "senior"
+    return fallback
+
+
+_IT_CATEGORY_RE = re.compile(
+    r'\b(?:developer|developper|développeur|software|programmer|flutter|dart|react|python|typescript|javascript|backend|back-end|frontend|front-end|full[\s\-]?stack|java|devops|sysadmin|cyber\s*security|cybersecurity|ui/ux|ux/ui|ux\s+designer|ui\s+designer|figma|database|datenbank|data\s+engineer(?:ing)?|data\s+scientist|data\s+analyst|data\s+and\s+knowledge\s+management|mobile\s+application|system\s+development|digital\s+systems?|principal\s+engineer|staff\s+engineer|ios|android|it\s+support|it\s+specialist|network\s+(?:engineer|admin|administrator|security|architect)|ccna|cisco|coder)\b|អ្នកសរសេរកម្មវិធី|ព័ត៌មានវិទ្យា|អភិវឌ្ឍន៍កម្មវិធី',
+    re.IGNORECASE,
+)
+
+_IT_SUBCATEGORY_RULES = [
+    ("Full Stack Development", re.compile(r'\b(?:full[\s\-]?stack)\b', re.IGNORECASE)),
+    ("Frontend Development", re.compile(r'\b(?:frontend|front-end|react|vue|angular|html|css|typescript|javascript)\b', re.IGNORECASE)),
+    ("Backend Development", re.compile(r'\b(?:backend|back-end|node\.?js|django|fastapi|laravel|golang|spring\s*boot|java|switch\s+officer)\b', re.IGNORECASE)),
+    ("Mobile Development", re.compile(r'\b(?:flutter|dart|android|ios|react\s+native|swift|kotlin|mobile\s+(?:application|app|developer|engineer))\b', re.IGNORECASE)),
+    ("UI/UX Design", re.compile(r'\b(?:ui/ux|ux/ui|ui\s+designer|ux\s+designer|ui/ux\s+designer|figma)\b', re.IGNORECASE)),
+    ("DevOps", re.compile(r'\b(?:devops|docker|kubernetes|aws|cloud|ci/cd)\b', re.IGNORECASE)),
+    ("Data Science", re.compile(r'\b(?:data\s+scien(?:ce|tist)|machine\s+learning|deep\s+learning)\b', re.IGNORECASE)),
+    ("Data Analysis", re.compile(r'\b(?:data\s+analyst|data\s+analysis|data\s+engineer(?:ing)?|data\s+and\s+knowledge\s+management|bi\s+analyst|power\s*bi|tableau|sql\s+analyst|datenbank)\b', re.IGNORECASE)),
+    ("Cybersecurity", re.compile(r'\b(?:cyber\s*security|cybersecurity|penetration\s+testing|infosec|soc\s+analyst)\b', re.IGNORECASE)),
+    ("IT Support", re.compile(r'\b(?:it\s+support|helpdesk|hardware\s+support|computer\s+technician)\b', re.IGNORECASE)),
+    ("Network Administration", re.compile(r'\b(?:network\s+(?:engineer|admin|administrator|security)|cisco|ccna|system\s+admin(?:istrator)?|sysadmin)\b', re.IGNORECASE)),
+]
+
+# Ordered carefully: specific domain roles before generic business/admin/HR terms
+_CATEGORY_RULES = [
+    ("Information Technology", _IT_CATEGORY_RE),
+    ("Healthcare", re.compile(r'\b(?:nurse|doctor|pharmacist|medical|clinic|hospital|patient\s+care|lab\s+technician|dentist|dental|orthodontic|public\s+health)\b|ពេទ្យ|ទន្តបណ្ឌិត|ធ្មេញ|វេជ្ជបណ្ឌិត|គិលានុបដ្ឋាយិកា|ឱសថការី|សុខាភិបាល|មន្ទីរពេទ្យ', re.IGNORECASE)),
+    ("Education", re.compile(r'\b(?:teacher|teaching|lecturer|instructor|curriculum|academic|tutor|ielts)\b|គ្រូបង្រៀន|បង្រៀន|សាស្ត្រាចារ្យ|អប់រំ', re.IGNORECASE)),
+    ("Banking", re.compile(r'\b(?:bank|teller|loan\s+officer|credit\s+(?:officer|evaluation|analyst)|mfi|microfinance|switch\s+officer)\b|ធនាគារ|ឥណទាន|មន្ត្រីឥណទាន|បេឡា|មីក្រូហិរញ្ញវត្ថុ', re.IGNORECASE)),
+    ("Finance & Accounting", re.compile(r'\b(?:accountant|accounting|audit|auditor|tax(?:ation)?|bookkeeper|finance|financial|cost\s+and\s+planning)\b|គណនេយ្យ|គណនេយ្យករ|ហិរញ្ញវត្ថុ|សវនកម្ម|ពន្ធដារ', re.IGNORECASE)),
+    ("Hospitality & Tourism", re.compile(r'\b(?:hotel|resort|front\s+desk|f&b|tourist|tourism|waiter|chef|barista|housekeeping|housekeeper|room\s+attendant|salon)\b|សណ្ឋាគារ|ទេសចរណ៍|ចុងភៅ|មេចុងភៅ|ភោជនីយដ្ឋាន|រត់តុ|អ្នកនៅតាមផ្ទះ|ថែរក្សាផ្ទះ', re.IGNORECASE)),
+    ("Engineering", re.compile(r'\b(?:civil\s+engineer|electrical\s+engineer|mechanical|qs\s+engineer|quantity\s+surveyor|site\s+engineer|engineering|architect|autocad|construction|surveyor|maintenance\s+technician|hydropower|duty\s+operator)\b|វិស្វករ|វិស្វកម្ម|ស្ថាបត្យករ|សំណង់|ជាងម៉ាស៊ីន', re.IGNORECASE)),
+    ("Logistics & Supply Chain", re.compile(r'\b(?:logistics|warehouse|shipping\s+clerk|shipping|procurement|supply\s+chain|inventory|order\s+picker|packer|courier|delivery|driver|merchandiser)\b|ឃ្លាំង|ដឹកជញ្ជូន|ដឹកទំនិញ|រៀបចំទំនិញ|កង់បី|អ្នកបើកបរ|ស្តុក', re.IGNORECASE)),
+    ("Marketing", re.compile(r'\b(?:marketing|social\s+media|seo|content\s+creator|copywriter|branding|brand\s+management|brand\s+executive|promoter|video\s+editor|motion\s+designer|graphic\s+designer|designer\s+intern|communications?\s+(?:and|officer|intern|specialist|coordinator)|livestream)\b|\bcommunications?\s*&|ទីផ្សារ|ផ្សព្វផ្សាយ|ប្រព័ន្ធផ្សព្វផ្សាយ|អ្នកផ្សាយផ្ទាល់|ក្រាហ្វិក', re.IGNORECASE)),
+    ("Sales", re.compile(r'\b(?:sales|business\s+development|outdoor\s+sales|retail\s+sales|online\s+sales|account\s+executives?|sales\s+executives?|store\s+operations\s+supervisor)\b|លក់|បុគ្គលិកលក់|ផ្នែកលក់', re.IGNORECASE)),
+    ("Human Resources", re.compile(r'\b(?:hr\s+(?:officer|manager|assistant|executive|intern|coordinator|specialist|generalist|admin(?:istrative)?|department|team)|human\s+resources?|talent\s+acquisition|recruiter|recruitment\s+(?:officer|specialist|coordinator|agency)|payroll)\b|ធនធានមនុស្ស|បុគ្គលិកធនធានមនុស្ស|ប្រាក់បៀវត្ស', re.IGNORECASE)),
+    ("Customer Service", re.compile(r'\b(?:customer\s+service|call\s+center|customer\s+support|client\s+care|booth\s+assistant)\b|សេវាអតិថិជន|ផ្នែកបម្រើអតិថិជន', re.IGNORECASE)),
+    ("Administration", re.compile(r'\b(?:admin(?:istration|istrative)?|office\s+clerk|receptionist|clerk|office\s+assistant|personal\s+assistant|operations\s+assistant|executive\s+assistant|assistant\s+to\s+(?:the\s+)?(?:general\s+)?manager|external\s+relations\s+assistant|translator|interpreter)\b|រដ្ឋបាល|បុគ្គលិកការិយាល័យ|ស្មៀន|ទទួលភ្ញៀវ|អ្នកបកប្រែ', re.IGNORECASE)),
+]
+
+_GENERIC_TITLES_RE = re.compile(
+    r'^(?:general\s+staff|staff|intern|internship|volunteer|trainee|general\s+vacancy|អ្នកហាត់ការ)$',
+    re.IGNORECASE,
+)
+
+
+def _detect_it_subcategory(title_clean: str, body_clean: str) -> str:
+    """Resolve IT subcategory from title first, then clean body text (respecting explicit generic engineering titles)."""
+    for subcat, pat in _IT_SUBCATEGORY_RULES:
+        if pat.search(title_clean):
+            return subcat
+    if re.search(r'\b(?:linux|embedded|kernel|firmware|principal\s+engineer|staff\s+engineer|software\s+engineer|system\s+development)\b', title_clean, re.IGNORECASE):
+        return "Software Engineering"
+    for subcat, pat in _IT_SUBCATEGORY_RULES:
+        if pat.search(body_clean):
+            return subcat
+    return "Software Engineering"
+
+
+def _detect_job_level(title_lower: str, body_lower: str) -> str:
+    """Determine career seniority level with guard against Manager Assistant vs Assistant Manager."""
+    if re.search(r'\b(?:intern|internship|trainee|apprentice)\b|អ្នកហាត់ការ|កម្មសិក្សា|កម្មសិក្សាការី', title_lower):
+        return "Internship"
+    if re.search(r'\bvolunteer\b|អ្នកស្ម័គ្រចិត្ត', title_lower):
+        return "Entry-level"
+    if re.search(r'\b(?:assistant\s+to\s+(?:the\s+)?(?:general\s+)?manager|manager\s+assistant)\b', title_lower):
+        return "Junior"
+    if re.search(r'\b(?:director|head\s+of|vp|chief)\b|នាយក|អគ្គនាយក', title_lower):
+        return "Director"
+    if re.search(r'\b(?:manager|supervisor)\b|អ្នកគ្រប់គ្រង|ប្រធានផ្នែក|ប្រធាន', title_lower):
+        return "Manager"
+    if re.search(r'\b(?:senior|sr\.?|principal|staff\s+engineer|lead)\b|ចាស់ទុំ|បទពិសោធន៍ខ្ពស់', title_lower):
+        return "Senior"
+    if re.search(r'\b(?:mid|mid-level)\b', title_lower):
+        return "Mid-level"
+    if re.search(r'\b(?:junior|jr\.?)\b|កម្រិតដំបូង|បទពិសោធន៍១ឆ្នាំ', title_lower):
+        return "Junior"
+    if re.search(r'\b(?:fresh|graduate|entry|entry-level)\b|ទើបបញ្ចប់ការសិក្សា|គ្មានបទពិសោធន៍', title_lower):
+        return "Entry-level"
+
+    # Description cues when title does not specify seniority
+    if re.search(r'\[\s*internship(?:\s+&\s+volunteering)?\s+opportunity\s*\]|អ្នកហាត់ការ|កម្មសិក្សា', body_lower):
+        return "Internship"
+    if re.search(r'\bno\s+(?:prior\s+)?(?:work\s+)?experience\s+required\b|\bfresh\s+graduates?\b|ទើបបញ្ចប់ការសិក្សា|គ្មានបទពិសោធន៍', body_lower):
+        return "Entry-level"
+    if re.search(r'\b(?:senior|5\+\s*years|4\+\s*years)\b|បទពិសោធន៍៤ឆ្នាំ|បទពិសោធន៍៥ឆ្នាំ', body_lower):
+        return "Senior"
+    if re.search(r'\b(?:junior|1\s*year)\b|បទពិសោធន៍១ឆ្នាំ', body_lower):
+        return "Junior"
+    return "Unknown"
+
 
 def rule_based_classify(title: str, description: str, company: str = "") -> Dict[str, Any]:
     """
-    Deterministic local classifier using keyword heuristics.
+    Deterministic local classifier using hierarchical rules (title > clean body > company).
     Used when Jev API is unavailable or returns low confidence.
     """
-    text = f"{title} {company} {description}".lower()
+    title_clean = _strip_boilerplate(title or "")
+    body_clean = _strip_boilerplate(description or "")
+    company_clean = _strip_boilerplate(company or "")
 
-    # Category heuristic
     category = "Unknown"
     subcategory = "Unknown"
+    confidence = 0.40
 
-    if re.search(r'\b(developer|software|programmer|flutter|dart|react|python|backend|frontend|java|devops|network|sysadmin|cyber|ui/ux|figma|database|it support|it specialist|coder)\b|អ្នកសរសេរកម្មវិធី|ព័ត៌មានវិទ្យា|អភិវឌ្ឍន៍', text):
-        category = "Information Technology"
-        if re.search(r'\b(flutter|dart|android|ios|react native|swift|kotlin|mobile)\b', text):
-            subcategory = "Mobile Development"
-        elif re.search(r'\b(frontend|front-end|react|vue|angular|html|css)\b', text):
-            subcategory = "Frontend Development"
-        elif re.search(r'\b(backend|back-end|node|django|fastapi|laravel|golang|spring boot|api)\b', text):
-            subcategory = "Backend Development"
-        elif re.search(r'\b(full stack|fullstack|full-stack)\b', text):
-            subcategory = "Full Stack Development"
-        elif re.search(r'\b(ui/ux|ui|ux|figma|designer|user experience)\b', text):
-            subcategory = "UI/UX Design"
-        elif re.search(r'\b(devops|docker|kubernetes|aws|cloud|ci/cd)\b', text):
-            subcategory = "DevOps"
-        elif re.search(r'\b(data analyst|data analysis|bi analyst|power bi|tableau|sql analyst)\b', text):
-            subcategory = "Data Analysis"
-        elif re.search(r'\b(cyber|security|penetration|soc)\b', text):
-            subcategory = "Cybersecurity"
-        elif re.search(r'\b(it support|helpdesk|hardware|computer technician)\b', text):
-            subcategory = "IT Support"
-        elif re.search(r'\b(network|cisco|system admin|sysadmin)\b', text):
-            subcategory = "Network Administration"
-        else:
-            subcategory = "Software Engineering"
-    elif re.search(r'\b(accountant|accounting|audit|tax|bookkeeper|finance|financial)\b|គណនេយ្យ|គណនេយ្យករ|ហិរញ្ញវត្ថុ|សវនកម្ម|ពន្ធដារ', text):
-        category = "Finance & Accounting"
-    elif re.search(r'\b(bank|teller|loan officer|credit officer|mfi|microfinance)\b|ធនាគារ|ឥណទាន|មន្ត្រីឥណទាន|បេឡា|មីក្រូហិរញ្ញវត្ថុ', text):
-        category = "Banking"
-    elif re.search(r'\b(marketing|social media|seo|content creator|copywriter|branding)\b|ទីផ្សារ|ផ្សព្វផ្សាយ|ប្រព័ន្ធផ្សព្វផ្សាយ', text):
-        category = "Marketing"
-    elif re.search(r'\b(sales|business development|outdoor sales|retail sales|account executive)\b|លក់|បុគ្គលិកលក់|ផ្នែកលក់', text):
-        category = "Sales"
-    elif re.search(r'\b(hr|human resource|recruitment|talent acquisition|payroll)\b|ធនធានមនុស្ស|ជ្រើសរើសបុគ្គលិក|ប្រាក់បៀវត្ស', text):
-        category = "Human Resources"
-    elif re.search(r'\b(admin|administration|receptionist|clerk|office assistant)\b|រដ្ឋបាល|ស្មៀន|ទទួលភ្ញៀវ', text):
-        category = "Administration"
-    elif re.search(r'\b(teacher|teaching|lecturer|instructor|curriculum|academic|tutor)\b|គ្រូបង្រៀន|បង្រៀន|សាស្ត្រាចារ្យ|អប់រំ', text):
-        category = "Education"
-    elif re.search(r'\b(hotel|resort|front desk|f&b|tourist|tourism|waiter|chef|barista|housekeeping)\b|សណ្ឋាគារ|ទេសចរណ៍|មេចុងភៅ|ភោជនីយដ្ឋាន|រត់តុ', text):
-        category = "Hospitality & Tourism"
-    elif re.search(r'\b(nurse|doctor|pharmacist|medical|clinic|hospital|patient care|lab technician)\b|ពេទ្យ|វេជ្ជបណ្ឌិត|គិលានុបដ្ឋាយិកា|ឱសថការី|សុខាភិបាល|មន្ទីរពេទ្យ', text):
-        category = "Healthcare"
-    elif re.search(r'\b(civil engineer|electrical engineer|mechanical engineer|architect|autocad|construction|surveyor)\b|វិស្វករ|ស្ថាបត្យករ|សំណង់', text):
-        category = "Engineering"
-    elif re.search(r'\b(customer service|call center|customer support|client care)\b|សេវាអតិថិជន|ផ្នែកបម្រើអតិថិជន', text):
-        category = "Customer Service"
-    elif re.search(r'\b(logistics|warehouse|shipping|procurement|supply chain|inventory)\b|ឃ្លាំង|ដឹកជញ្ជូន|ស្តុក', text):
-        category = "Logistics & Supply Chain"
+    # Pass 1: Classify from title first (prevents company names & multi-job body pollution)
+    if title_clean and not _GENERIC_TITLES_RE.match(title_clean.strip()):
+        for cat, pat in _CATEGORY_RULES:
+            if pat.search(title_clean):
+                category = cat
+                confidence = 0.78
+                if category == "Information Technology":
+                    subcategory = _detect_it_subcategory(title_clean, body_clean)
+                break
 
-    # Seniority Level heuristic
-    level = "Unknown"
-    title_lower = title.lower()
-    if re.search(r'\b(intern|internship|trainee|apprentice)\b|អ្នកហាត់ការ|កម្មសិក្សា|កម្មសិក្សាការី', title_lower) or re.search(r'\b(intern|internship)\b|អ្នកហាត់ការ|កម្មសិក្សា', text):
-        level = "Internship"
-    elif re.search(r'\b(fresh|graduate|entry|entry-level)\b|ទើបបញ្ចប់ការសិក្សា|គ្មានបទពិសោធន៍', title_lower):
-        level = "Entry-level"
-    elif re.search(r'\b(junior|jr\.?)\b|កម្រិតដំបូង|បទពិសោធន៍១ឆ្នាំ', title_lower):
-        level = "Junior"
-    elif re.search(r'\b(director|head of|vp|chief)\b|នាយក|អគ្គនាយក', title_lower):
-        level = "Director"
-    elif re.search(r'\b(manager|lead|supervisor)\b|អ្នកគ្រប់គ្រង|ប្រធានផ្នែក|ប្រធាន', title_lower):
-        level = "Manager"
-    elif re.search(r'\b(senior|sr\.?|principal)\b|ចាស់ទុំ|បទពិសោធន៍ខ្ពស់', title_lower):
-        level = "Senior"
-    elif re.search(r'\b(mid|mid-level)\b', title_lower):
-        level = "Mid-level"
-    else:
-        # Check description context
-        if re.search(r'\b(senior|5\+\s*years|4\+\s*years)\b|បទពិសោធន៍៤ឆ្នាំ|បទពិសោធន៍៥ឆ្នាំ', text):
-            level = "Senior"
-        elif re.search(r'\b(junior|1\s*year|fresh)\b|បទពិសោធន៍១ឆ្នាំ', text):
-            level = "Junior"
+    # Pass 2: Fall back to clean description body when title is generic or unmapped
+    if category == "Unknown" and body_clean:
+        for cat, pat in _CATEGORY_RULES:
+            if pat.search(body_clean):
+                category = cat
+                confidence = 0.70
+                if category == "Information Technology":
+                    subcategory = _detect_it_subcategory(title_clean, body_clean)
+                break
 
-    # Work arrangement heuristic
-    arrangement = "Unknown"
-    if re.search(r'\b(remote|work from home|wfh|telecommute)\b|ធ្វើការពីផ្ទះ', text):
-        arrangement = "Remote"
-    elif re.search(r'\b(hybrid|flexible)\b|ចម្រុះ', text):
-        arrangement = "Hybrid"
-    elif re.search(r'\b(on-site|onsite|office based|in office)\b|នៅការិយាល័យ', text):
-        arrangement = "On-site"
+    # Pass 3: Last-resort weak signal from company name (excluding translator/assistant roles already matched)
+    if category == "Unknown" and company_clean:
+        for cat, pat in _CATEGORY_RULES:
+            if pat.search(company_clean):
+                category = cat
+                confidence = 0.55
+                if category == "Information Technology":
+                    subcategory = _detect_it_subcategory(title_clean, body_clean)
+                break
+
+    level = _detect_job_level(title_clean.lower(), body_clean.lower())
+
+    norm_arr = normalize_work_arrangement(raw_val=None, title=title_clean, text=body_clean, default="Unknown")
+    arr_map = {"remote": "Remote", "hybrid": "Hybrid", "on-site": "On-site"}
+    arrangement = arr_map.get(norm_arr, "Unknown")
 
     return {
         "job_category": category,
         "job_subcategory": subcategory,
         "job_level": level,
         "work_arrangement": arrangement,
-        "classification_confidence": 0.70 if category != "Unknown" else 0.40,
+        "classification_confidence": confidence,
         "classification_source": "rule",
     }
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 3. Hybrid Jev Classifier Main Entrypoint
+# 3. Hybrid Classifier (Optional Jev API -> Bilingual Rules -> Local MiniLM Fallback)
 # ─────────────────────────────────────────────────────────────────────────────
 
-def classify_job(
-    title: str,
-    description: str,
-    company: str = "",
-    existing_work_arrangement: Optional[str] = None
-) -> Dict[str, Any]:
-    """
-    Classifies a job posting using TypeSafe AI's Jev if available;
-    otherwise falls back smoothly to local Python rule-based classification.
+# Role-focused semantic anchors for local MiniLM zero-shot fallback
+_MINILM_CATEGORY_ANCHORS = {
+    "Information Technology": "Software engineer, mobile or web programmer, React Python Flutter Java developer, IT technician, UI UX designer, data analyst, cybersecurity specialist.",
+    "Finance & Accounting": "Accountant, financial auditor, bookkeeper, tax accountant, corporate treasury, payroll finance analyst, investment banking accounting.",
+    "Banking": "Commercial bank teller, loan officer, credit risk analyst, microfinance branch officer, retail banking.",
+    "Marketing": "Digital marketing specialist, social media manager, content creator, graphic designer, motion designer, branding, public relations, fundraising campaign outreach.",
+    "Sales": "Sales executive, business development representative, B2B or retail account executive, client sales consultant.",
+    "Human Resources": "Talent acquisition recruiter, interviewing job candidates, staffing agency coordinator, employee onboarding and HR compliance officer.",
+    "Administration": "Office administrator, administrative assistant, executive secretary, receptionist, document clerk, translator, interpreter, NGO program coordinator, policy project assistant.",
+    "Education": "School teacher, university lecturer, academic instructor, tutor, curriculum training specialist, university scholarship student.",
+    "Engineering": "Civil engineer, electrical engineer, mechanical engineer, maintenance technician, architect, quantity surveyor, environmental conservation scientist.",
+    "Healthcare": "Medical doctor, registered nurse, pharmacist, dentist, clinic medical assistant, hospital lab technician, public health.",
+    "Hospitality & Tourism": "Hotel front desk receptionist, executive chef, cook, restaurant waiter, barista, housekeeping attendant, tour guide.",
+    "Customer Service": "Customer support representative, call center agent, client care desk, technical helpdesk support.",
+    "Logistics & Supply Chain": "Warehouse supervisor, supply chain coordinator, delivery courier driver, freight shipping clerk, procurement inventory officer.",
+    "Manufacturing": "Factory machine operator, garment production worker, industrial assembly line, manufacturing quality control inspector.",
+    "Construction": "Building construction site supervisor, contractor foreman, concrete mason, scaffolding safety officer.",
+}
 
-    Preserves existing work_arrangement if already specified.
-    """
-    clean_title = (title or "").strip()
-    clean_desc = (description or "").strip()
-    clean_company = (company or "").strip()
+_minilm_model = None
+_minilm_load_failed = False
+_category_anchor_matrix: Optional[np.ndarray] = None
+_category_anchor_labels: Optional[list] = None
+_it_subcat_anchor_matrix: Optional[np.ndarray] = None
+_it_subcat_anchor_labels: Optional[list] = None
 
-    # If JEV_API_KEY is not configured, run rule-based immediately (zero overhead)
+
+def _get_minilm_model():
+    """Return cached local SentenceTransformer singleton, loading once per process."""
+    global _minilm_model, _minilm_load_failed
+    if _minilm_model is not None:
+        return _minilm_model
+    if _minilm_load_failed:
+        return None
+    try:
+        from sentence_transformers import SentenceTransformer
+        _minilm_model = SentenceTransformer("paraphrase-multilingual-MiniLM-L12-v2")
+        return _minilm_model
+    except Exception as exc:
+        _minilm_load_failed = True
+        logger.warning("Local MiniLM classifier model unavailable: %s", exc)
+        return None
+
+
+def _get_minilm_anchors() -> bool:
+    """Compute and cache normalized category/subcategory anchor vectors once per process."""
+    global _category_anchor_matrix, _category_anchor_labels
+    global _it_subcat_anchor_matrix, _it_subcat_anchor_labels
+
+    if _category_anchor_matrix is not None:
+        return True
+
+    model = _get_minilm_model()
+    if model is None:
+        return False
+
+    try:
+        labels = list(_MINILM_CATEGORY_ANCHORS.keys())
+        # Embed pure role descriptions (without category-name prefixes like 'Human Resources:')
+        # to avoid false lexical overlap on non-HR roles such as 'Human Rights Intern'.
+        texts = list(_MINILM_CATEGORY_ANCHORS.values())
+        _category_anchor_matrix = np.array(model.encode(texts, normalize_embeddings=True, show_progress_bar=False))
+        _category_anchor_labels = labels
+
+        sub_labels = [k for k in IT_SUBCATEGORY_CRITERIA.keys() if k != "Other"]
+        sub_texts = [f"{k}: {IT_SUBCATEGORY_CRITERIA[k]}" for k in sub_labels]
+        _it_subcat_anchor_matrix = np.array(model.encode(sub_texts, normalize_embeddings=True, show_progress_bar=False))
+        _it_subcat_anchor_labels = sub_labels
+
+        logger.info("MiniLM classifier anchor embeddings loaded (%d categories).", len(labels))
+        return True
+    except Exception as exc:
+        logger.warning("MiniLM anchor embedding initialization failed: %s", exc)
+        return False
+
+
+def _minilm_classify_unknown(clean_title: str, clean_desc: str) -> Optional[Tuple[str, str, float]]:
+    """
+    Use local MiniLM zero-shot fallback when rule_based_classify returns 'Unknown'.
+    Skips generic titles ('General Staff', 'General Vacancy') and low-margin ties.
+    Returns (category, subcategory, mapped_confidence) or None if below thresholds.
+    """
+    title_stripped = _strip_boilerplate(clean_title).strip()
+    if not title_stripped or _GENERIC_TITLES_RE.match(title_stripped):
+        return None
+    if not _get_minilm_anchors():
+        return None
+
+    model = _get_minilm_model()
+    if model is None or _category_anchor_matrix is None or _category_anchor_labels is None:
+        return None
+
+    body_snippet = _strip_boilerplate(clean_desc).replace("\n", " ")
+    body_snippet = re.sub(r'\[(?:Internship|Volunteering)[^\]]*\]\s*', '', body_snippet, flags=re.IGNORECASE)[:280]
+    query_text = f"{title_stripped}. {body_snippet}".strip()
+
+    try:
+        vec = model.encode([query_text], normalize_embeddings=True, show_progress_bar=False)[0]
+        scores = _category_anchor_matrix @ vec
+        top2 = np.argsort(scores)[::-1][:2]
+        best_cos = float(scores[top2[0]])
+        margin = best_cos - float(scores[top2[1]])
+
+        if best_cos < MINILM_MIN_COSINE or margin < MINILM_MIN_MARGIN:
+            return None
+
+        category = _category_anchor_labels[int(top2[0])]
+        # Boilerplate recruitment wording ('looking to hire / join team') often pulls unrelated
+        # posts toward HR; real HR posts are already handled deterministically by rules.
+        if category == "Human Resources" and best_cos < 0.55:
+            return None
+        subcategory = "Unknown"
+        if category == "Information Technology" and _it_subcat_anchor_matrix is not None and _it_subcat_anchor_labels is not None:
+            sub_scores = _it_subcat_anchor_matrix @ vec
+            subcategory = _it_subcat_anchor_labels[int(np.argmax(sub_scores))]
+
+        confidence = round((best_cos + 1.0) / 2.0, 3)
+        return category, subcategory, confidence
+    except Exception as exc:
+        logger.warning("MiniLM fallback classification failed: %s", exc)
+        return None
+
+
+def _try_jev_classify(
+    clean_title: str,
+    clean_desc: str,
+    clean_company: str,
+    existing_work_arrangement: Optional[str],
+) -> Optional[Dict[str, Any]]:
+    """Optional TypeSafe AI Jev API call when JEV_API_KEY is configured."""
     if not JEV_API_KEY:
-        res = rule_based_classify(clean_title, clean_desc, clean_company)
-        if existing_work_arrangement and existing_work_arrangement.lower() != "unknown":
-            res["work_arrangement"] = existing_work_arrangement
-        return res
+        return None
 
-    # Construct concise state representation (limit text to stay within fast tokens)
     state_text = f"Title: {clean_title}\nCompany: {clean_company}\nDescription:\n{clean_desc[:2500]}"
-
     questions = {
         "job_category": {
             "type": "choice",
@@ -241,16 +495,12 @@ def classify_job(
             "instructions": "Determine the required career seniority level for this role based on the title and duties.",
             "criteria": JOB_LEVEL_CRITERIA,
         },
+        "job_subcategory": {
+            "type": "choice",
+            "instructions": "If this is an Information Technology position, identify the specific subcategory. Otherwise select 'Other'.",
+            "criteria": IT_SUBCATEGORY_CRITERIA,
+        },
     }
-
-    # Only request subcategory if likely IT or general
-    questions["job_subcategory"] = {
-        "type": "choice",
-        "instructions": "If this is an Information Technology position, identify the specific subcategory. Otherwise select 'Other'.",
-        "criteria": IT_SUBCATEGORY_CRITERIA,
-    }
-
-    # Only request work arrangement if not already known
     if not existing_work_arrangement or existing_work_arrangement.lower() == "unknown":
         questions["work_arrangement"] = {
             "type": "choice",
@@ -258,71 +508,74 @@ def classify_job(
             "criteria": WORK_ARRANGEMENT_CRITERIA,
         }
 
-    payload = {
-        "model": "jev-latest",
-        "state": state_text,
-        "questions": questions,
-    }
-
     try:
         response = requests.post(
             JEV_API_URL,
-            headers={
-                "Authorization": f"Bearer {JEV_API_KEY}",
-                "Content-Type": "application/json",
-            },
-            json=payload,
-            timeout=4.0  # 4 second timeout prevents scraper slowdown
+            headers={"Authorization": f"Bearer {JEV_API_KEY}", "Content-Type": "application/json"},
+            json={"model": "jev-latest", "state": state_text, "questions": questions},
+            timeout=4.0,
         )
+        if response.status_code != 200:
+            logger.warning("Jev API returned status %s: %s", response.status_code, response.text[:200])
+            return None
 
-        if response.status_code == 200:
-            data = response.json()
-            answers = data.get("answers", {})
+        answers = response.json().get("answers", {})
+        cat_ans = answers.get("job_category", {})
+        lvl_ans = answers.get("job_level", {})
+        sub_ans = answers.get("job_subcategory", {})
 
-            # Extract category
-            cat_ans = answers.get("job_category", {})
-            cat_choice = cat_ans.get("choice", "Unknown")
-            cat_conf = float(cat_ans.get("confidence", 0.0))
+        cat_choice = cat_ans.get("choice", "Unknown")
+        cat_conf = float(cat_ans.get("confidence", 0.0))
+        lvl_choice = lvl_ans.get("choice", "Unknown")
+        lvl_conf = float(lvl_ans.get("confidence", 0.0))
+        sub_choice = sub_ans.get("choice", "Unknown")
+        arr_choice = answers.get("work_arrangement", {}).get("choice", existing_work_arrangement or "Unknown")
 
-            # Extract level
-            lvl_ans = answers.get("job_level", {})
-            lvl_choice = lvl_ans.get("choice", "Unknown")
-            lvl_conf = float(lvl_ans.get("confidence", 0.0))
+        avg_conf = (cat_conf + lvl_conf) / 2.0
+        if avg_conf >= CONFIDENCE_THRESHOLD and cat_choice in JOB_CATEGORY_CRITERIA:
+            return {
+                "job_category": cat_choice,
+                "job_subcategory": sub_choice if sub_choice in IT_SUBCATEGORY_CRITERIA else "Unknown",
+                "job_level": lvl_choice if lvl_choice in JOB_LEVEL_CRITERIA else "Unknown",
+                "work_arrangement": arr_choice,
+                "classification_confidence": round(avg_conf, 3),
+                "classification_source": "jev",
+            }
+        logger.info("Jev confidence below threshold (%.2f < %.2f); falling back locally.", avg_conf, CONFIDENCE_THRESHOLD)
+    except Exception as exc:
+        logger.warning("Jev API call failed (%s); engaging local classifier.", exc)
+    return None
 
-            # Extract subcategory
-            sub_ans = answers.get("job_subcategory", {})
-            sub_choice = sub_ans.get("choice", "Unknown")
 
-            # Extract work arrangement
-            if "work_arrangement" in answers:
-                arr_ans = answers.get("work_arrangement", {})
-                arr_choice = arr_ans.get("choice", "Unknown")
-            else:
-                arr_choice = existing_work_arrangement or "Unknown"
+def classify_job(
+    title: str,
+    description: str,
+    company: str = "",
+    existing_work_arrangement: Optional[str] = None
+) -> Dict[str, Any]:
+    """
+    Classify a job posting using a 3-tier hybrid pipeline:
+      1. Optional TypeSafe AI Jev API (if JEV_API_KEY is configured)
+      2. Deterministic bilingual rule-based classifier (English + Khmer)
+      3. Local MiniLM zero-shot fallback when rules return 'Unknown' on specific titles
+    Preserves existing work_arrangement if already specified.
+    """
+    clean_title = (title or "").strip()
+    clean_desc = (description or "").strip()
+    clean_company = (company or "").strip()
 
-            avg_conf = (cat_conf + lvl_conf) / 2.0
+    jev_result = _try_jev_classify(clean_title, clean_desc, clean_company, existing_work_arrangement)
+    if jev_result is not None:
+        return jev_result
 
-            # Confidence check
-            if avg_conf >= CONFIDENCE_THRESHOLD and cat_choice in JOB_CATEGORY_CRITERIA:
-                return {
-                    "job_category": cat_choice,
-                    "job_subcategory": sub_choice if sub_choice in IT_SUBCATEGORY_CRITERIA else "Unknown",
-                    "job_level": lvl_choice if lvl_choice in JOB_LEVEL_CRITERIA else "Unknown",
-                    "work_arrangement": arr_choice,
-                    "classification_confidence": round(avg_conf, 3),
-                    "classification_source": "jev",
-                }
-            else:
-                logger.info(f"Jev confidence below threshold ({avg_conf:.2f} < {CONFIDENCE_THRESHOLD}); falling back to rules.")
-        else:
-            logger.warning(f"Jev API returned status {response.status_code}: {response.text[:200]}")
+    result = rule_based_classify(clean_title, clean_desc, clean_company)
+    if result["job_category"] == "Unknown":
+        ml_hit = _minilm_classify_unknown(clean_title, clean_desc)
+        if ml_hit is not None:
+            result["job_category"], result["job_subcategory"], result["classification_confidence"] = ml_hit
+            result["classification_source"] = "minilm"
 
-    except Exception as e:
-        logger.warning(f"Jev API call failed ({e}); engaging rule-based fallback.")
-
-    # Graceful fallback on any failure
-    fallback = rule_based_classify(clean_title, clean_desc, clean_company)
-    if existing_work_arrangement and existing_work_arrangement.lower() != "unknown":
-        fallback["work_arrangement"] = existing_work_arrangement
-    return fallback
+    if existing_work_arrangement and existing_work_arrangement.lower() not in ("unknown", ""):
+        result["work_arrangement"] = existing_work_arrangement
+    return result
 

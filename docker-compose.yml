@@ -4,8 +4,8 @@ services:
     container_name: jobmatch_postgres
     restart: always
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-jobmatch_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-jobmatch_password}
+      POSTGRES_USER: ${POSTGRES_USER:-chanrith_db}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-chanrith_1280}
       POSTGRES_DB: ${POSTGRES_DB:-jobmatch_db}
     ports:
       - "5432:5432"
@@ -28,6 +28,44 @@ services:
     volumes:
       - n8n_data:/home/node/.n8n
 
+  # =========================================================
+  # 1. Adminer (Lightweight Database Web UI)
+  # URL: http://localhost:8080
+  # System: PostgreSQL | Server: db
+  # Username: chanrith_db | Password: chanrith_1280 | DB: jobmatch_db
+  # =========================================================
+  adminer:
+    image: adminer:latest
+    container_name: jobmatch_adminer
+    restart: always
+    ports:
+      - "8080:8080"
+    depends_on:
+      - db
+
+  # =========================================================
+  # 2. pgAdmin 4 (Teacher's Official PostgreSQL Management Tool)
+  # Guide: https://docs.docker.com/guides/pgadmin/
+  # URL: http://localhost:5050
+  # Login: chanrith@jobmatch.com | Password: chanrith_1280
+  # Register Server -> Host: db | Port: 5432 | DB: jobmatch_db
+  # Username: chanrith_db | Password: chanrith_1280
+  # =========================================================
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: jobmatch_pgadmin
+    restart: always
+    environment:
+      PGADMIN_DEFAULT_EMAIL: chanrith@jobmatch.com
+      PGADMIN_DEFAULT_PASSWORD: chanrith_1280
+    ports:
+      - "5050:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    depends_on:
+      - db
+
 volumes:
   postgres_data:
   n8n_data:
+  pgadmin_data:

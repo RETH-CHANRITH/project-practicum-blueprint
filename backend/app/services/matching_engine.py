@@ -174,6 +174,10 @@ SKILL_ALIASES: Dict[str, str] = {
     "dotnet": ".net",
     "php": "php",
     "laravel": "laravel",
+    "rest api": "rest api",
+    "rest apis": "rest api",
+    "restful api": "rest api",
+    "restful apis": "rest api",
 
     # Databases & Storage
     "postgres": "postgresql",
@@ -515,13 +519,34 @@ def _build_candidate_text(profile: Optional[Profile], skills: List[str]) -> str:
 
 def _build_job_text(job: JobListing) -> str:
     """
-    Builds a plain-text representation of the job for embedding.
-    Combines title, company, and description.
+    Builds a clean plain-text representation of the job for embedding.
+    Combines title, company, structured category (if known), and noise-stripped description.
     """
-    parts: List[str] = [job.title, job.company]
+    parts: List[str] = [job.title or "", job.company or ""]
+    job_category = getattr(job, "job_category", None)
+    job_subcategory = getattr(job, "job_subcategory", None)
+    if job_category and job_category != "Unknown":
+        cat_label = job_category
+        if job_subcategory and job_subcategory != "Unknown":
+            cat_label += f" ({job_subcategory})"
+        parts.append(f"Category: {cat_label}")
+
     if job.description:
-        parts.append(job.description)
-    return ". ".join(parts)
+        clean_desc = re.sub(
+            r'https?://\S+|www\.\S+|@[A-Za-z0-9_]+|[\U0001F300-\U0001FAFF\u2600-\u27BF‼️\ufe0f]',
+            ' ',
+            job.description,
+        )
+        clean_desc = re.sub(
+            r'(?:Chinese Channel|Explore Jobs|Join for more)\s*:.*$',
+            ' ',
+            clean_desc,
+            flags=re.IGNORECASE | re.MULTILINE,
+        )
+        clean_desc = re.sub(r'\s+', ' ', clean_desc).strip()
+        if clean_desc:
+            parts.append(clean_desc)
+    return ". ".join(p for p in parts if p)
 
 
 # ─────────────────────────────────────────────────────────────────────────────

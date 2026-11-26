@@ -14,6 +14,7 @@ def cleanup_test_jobs():
     db = SessionLocal()
     try:
         db.query(JobListing).filter(JobListing.company.ilike("%TestCorp%")).delete()
+        db.query(JobListing).filter(JobListing.source_post_id.in_(["generic_real_1", "generic_real_2"])).delete(synchronize_session=False)
         db.query(TelegramJob).filter(TelegramJob.company.ilike("%TestCorp%")).delete()
         db.query(WebJob).filter(WebJob.company.ilike("%TestCorp%")).delete()
         db.commit()
@@ -23,6 +24,7 @@ def cleanup_test_jobs():
     db = SessionLocal()
     try:
         db.query(JobListing).filter(JobListing.company.ilike("%TestCorp%")).delete()
+        db.query(JobListing).filter(JobListing.source_post_id.in_(["generic_real_1", "generic_real_2"])).delete(synchronize_session=False)
         db.query(TelegramJob).filter(TelegramJob.company.ilike("%TestCorp%")).delete()
         db.query(WebJob).filter(WebJob.company.ilike("%TestCorp%")).delete()
         db.commit()
@@ -413,4 +415,288 @@ def test_fake_post_different_contact_does_not_pollute_real_job():
         assert dup_row.apply_telegram == "@phishing_scammer"
     finally:
         db.close()
+
+
+def test_generic_fallback_jobs_not_falsely_merged():
+    """
+    Two unrelated generic fallback posts ('General Staff' @ 'Cambodia Hiring Organization')
+    with different contacts must NOT merge under Tier 1 or Tier 3.
+    """
+    db = SessionLocal()
+    try:
+        j1, _, dup1 = save_job_with_dedup(db, {
+            "title": "General Staff",
+            "company": "TestCorp Generic Fallback",
+            "location": "Phnom Penh",
+            "source": "Telegram",
+            "source_url": "https://t.me/testcorp/gen1",
+            "source_post_id": "gen_1",
+            "apply_phone": "+85511111111",
+            "posted_at": date.today(),
+        })
+        # Use exact generic fallback strings for both jobs
+        g1, _, gd1 = save_job_with_dedup(db, {
+            "title": "General Staff",
+            "company": "Cambodia Hiring Organization",
+            "location": "Phnom Penh",
+            "source": "Telegram",
+            "source_url": "https://t.me/testcorp/generic_real_1",
+            "source_post_id": "generic_real_1",
+            "apply_phone": "+85512000111",
+            "posted_at": date.today(),
+        })
+        g2, _, gd2 = save_job_with_dedup(db, {
+            "title": "General Staff",
+            "company": "Cambodia Hiring Organization",
+            "location": "Phnom Penh",
+            "source": "Telegram",
+            "source_url": "https://t.me/testcorp/generic_real_2",
+            "source_post_id": "generic_real_2",
+            "apply_phone": "+85598000222",
+            "posted_at": date.today(),
+        })
+        db.commit()
+
+        assert gd1 is None
+        assert gd2 is None
+        assert g1.id != g2.id
+        # Clean up synthetic generic rows before exit
+        db.query(JobListing).filter(JobListing.source_post_id.in_(["generic_real_1", "generic_real_2"])).delete(synchronize_session=False)
+        db.commit()
+    finally:
+        db.close()
+
+
+def test_distinct_assistant_roles_at_same_company_not_falsely_merged():
+    """
+    Distinct roles sharing prefixes (e.g. Personal Assistant vs Operations Assistant)
+    even with the exact same HR recruiter contact MUST remain separate active vacancies.
+    """
+    db = SessionLocal()
+    try:
+        r1, _, d1 = save_job_with_dedup(db, {
+            "title": "Chinese-speaking Personal Assistant",
+            "company": "TestCorp Tower",
+            "location": "Phnom Penh",
+            "source": "Telegram",
+            "source_url": "https://t.me/testcorp/pa_1",
+            "source_post_id": "pa_1",
+            "apply_email": "hr@testcorptower.com",
+            "apply_phone": "+85512999888",
+            "posted_at": date.today(),
+        })
+        r2, _, d2 = save_job_with_dedup(db, {
+            "title": "Chinese-speaking Operations Assistant",
+            "company": "TestCorp Tower",
+            "location": "Phnom Penh",
+            "source": "Telegram",
+            "source_url": "https://t.me/testcorp/oa_1",
+            "source_post_id": "oa_1",
+            "apply_email": "hr@testcorptower.com",
+            "apply_phone": "+85512999888",
+            "posted_at": date.today(),
+        })
+        db.commit()
+        assert d1 is None
+        assert d2 is None
+        assert r1.id != r2.id
+    finally:
+        db.close()
+
+
+def test_parse_telegram_contacts_never_extracts_email_domain_as_handle():
+    """Emails like user@gmail.com must NEVER pollute apply_telegram with '@gmail'."""
+    from app.services.scraper import _parse_telegram_contacts
+    tg, em, ph = _parse_telegram_contacts("Send CV to hr_team@gmail.com or call 088 702 1732")
+    assert em == "hr_team@gmail.com"
+    assert tg is None
+    assert ph is not None
+
+    tg2, em2, _ = _parse_telegram_contacts("Contact @recruiter_hr or apply@company.com")
+    assert tg2 == "@recruiter_hr"
+    assert em2 == "apply@company.com"
+
+
+def test_scraper_hash_matches_dedup_manager_hash():
+    """Verify scraper.make_dedup_hash delegates cleanly to dedup_manager.compute_dedup_hash."""
+    from app.services.scraper import make_dedup_hash
+    assert make_dedup_hash("[URGENT] Mobile Dev", "ABA Bank Co., Ltd", "Phnom Penh, Cambodia") == compute_dedup_hash(
+        "[URGENT] Mobile Dev", "ABA Bank Co., Ltd", "Phnom Penh, Cambodia"
+    )
+
+
+def test_parse_telegram_contacts_extracts_tme_recruiter_links_skips_channel_footers():
+    """Recruiter links formatted as https://t.me/<username> must extract cleanly while ignoring channel footers."""
+    from app.services.scraper import _parse_telegram_contacts
+    raw = (
+        "ដំណឹងជ្រើសរើសបុគ្គលិក ផ្នែករៀបចំទំនិញ\n"
+        "💬 តេលេក្រាម: https://t.me/hrvts\n"
+        "🔗 Chinese Channel: @CamboJobchinese | 🌐 www.cambojob.com"
+    )
+    tg, em, ph = _parse_telegram_contacts(raw)
+    assert tg == "@hrvts"
+    assert em is None
+    assert ph is None
+
+
+def test_phone_normalization_matches_across_spacing_and_country_code():
+    """Formatted phone variations ('0717 831 800' vs '+855 717 831 800') must match on Tier 2."""
+    db = SessionLocal()
+    try:
+        j1, _, d1 = save_job_with_dedup(db, {
+            "title": "TestCorp Logistics Driver",
+            "company": "TestCorp Express",
+            "location": "Phnom Penh",
+            "source": "Telegram",
+            "source_url": "https://t.me/testcorp/drv_1",
+            "source_post_id": "drv_1",
+            "apply_phone": "0717 831 800",
+            "posted_at": date.today(),
+        })
+        j2, _, d2 = save_job_with_dedup(db, {
+            "title": "TestCorp Logistics Driver",
+            "company": "TestCorp Express Co., Ltd",
+            "location": "Phnom Penh",
+            "source": "CamboJob",
+            "source_url": "https://cambojob.com/jobs/drv_1",
+            "source_post_id": "drv_2",
+            "apply_phone": "+855 717 831 800",
+            "posted_at": date.today(),
+        })
+        db.commit()
+        assert d1 is None
+        assert d2 == j1.id
+    finally:
+        db.close()
+
+
+def test_telegram_schedule_lines_and_khmer_roles_extracted_cleanly():
+    """Ensure schedules ('8:00 AM- 5:00 PM') never become job titles and Khmer role titles extract cleanly."""
+    from app.services.scraper import _extract_telegram_title_and_company
+
+    sched_text = "📣\nGARMIN CAMBODIA is looking for talented candidates to join our team.\n🕑\n8:00 AM- 5:00 PM\n🗓\nMonday - Saturday"
+    t1, _, c1 = _extract_telegram_title_and_company([l.strip() for l in sched_text.splitlines() if l.strip()], sched_text)
+    assert t1 == "General Staff"
+    assert c1 == "GARMIN CAMBODIA"
+
+    kh_text = "📣\nVorasak Trading កំពុងជ្រើសរើសបុគ្គលិក ជំនួយការគណនេយ្យ\n🗓 ច័ន្ទ - សៅរ៍\n⏰ 7:30 ព្រឹក - 5:00 ល្ងាច"
+    t2, _, c2 = _extract_telegram_title_and_company([l.strip() for l in kh_text.splitlines() if l.strip()], kh_text)
+    assert c2 == "Vorasak Trading"
+    assert "ជំនួយការគណនេយ្យ" in t2
+
+    # Ensure Google Forms URLs never leak as job title, and multi-sentence teasers are not appended
+    moore_text = "[Internship Opportunity]\nMoore Cambodia is looking for 2 Tax & Accounting Interns!\nAs part of our Moore Pathways Program, we are committed."
+    t3, _, c3 = _extract_telegram_title_and_company([l.strip() for l in moore_text.splitlines() if l.strip()], moore_text)
+    assert t3 == "2 Tax & Accounting Interns"
+    assert c3 == "Moore Cambodia"
+
+    wwf_text = "[Internship Opportunity]\nWWF-Cambodia\nis seeking a motivated and enthusiastic intern to join its team as:\n🔹\nEnergizing Communities and Conservation (ECCo) Intern\n📍Location: Phnom Penh"
+    t4, _, c4 = _extract_telegram_title_and_company([l.strip() for l in wwf_text.splitlines() if l.strip()], wwf_text)
+    assert "ECCo" in t4 and c4 == "WWF-Cambodia"
+
+
+def test_bilingual_khmer_english_duplicate_with_shared_url_merges_cleanly():
+    """Bilingual title ('បុគ្គលិកការិយាល័យ Office Clerk') vs ('Office Clerk') sharing same job URL/contact must merge."""
+    db = SessionLocal()
+    try:
+        r1, _, d1 = save_job_with_dedup(db, {
+            "title": "បុគ្គលិកការិយាល័យ Office Clerk",
+            "company": "TestCorp Bun World",
+            "location": "Phnom Penh",
+            "source": "Telegram",
+            "source_url": "https://t.me/testcorp/clerk_1",
+            "source_post_id": "clerk_1",
+            "apply_telegram": "@testcorp_clerk",
+            "application_url": "https://www.cambojob.com/jobs/jobs-show-99999-.htm",
+            "posted_at": date.today(),
+        })
+        r2, _, d2 = save_job_with_dedup(db, {
+            "title": "Office Clerk",
+            "company": "Cambodia Hiring Organization",
+            "location": "Phnom Penh",
+            "source": "Telegram",
+            "source_url": "https://t.me/testcorp/clerk_2",
+            "source_post_id": "clerk_2",
+            "apply_telegram": "@testcorp_clerk",
+            "application_url": "https://www.cambojob.com/jobs/jobs-show-99999-.htm",
+            "posted_at": date.today(),
+        })
+        db.commit()
+        assert d1 is None
+        assert d2 == r1.id
+    finally:
+        db.query(JobListing).filter(JobListing.apply_telegram == "@testcorp_clerk").delete()
+        db.commit()
+        db.close()
+
+
+def test_generic_company_specific_title_conflicting_contacts_not_merged():
+    """Two different unknown employers ('Cambodia Hiring Organization') hiring 'Sales Executive' with different contacts stay separate."""
+    db = SessionLocal()
+    try:
+        j1, _, d1 = save_job_with_dedup(db, {
+            "title": "Sales Executive",
+            "company": "Cambodia Hiring Organization",
+            "location": "Phnom Penh",
+            "source": "Telegram",
+            "source_url": "https://t.me/testcorp/anon_sales_1",
+            "source_post_id": "anon_sales_1",
+            "apply_phone": "012111111",
+            "description": "Company A in Phnom Penh looking for energetic Sales Executive with B2B experience and driving license.",
+            "posted_at": date.today(),
+        })
+        j2, _, d2 = save_job_with_dedup(db, {
+            "title": "Sales Executive",
+            "company": "Cambodia Hiring Organization",
+            "location": "Phnom Penh",
+            "source": "Telegram",
+            "source_url": "https://t.me/testcorp/anon_sales_2",
+            "source_post_id": "anon_sales_2",
+            "apply_phone": "099888777",
+            "description": "Retail showroom seeking Sales Executive for weekend shifts, fluent Khmer and English, call 099888777.",
+            "posted_at": date.today(),
+        })
+        db.commit()
+        assert d1 is None
+        assert d2 is None
+        assert j1.id != j2.id
+    finally:
+        db.query(JobListing).filter(JobListing.source_post_id.in_(["anon_sales_1", "anon_sales_2"])).delete(synchronize_session=False)
+        db.commit()
+        db.close()
+
+
+def test_historical_repost_respects_incoming_posted_at_window():
+    """Tier 3 fuzzy matching uses incoming posted_at +/- 30 days rather than blocking historical archive pairs."""
+    db = SessionLocal()
+    try:
+        old_date = date.today() - timedelta(days=90)
+        p1, _, d1 = save_job_with_dedup(db, {
+            "title": "Senior Backend Developer",
+            "company": "TestCorp ArchiveBank",
+            "location": "Siem Reap",
+            "source": "BongThom",
+            "source_url": "https://bongthom.com/job/testcorp-archive-1",
+            "source_post_id": "archive_1",
+            "posted_at": old_date,
+        })
+        p2, _, d2 = save_job_with_dedup(db, {
+            "title": "Senior Backend Developers",
+            "company": "TestCorp ArchiveBank",
+            "location": "Phnom Penh",
+            "source": "JobNet",
+            "source_url": "https://jobnet.com.kh/job/testcorp-archive-2",
+            "source_post_id": "archive_2",
+            "posted_at": old_date + timedelta(days=2),
+        })
+        db.commit()
+        assert d1 is None
+        assert d2 == p1.id
+    finally:
+        db.query(JobListing).filter(JobListing.source_post_id.in_(["archive_1", "archive_2"])).delete(synchronize_session=False)
+        db.commit()
+        db.close()
+
+
+
 

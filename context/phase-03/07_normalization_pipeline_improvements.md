@@ -2,7 +2,7 @@
 
 **Document Type:** Formal Capstone Engineering Review & Enhancement Record  
 **Project:** JobMatch Cambodia — AI-Assisted Multi-Source Job Aggregator  
-**Status:** Implemented & Verified · **Last Updated:** 2026-11-09  
+**Status:** Implemented & Verified · **Last Updated:** 2026-11-27  
 
 ---
 
@@ -19,7 +19,7 @@ External Websites / Telegram Channels
                   │
                   ▼
           Job Scraping Engine
-      (Telethon MTProto / BeautifulSoup)
+      (urllib + BeautifulSoup t.me/s/)
                   │
                   ▼
           Raw Staging Layer
@@ -45,7 +45,7 @@ External Websites / Telegram Channels
                   │
                   ▼
       Hybrid Job Classification
-    (TypeSafe AI Jev + Khmer Rule Engine)
+    (Bilingual Rules + Local MiniLM AI)
                   │
                   ▼
        3-Tier Deduplication Engine
@@ -113,12 +113,14 @@ External Websites / Telegram Channels
 
 ## 3. Verification & Automated Test Evidence
 
-Automated test suite: [`backend/tests/test_bilingual_normalization.py`](file:///Users/microstore/android_studio_projects/YEAR_FOUR/PP/project-practicum-blueprint/backend/tests/test_bilingual_normalization.py)
-* **`test_salary_normalization_khmer_and_riel`:** PASSED (Verified Riel, hourly, daily, exact single salary).
+Automated test suites: [`backend/tests/test_bilingual_normalization.py`](file:///Users/microstore/android_studio_projects/YEAR_FOUR/PP/project-practicum-blueprint/backend/tests/test_bilingual_normalization.py) and [`backend/tests/test_classifier.py`](file:///Users/microstore/android_studio_projects/YEAR_FOUR/PP/project-practicum-blueprint/backend/tests/test_classifier.py)
+* **`test_salary_normalization_khmer_and_riel`:** PASSED (Verified Riel, decimal & integer hourly rates, daily, exact single salary).
+* **`test_salary_and_location_regression_guards`:** PASSED (Verified URL-stripped salary period extraction preventing `/ \nh` hourly false positives, non-salary budget skipping, `Sr.` vs `Siem Reap` `SR` disambiguation, and word-boundary `internship` check guarding against `"international"`).
 * **`test_location_normalization_25_provinces_bilingual`:** PASSED (Verified all 25 provinces in Khmer and English).
 * **`test_khmer_and_multi_industry_classification`:** PASSED (Verified Education, Accounting, Healthcare, Internship in Khmer).
+* **`test_rule_based_classifier_real_world_regression_guards`:** PASSED (Verified title-first hierarchy, boilerplate/HR-email stripping, and Khmer `ជ្រើសរើសបុគ្គលិក` disambiguation).
 * **`test_multi_industry_skills_normalization`:** PASSED (Verified Healthcare, Hospitality, Construction, Khmer aliases).
 * **`test_cross_industry_job_title_normalization`:** PASSED (Verified title abbreviations across industries and Khmer titles).
 
-**Full Backend Test Suite:** **88 passed out of 88 (100%) in 33.36s.**
+**Full Backend Test Suite:** **108 passed out of 108 (100%).**
 
