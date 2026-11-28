@@ -547,6 +547,69 @@ def _try_jev_classify(
     return None
 
 
+def _gemini_classify_unknown(
+    clean_title: str,
+    clean_desc: str,
+    clean_company: str,
+) -> Optional[Dict[str, Any]]:
+    """
+    Tier 4 rescue via Gemini API ONLY when Rules + MiniLM still return 'Unknown'
+    and the posting has enough content (skips empty placeholders like 'General Vacancy').
+    Returns None cleanly when offline, disabled, or on invalid output.
+    """
+    from app.services.gemini_client import generate_json, is_gemini_configured
+
+    if not is_gemini_configured():
+        return None
+
+    title_stripped = _strip_boilerplate(clean_title).strip()
+    body_clean = _strip_boilerplate(clean_desc).strip()
+    if (not title_stripped or _GENERIC_TITLES_RE.match(title_stripped)) and len(body_clean) < 60:
+        return None
+
+    categories_list = ", ".join(JOB_CATEGORY_CRITERIA.keys())
+    levels_list = ", ".join(JOB_LEVEL_CRITERIA.keys())
+    subcats_list = ", ".join(IT_SUBCATEGORY_CRITERIA.keys())
+    prompt = (
+        "Classify this Cambodian job vacancy cleanly into JSON ONLY (no markdown). "
+        f"Allowed job_category: [{categories_list}]. "
+        f"Allowed job_level: [{levels_list}]. "
+        f"Allowed job_subcategory (only if Information Technology, else 'Unknown'): [{subcats_list}]. "
+        "Include numeric confidence between 0.5 and 0.99.\n\n"
+        f"Title: {clean_title}\nCompany: {clean_company}\nDescription:\n{body_clean[:1200]}"
+    )
+
+    parsed = generate_json(prompt, timeout=6.0)
+    if not parsed:
+        return None
+
+    cat = parsed.get("job_category")
+    if cat not in JOB_CATEGORY_CRITERIA:
+        return None
+
+    subcat = parsed.get("job_subcategory") if cat == "Information Technology" else "Unknown"
+    if subcat not in IT_SUBCATEGORY_CRITERIA:
+        subcat = "Unknown"
+
+    level = parsed.get("job_level")
+    if level not in JOB_LEVEL_CRITERIA:
+        level = "Unknown"
+
+    try:
+        conf = float(parsed.get("confidence", 0.85))
+    except (TypeError, ValueError):
+        conf = 0.85
+    conf = round(max(0.50, min(0.99, conf)), 3)
+
+    return {
+        "job_category": cat,
+        "job_subcategory": subcat,
+        "job_level": level,
+        "classification_confidence": conf,
+        "classification_source": "gemini",
+    }
+
+
 def classify_job(
     title: str,
     description: str,
@@ -554,10 +617,11 @@ def classify_job(
     existing_work_arrangement: Optional[str] = None
 ) -> Dict[str, Any]:
     """
-    Classify a job posting using a 3-tier hybrid pipeline:
+    Classify a job posting using a 4-tier hybrid pipeline:
       1. Optional TypeSafe AI Jev API (if JEV_API_KEY is configured)
       2. Deterministic bilingual rule-based classifier (English + Khmer)
       3. Local MiniLM zero-shot fallback when rules return 'Unknown' on specific titles
+      4. Optional Gemini API rescue when online & Rules + MiniLM still return 'Unknown'
     Preserves existing work_arrangement if already specified.
     """
     clean_title = (title or "").strip()
@@ -574,6 +638,15 @@ def classify_job(
         if ml_hit is not None:
             result["job_category"], result["job_subcategory"], result["classification_confidence"] = ml_hit
             result["classification_source"] = "minilm"
+        else:
+            gem_hit = _gemini_classify_unknown(clean_title, clean_desc, clean_company)
+            if gem_hit is not None:
+                result["job_category"] = gem_hit["job_category"]
+                result["job_subcategory"] = gem_hit["job_subcategory"]
+                if result["job_level"] == "Unknown" and gem_hit["job_level"] != "Unknown":
+                    result["job_level"] = gem_hit["job_level"]
+                result["classification_confidence"] = gem_hit["classification_confidence"]
+                result["classification_source"] = "gemini"
 
     if existing_work_arrangement and existing_work_arrangement.lower() not in ("unknown", ""):
         result["work_arrangement"] = existing_work_arrangement

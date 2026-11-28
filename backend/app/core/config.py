@@ -24,6 +24,11 @@ class Settings(BaseSettings):
     # Recommendation Engine
     WARM_EMBEDDINGS_ON_STARTUP: bool = False
 
+    # Optional Google Gemini API (F-04 Smart Scraper/Classifier + F-14 Career Chat)
+    GEMINI_ENABLED: bool = True
+    GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-3-flash-preview"
+
     # Email & OTP Settings
     SMTP_HOST: str = "smtp.gmail.com"
     SMTP_PORT: int = 587

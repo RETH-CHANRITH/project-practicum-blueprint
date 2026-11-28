@@ -2,7 +2,7 @@
 
 **Objective:** Build the backend in four small, verifiable pieces so that you always have something working, and record how to rebuild the database from scratch.
 
-**Status:** Submitted · **Last updated:** 2026-11-27
+**Status:** Submitted · **Last updated:** 2026-11-28
 
 ## Done When
 
@@ -33,7 +33,8 @@
   - AI engine combines explainable skill coverage with dense multilingual vector embeddings via `paraphrase-multilingual-MiniLM-L12-v2` (384-dimensional dense vectors supporting English + Khmer Unicode script).
   - Background async scheduler polls and syncs active channels on an hourly schedule (every 60 minutes) non-blockingly.
   - Cross-source deduplication engine uses 3-tier matching (`dedup_hash` SHA-256, contact matching, and title/company fuzzy matching) with anti-phishing isolation (contacts from duplicates are never copied into the primary job).
-  - Hybrid Job Classification (`backend/app/services/job_classifier.py`): 3-tier pipeline combining optional TypeSafe AI Jev API (`classification_source='jev'` when `JEV_API_KEY` is configured), deterministic bilingual Python rules (`classification_source='rule'`), and local `paraphrase-multilingual-MiniLM-L12-v2` zero-shot fallback (`classification_source='minilm'`) for unseen specific roles. Since TypeSafe AI requires commercial prepaid billing (\$5 minimum), the system runs free and 100% locally via the deterministic rules + MiniLM hybrid engine.
+  - Hybrid Job Classification (`backend/app/services/job_classifier.py`) & Smart Scraper (`backend/app/services/scraper.py`): 4-tier pipeline combining optional TypeSafe AI Jev API (`classification_source='jev'`), deterministic bilingual Python rules (`classification_source='rule'`), local `paraphrase-multilingual-MiniLM-L12-v2` zero-shot fallback (`classification_source='minilm'`), and online Gemini (`gemini-3-flash-preview`, `classification_source='gemini'`) rescue for messy/weak/`Unknown` scrapes. Works 100% offline automatically via Rules + MiniLM.
+  - AI Career Chatbot (`EP-21 POST /api/v1/chat`, `backend/app/services/chat_service.py`): Bilingual Khmer + English Q&A grounded on candidate profile, skills, and MiniLM job matches, with deterministic offline fallback.
 - **SD-7 (Bilingual Normalization Pipeline):** Comprehensive dual-currency parsing supporting USD and KHR (`៛`, `រៀល`), period detection (`hourly`, `daily`, `monthly`, `yearly`), and exact single salary preservation (no arbitrary 1.3x multiplier inflation). Location normalization covers all 25 Cambodian provinces/capital using substring containment for unspaced Khmer text (`\u1780`–`\u17ff`) and word-boundary matching for Latin abbreviations (`PP`, `SR`).
 - **SD-8 (RBAC Enforcement & Two-Role System):** Enforces a strict two-role boundary: `user` (candidate) and `admin` (system administrator), with 0 employer accounts. Verified through automated tests (`test_roles_rbac.py`) ensuring candidates receive 403 Forbidden on administrative endpoints.
 
@@ -47,7 +48,7 @@
 | Create tables & run seeds | `cd backend && python seed.py` |
 | Reset the database | `docker compose down -v && docker compose up -d db && cd backend && alembic upgrade head && python seed.py` |
 | Start the API on port 8000 | `cd backend && uvicorn main:app --reload --port 8000` |
-| Run the API test collection | `PYTHONPATH=. tests/venv/bin/pytest tests/ -v` (108 tests) |
+| Run the API test collection | `PYTHONPATH=. tests/venv/bin/pytest tests/ -v` (112 tests) |
 | Check health endpoint | `curl http://localhost:8000/api/v1/health` |
 
 ### Seeded Test Accounts (Local Testing Only):

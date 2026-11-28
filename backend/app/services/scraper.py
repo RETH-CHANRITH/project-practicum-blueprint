@@ -480,6 +480,7 @@ def _is_teaser_or_header(line: str) -> bool:
         'experienced', 'dedicated', 'young people', 'candidates', 'individuals',
         'creative', 'dynamic', 'professional', 'student', 'students',
         'for', 'the', 'and', 'with', 'our', 'its', 'via', 'from', 'into',
+        'to join our team', 'join our team', 'to join us', 'join us',
         'intern', 'volunteer', 'the following internship positions', 'internship positions',
     }:
         return True
@@ -793,6 +794,60 @@ def _is_non_job_telegram_post(text: str) -> bool:
     return bool(_NON_JOB_TELEGRAM_RE.search(clean))
 
 
+_GENERIC_SCRAPED_TITLES = {"general staff", "untitled job", "job vacancy", "job opportunities", "hiring", "to join our team", ""}
+_GENERIC_SCRAPED_COMPANIES = {"cambodia hiring organization", "hiring organization", "unknown", "unknown company", ""}
+
+
+def _maybe_enrich_telegram_with_gemini(
+    raw_text: str,
+    title: str,
+    company: str,
+    normalized_location: str,
+    parse_conf: float,
+) -> Tuple[str, str, str]:
+    """
+    Use Gemini ONLY when heuristic parsing is low-confidence or yielded a generic placeholder.
+    Never modifies contact fields and returns inputs untouched when offline/unconfigured.
+    """
+    from app.services.gemini_client import generate_json, is_gemini_configured
+
+    weak_title = (title or "").strip().lower() in _GENERIC_SCRAPED_TITLES
+    weak_company = (company or "").strip().lower() in _GENERIC_SCRAPED_COMPANIES
+    if not (weak_title or weak_company or parse_conf < 0.70):
+        return title, company, normalized_location
+    if not is_gemini_configured():
+        return title, company, normalized_location
+
+    prompt = (
+        "Extract clean structured Cambodian job fields from this Telegram post as JSON ONLY (no markdown). "
+        "Keys: title (concise role name or null if none named), company (employer name or null), "
+        "location (Cambodian city/province in English or null).\n\n"
+        f"Post:\n{(raw_text or '')[:1200]}"
+    )
+    parsed = generate_json(prompt, timeout=6.0)
+    if not parsed:
+        return title, company, normalized_location
+
+    new_title = title
+    cand_title = str(parsed.get("title") or "").strip()
+    if weak_title and cand_title and cand_title.lower() not in _GENERIC_SCRAPED_TITLES and len(cand_title) <= 100:
+        new_title = cand_title
+
+    new_company = company
+    cand_comp = str(parsed.get("company") or "").strip()
+    if weak_company and cand_comp and cand_comp.lower() not in _GENERIC_SCRAPED_COMPANIES and not _is_disallowed_company(cand_comp):
+        new_company = cand_comp[:100]
+
+    new_loc = normalized_location
+    cand_loc = str(parsed.get("location") or "").strip()
+    if cand_loc and normalized_location == "Phnom Penh, Cambodia" and "phnom penh" not in cand_loc.lower():
+        mapped_loc = _normalize_location(cand_loc.lower())
+        if mapped_loc != "Phnom Penh, Cambodia":
+            new_loc = mapped_loc
+
+    return new_title, new_company, new_loc
+
+
 def scrape_and_ingest_telegram(db: Session, channel_or_url: str = "internshipscambodia") -> dict:
     """
     Scrapes live vacancies from public Telegram channel or URL preview
@@ -882,29 +937,72 @@ def scrape_and_ingest_telegram(db: Session, channel_or_url: str = "internshipsca
         company_url = _extract_company_url(text, post_url)
         application_url = _select_telegram_application_url(text, post_url)
 
-        # --- dedup_hash: cross-source normalized SHA-256 ---
-        dedup_hash = make_dedup_hash(title, company, normalized_location or location)
-
         # Extract Telegram contact methods
         apply_tg, apply_em, apply_ph = _parse_telegram_contacts(text)
-        lang = "km" if any('\u1780' <= c <= '\u17ff' for c in text) else "en"
-        channel_handle = f"@{channel_username}"
-        now_utc = datetime.now(timezone.utc)
-        post_id_str = str(source_post_id or post_url)
-
-        # Automatic Classification & parse confidence for Ingested Telegram Post
-        classification = classify_job(
-            title=title,
-            description=text,
-            company=company,
-            existing_work_arrangement=work_arrangement
-        )
         parse_conf = _compute_telegram_parse_confidence(
             title=title,
             company=company,
             has_contact=bool(apply_tg or apply_em or apply_ph or application_url != post_url),
             description=text,
         )
+
+        # Look up existing TelegramJob early so unchanged old posts don't re-burn Gemini quota
+        lang = "km" if any('\u1780' <= c <= '\u17ff' for c in text) else "en"
+        channel_handle = f"@{channel_username}"
+        now_utc = datetime.now(timezone.utc)
+        post_id_str = str(source_post_id or post_url)
+        existing_tg = db.query(TelegramJob).filter(
+            TelegramJob.source == channel_handle,
+            TelegramJob.source_post_id == post_id_str,
+            TelegramJob.job_index == 0
+        ).first()
+        is_unchanged_existing = bool(existing_tg and (existing_tg.raw_text or "").strip() == text.strip())
+
+        # Smart Scraper Rescue: invoke Gemini ONLY on new/edited posts when parser confidence is low
+        if not is_unchanged_existing:
+            title, company, normalized_location = _maybe_enrich_telegram_with_gemini(
+                raw_text=text,
+                title=title,
+                company=company,
+                normalized_location=normalized_location,
+                parse_conf=parse_conf,
+            )
+        elif existing_tg.title and existing_tg.company:
+            title = existing_tg.title
+            company = existing_tg.company
+            normalized_location = existing_tg.normalized_location or normalized_location
+
+        location = normalized_location.replace(", Cambodia", "").strip() or "Phnom Penh"
+        parse_conf = _compute_telegram_parse_confidence(
+            title=title,
+            company=company,
+            has_contact=bool(apply_tg or apply_em or apply_ph or application_url != post_url),
+            description=text,
+        )
+
+        # --- dedup_hash: cross-source normalized SHA-256 ---
+        dedup_hash = make_dedup_hash(title, company, normalized_location or location)
+
+        # Automatic Classification for Ingested Telegram Post (skip extra Gemini call on unchanged existing rows)
+        if is_unchanged_existing:
+            from app.services.job_classifier import rule_based_classify
+            classification = rule_based_classify(title, text, company)
+            if existing_work := (existing_tg.work_arrangement or ""):
+                classification["work_arrangement"] = existing_work
+            existing_jl = db.query(JobListing).filter(JobListing.source_url == post_url).first()
+            if existing_jl and existing_jl.job_category and existing_jl.job_category != "Unknown":
+                classification["job_category"] = existing_jl.job_category
+                classification["job_subcategory"] = existing_jl.job_subcategory or "Unknown"
+                classification["job_level"] = existing_jl.job_level or classification["job_level"]
+                classification["classification_confidence"] = existing_jl.classification_confidence or classification["classification_confidence"]
+                classification["classification_source"] = existing_jl.classification_source or "rule"
+        else:
+            classification = classify_job(
+                title=title,
+                description=text,
+                company=company,
+                existing_work_arrangement=work_arrangement
+            )
         final_work_arrangement = normalize_work_arrangement(
             raw_val=classification.get("work_arrangement"),
             default=work_arrangement,
@@ -916,11 +1014,6 @@ def scrape_and_ingest_telegram(db: Session, channel_or_url: str = "internshipsca
         )
 
         # 1. Save directly into dedicated telegram_jobs table (all 33 fields)
-        existing_tg = db.query(TelegramJob).filter(
-            TelegramJob.source == channel_handle,
-            TelegramJob.source_post_id == post_id_str,
-            TelegramJob.job_index == 0
-        ).first()
 
         if existing_tg:
             existing_tg.title = title

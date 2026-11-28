@@ -1,4 +1,4 @@
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Literal
 from datetime import datetime
 from pydantic import BaseModel, EmailStr, Field, ConfigDict
 
@@ -372,5 +372,28 @@ class JobIngestResponse(BaseModel):
     job_subcategory: str
     job_level: str
     status: str
+
+
+# ---------------------------------------------------------
+# AI Career Chat Schemas (EP-21 / F-14)
+# ---------------------------------------------------------
+
+class ChatMessageTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(..., min_length=1, max_length=2000)
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(..., min_length=1, max_length=2000, description="Candidate question in Khmer or English")
+    job_id: Optional[int] = Field(None, description="Optional job ID for job-specific advice")
+    history: List[ChatMessageTurn] = Field(default_factory=list, max_length=12)
+
+
+class ChatResponse(BaseModel):
+    reply: str
+    model: str
+    source: str  # gemini | fallback
+    used_job_id: Optional[int] = None
+
 
 

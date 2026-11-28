@@ -358,6 +358,25 @@
           "path": ["api", "v1", "admin", "stats"]
         }
       }
+    },
+    {
+      "name": "EP-21 AI Career Chat",
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "Authorization", "value": "Bearer {{token}}"},
+          {"key": "Content-Type", "value": "application/json"}
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"message\": \"What skills should I improve for Flutter jobs?\",\n  \"job_id\": 1\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/chat",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "chat"]
+        }
+      }
     }
   ]
 }

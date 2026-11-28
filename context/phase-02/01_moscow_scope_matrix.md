@@ -37,7 +37,7 @@ IDs never change. If a feature changes priority, change the Priority column and 
 | F-11 | Advanced filters (salary range, experience level, date posted) | Should | PP-02 | Improves search quality; core search still works without these extra filters |
 | F-12 | Push notifications for new matching jobs | Could | PP-01 | Nice engagement feature; not needed to demonstrate core functionality |
 | F-13 | AI explanation of match result ("You match because…") | Could | PP-04 | Makes the AI more transparent; match score alone is sufficient for the defense |
-| F-14 | AI Career Chatbot (interview prep, career Q&A) | Won't | — | Separate product feature; explicitly excluded in project scope to manage timeline |
+| F-14 | AI Career Chatbot (bilingual Q&A via Gemini using profile & MiniLM matches) | Could | PP-04 | Added as optional secondary AI alongside MiniLM (`EP-21 POST /api/v1/chat`) |
 | F-15 | Automated CV generation | Won't | — | Out of scope; requires a separate document-generation subsystem |
 | F-16 | Company profile pages | Won't | — | Not necessary for job aggregation; significantly increases scope |
 | F-17 | In-app job application (apply without leaving the app) | Won't | — | Requires partnerships with job sources; applying via external link is sufficient |
@@ -51,3 +51,4 @@ After this phase, scope is frozen so you can focus on building. Changes are stil
 | 2026-10-23 | Added Email OTP verification (EP-14: POST /api/v1/auth/otp/send, EP-15: POST /api/v1/auth/otp/verify) | Enhanced candidate verification and passwordless flow with 6-digit Email OTP |
 | 2026-10-23 | Expanded JobListing schema with 7 recommended attributes (work_arrangement, salary_period, dedup_hash, etc.) | Enriched job discovery, deduplication, and candidate matching pipeline |
 | 2026-11-02 | Extended F-04 (Data Cleaning & Normalization) to include TypeSafe AI Jev-powered job classification: `job_category`, `job_subcategory`, `job_level` fields with hybrid Python fallback strategy. Added 4 new additive columns to `job_listings`. New service: `backend/app/services/job_classifier.py`. Does not modify recommendation engine. | Academic advisor recommendation to improve structured job classification for thesis defense |
+| 2026-11-28 | Enhanced `F-04` (Smart Scraper & Classifier) with optional online Gemini (`gemini-3-flash-preview`) rescue for weak/`Unknown` Khmer & English scrapes while keeping deterministic rules + local MiniLM intact offline; upgraded `F-14` (AI Career Chatbot, `Won't` -> `Could`) via `EP-21 POST /api/v1/chat` grounded on candidate profile and MiniLM job matches. | Student enhancement adding bilingual Gemini capabilities alongside local MiniLM without replacing existing offline AI |

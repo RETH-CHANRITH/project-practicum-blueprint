@@ -220,8 +220,10 @@ def test_classify_job_minilm_fallback_and_generic_guard():
         assert generic_res["job_category"] == "Unknown"
         assert generic_res["classification_source"] == "rule"
 
-        # Graceful degradation if local MiniLM fails to load
-        with patch("app.services.job_classifier._get_minilm_model", return_value=None):
+        # Graceful degradation if both MiniLM and Gemini are unavailable
+        with patch("app.services.job_classifier._get_minilm_model", return_value=None), patch(
+            "app.services.gemini_client.is_gemini_configured", return_value=False
+        ):
             no_ml_res = classify_job(
                 title="Human Rights Intern",
                 description="Looking to gain practical experience in human rights, international development, and UN policy work.",
@@ -229,4 +231,54 @@ def test_classify_job_minilm_fallback_and_generic_guard():
             )
             assert no_ml_res["job_category"] == "Unknown"
             assert no_ml_res["classification_source"] == "rule"
+
+
+def test_classify_job_gemini_rescue_and_offline_safety():
+    """Gemini rescues Unknown roles when online, rejects invalid labels, and degrades cleanly offline."""
+    with patch("app.services.job_classifier.JEV_API_KEY", ""), patch(
+        "app.services.job_classifier._minilm_classify_unknown", return_value=None
+    ):
+        with patch("app.services.gemini_client.is_gemini_configured", return_value=True), patch(
+            "app.services.gemini_client.generate_json",
+            return_value={
+                "job_category": "Finance & Accounting",
+                "job_subcategory": "Unknown",
+                "job_level": "Entry-level",
+                "confidence": 0.91,
+            },
+        ):
+            gem_res = classify_job(
+                title="General Staff",
+                description="Are you interested in learning more about stock market investment and securities sector at CSX?",
+                company="Cambodia Securities Exchange",
+            )
+            assert gem_res["classification_source"] == "gemini"
+            assert gem_res["job_category"] == "Finance & Accounting"
+            assert gem_res["job_level"] == "Entry-level"
+            assert gem_res["classification_confidence"] == 0.91
+
+        # Hallucinated/invalid category is ignored safely
+        with patch("app.services.gemini_client.is_gemini_configured", return_value=True), patch(
+            "app.services.gemini_client.generate_json",
+            return_value={"job_category": "NonExistentCategory", "job_level": "Senior", "confidence": 0.95},
+        ):
+            bad_cat = classify_job(
+                title="Litigation Fellow",
+                description="Support legal advocacy and research projects across Cambodia.",
+                company="Legal NGO",
+            )
+            assert bad_cat["job_category"] == "Unknown"
+            assert bad_cat["classification_source"] == "rule"
+
+        # Offline / API failure keeps safe rule result
+        with patch("app.services.gemini_client.is_gemini_configured", return_value=True), patch(
+            "app.services.gemini_client.generate_json", return_value=None
+        ):
+            offline_res = classify_job(
+                title="Litigation Fellow",
+                description="Support legal advocacy and research projects across Cambodia.",
+                company="Legal NGO",
+            )
+            assert offline_res["job_category"] == "Unknown"
+            assert offline_res["classification_source"] == "rule"
 
