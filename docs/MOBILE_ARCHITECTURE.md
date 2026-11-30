@@ -32,91 +32,141 @@ graph TD
 ## 2. Complete Annotated Directory Structure
 
 ```text
-mobile/lib/
-│
-├── main.dart                                # Application bootstrap (WidgetsFlutterBinding & runApp)
-│
-├── app/
-│   ├── app.dart                             # Root MaterialApp with MultiProvider injection & AppTheme
-│   └── app_router.dart                      # Centralized named route generator and navigation guards
-│
-├── core/
-│   ├── config/
-│   │   └── app_config.dart                  # Dynamic base URL resolution (Android 10.0.2.2, iOS 127.0.0.1, Web)
-│   ├── theme/
-│   │   ├── app_theme.dart                   # Global Material 3 ThemeData definition
-│   │   ├── app_colors.dart                  # #0072FF (Primary), #00D26A (Match Green), neutral surfaces
-│   │   └── app_text_styles.dart             # Inter typography scale (H1, H2, H3, Body, Caption)
-│   ├── constants/
-│   │   └── app_constants.dart               # Storage keys, pagination limits, and layout dimensions
-│   ├── network/
-│   │   ├── api_client.dart                  # Centralized HTTP client with automatic JWT token injection
-│   │   └── api_exceptions.dart              # Typed exceptions (Network, Unauthorized, Validation, Server)
-│   └── utils/
-│       └── validators.dart                  # Form validators (Email, password min 8 chars, required fields)
-│
-├── data/
-│   ├── models/
-│   │   ├── user_model.dart                  # UserModel and ProfileModel mapping FastAPI schemas
-│   │   ├── job_model.dart                   # JobItemResponse and JobDetailResponse
-│   │   └── match_recommendation.dart        # RecommendationItemResponse with match percentage tiers
-│   ├── services/
-│   │   └── secure_storage_service.dart      # Hardware keystore/keychain encrypted JWT token storage
-│   └── repositories/
-│       ├── auth_repository.dart             # Sign In, Sign Up, profile GET/PUT, taxonomy skills
-│       ├── jobs_repository.dart             # Paginated jobs GET, search queries, vacancy detail GET
-│       ├── matching_repository.dart         # Recommendation ranking GET with w_skill & w_semantic
-│       └── bookmarks_repository.dart        # Saved jobs GET, POST (save), DELETE (remove)
-│
-├── features/
-│   ├── splash/
-│   │   └── splash_screen.dart               # SCR-01: Splash branding and automatic session check
-│   ├── auth/
-│   │   ├── providers/
-│   │   │   └── auth_provider.dart           # Session state, login, register, profile update
-│   │   ├── screens/
-│   │   │   ├── login_screen.dart            # SCR-02: Sign In screen with validation
-│   │   │   └── register_screen.dart         # SCR-02: Sign Up screen
-│   │   └── widgets/
-│   │       └── auth_header.dart             # Reusable auth logo, title, and subtitle header
-│   ├── home/
-│   │   ├── providers/
-│   │   │   └── jobs_provider.dart           # Job feed, search, multi-source filters, pagination
-│   │   ├── screens/
-│   │   │   └── home_screen.dart             # SCR-03: Feed with search bar & source chips
-│   │   └── widgets/
-│   │       └── filter_bottom_sheet.dart     # SCR-08: Slide-up modal for location, category, level filters
-│   ├── jobs/
-│   │   ├── screens/
-│   │   │   └── job_detail_screen.dart       # SCR-04: Full job specification & external apply button
-│   │   └── widgets/
-│   │       └── job_meta_card.dart           # Salary, experience, and source platform badge container
-│   ├── matching/
-│   │   ├── providers/
-│   │   │   └── matching_provider.dart       # AI recommendation rankings state
-│   │   ├── screens/
-│   │   │   └── matching_screen.dart         # SCR-05: AI recommendations & matched/missing skills
-│   │   └── widgets/
-│   │       └── match_breakdown_card.dart    # Gauge + job info + explainability skill chips
-│   ├── bookmarks/
-│   │   ├── providers/
-│   │   │   └── bookmarks_provider.dart      # Saved jobs state with instant O(1) bookmark lookup
-│   │   └── screens/
-│   │       └── bookmarks_screen.dart        # SCR-06: Saved vacancies list
-│   ├── profile/
-│   │   └── screens/
-│   │       └── profile_screen.dart          # SCR-07: Candidate info & interactive skill chips
-│   └── navigation/
-│       └── screens/
-│           └── main_navigation_screen.dart  # SCR-09: 4-tab bottom navigation shell
-│
-└── shared/
+mobile/
+├── pubspec.yaml                             # Flutter dependencies (provider, http, flutter_secure_storage, google_fonts, intl, url_launcher) & assets/images/
+├── assets/
+│   ├── icons/                               # Official Facebook, Google & Telegram vector SVG icons
+│   └── images/                              # Splash Earth (splash_earth.png), Auth Welcome (auth_welcome.png) & onboarding illustrations
+├── test/
+│   └── widget_test.dart                     # Smoke test verifying JobMatchApp renders
+└── lib/
+    ├── main.dart                            # Application bootstrap (WidgetsFlutterBinding & runApp)
+    │
+    ├── app/
+    │   ├── app.dart                         # Root JobMatchApp MaterialApp with MultiProvider injection & AppTheme
+    │   ├── app_page_routes.dart             # Native iPhone Cupertino right-to-left parallax & swipe-back transitions
+    │   └── app_router.dart                  # Centralized named route generator (/, /onboarding, /login, /register, /main, /job-detail)
+    │
+    ├── core/
+    │   ├── config/
+    │   │   └── app_config.dart              # Dynamic base URL resolution (Android 10.0.2.2, iOS 127.0.0.1, Web localhost)
+    │   ├── constants/
+    │   │   └── app_constants.dart           # Storage keys, pagination limits, and layout dimensions
+    │   ├── network/
+    │   │   ├── api_client.dart              # Centralized HTTP client with automatic JWT token injection
+    │   │   └── api_exceptions.dart          # Typed exceptions (Network, Unauthorized, Validation, Server)
+    │   ├── theme/
+    │   │   ├── app_colors.dart              # #0072FF (Primary), #00D26A (Match Green), neutral surfaces
+    │   │   ├── app_text_styles.dart         # Inter typography scale via google_fonts (H1-H3, Body, Caption, Badge, Button)
+    │   │   └── app_theme.dart               # Global Material 3 ThemeData definition
+    │   └── utils/
+    │       └── validators.dart              # Form validators (Email, password min 8 chars, confirm password, required fields)
+    │
+    ├── data/
+    │   ├── models/
+    │   │   ├── job_model.dart               # JobModel mapping FastAPI JobItemResponse and JobDetailResponse
+    │   │   ├── match_recommendation.dart    # MatchRecommendation & MatchTier mapping FastAPI recommendation items
+    │   │   └── user_model.dart              # UserModel and ProfileModel mapping FastAPI auth/profile schemas
+    │   ├── repositories/
+    │   │   ├── auth_repository.dart         # Sign In, Sign Up, profile GET/PUT, taxonomy skills
+    │   │   ├── bookmarks_repository.dart    # Saved jobs GET, POST (save), DELETE (remove)
+    │   │   ├── jobs_repository.dart         # Paginated jobs GET, search queries, vacancy detail GET
+    │   │   └── matching_repository.dart     # Recommendation ranking GET with w_skill & w_semantic
+    │   └── services/
+    │       ├── secure_storage_service.dart  # Hardware keystore/keychain encrypted JWT token & role/email storage
+    │       └── social_oauth_service.dart    # Native Google Sign-In & Facebook SDK token acquisition wrapper
+    │
+    ├── features/
+    │   ├── auth/
+    │   │   ├── models/
+    │   │   │   ├── password_recovery_args.dart # Typed route arguments across Forgot -> Verify OTP -> Reset Password
+    │   │   │   └── password_strength.dart   # 4-tier password strength evaluator (Weak/Fair/Good/Strong)
+    │   │   ├── providers/
+    │   │   │   └── auth_provider.dart       # Session state, login, register, profile update
+    │   │   ├── screens/
+    │   │   │   ├── auth_welcome_screen.dart # SCR-02 Entry: Wave gradient Welcome hub (Create Account / Log In)
+    │   │   │   ├── forgot_password_screen.dart # SCR-02A: Step 1 Forgot Password (email/phone lookup)
+    │   │   │   ├── login_screen.dart        # SCR-02: Wave-header rounded sheet Login screen
+    │   │   │   ├── register_screen.dart     # SCR-02: Wave-header rounded sheet Register screen
+    │   │   │   ├── reset_password_screen.dart # SCR-02C: Step 3 Create New Password & Success view
+    │   │   │   └── verify_reset_otp_screen.dart # SCR-02B: Step 2 Dedicated 6-box Email OTP verification
+    │   │   └── widgets/
+    │   │       ├── auth_card_scaffold.dart  # Shared wave header + overlapping white form card shell
+    │   │       ├── auth_gradient_button.dart # Brand blue-to-mint pill CTA button with loading state
+    │   │       ├── auth_pill_field.dart     # Sleek rounded auth text field with error/focus border
+    │   │       ├── auth_wave_header.dart    # Brand gradient top banner with concentric arcs & Back CTA
+    │   │       ├── otp_pin_input.dart       # Interactive 6-digit animated OTP pin box input
+    │   │       ├── password_strength_meter.dart # Animated 4-segment strength bar & criteria chips
+    │   │       ├── recovery_feedback.dart   # Consistent floating SnackBar helper for recovery flow
+    │   │       ├── recovery_success_view.dart # Animated confirmation card after password reset
+    │   │       ├── social_auth_section.dart # "Sign in with" divider & Facebook/Google/Telegram OAuth triggers
+    │   │       ├── social_brand_icons.dart  # Official SVG brand icons (Facebook, Google, Telegram)
+    │   │       └── telegram_auth_sheet.dart # Bottom sheet orchestrating Telegram Bot deep-link verification
+    │   ├── bookmarks/
+    │   │   ├── providers/
+    │   │   │   └── bookmarks_provider.dart  # Saved jobs state with instant O(1) bookmark lookup
+    │   │   └── screens/
+    │   │       └── bookmarks_screen.dart    # SCR-06: Saved vacancies list
+    │   ├── home/
+    │   │   ├── providers/
+    │   │   │   └── jobs_provider.dart       # Job feed, search, client-side source chips, pagination
+    │   │   ├── screens/
+    │   │   │   └── home_screen.dart         # SCR-03: Feed with search bar & source chips
+    │   │   └── widgets/
+    │   │       └── filter_bottom_sheet.dart # SCR-08: Slide-up modal for location, category, level filters
+    │   ├── jobs/
+    │   │   ├── screens/
+    │   │   │   └── job_detail_screen.dart   # SCR-04: Full job specification & external apply button
+    │   │   └── widgets/
+    │   │       └── job_meta_card.dart       # Salary, experience, and source platform badge container
+    │   ├── matching/
+    │   │   ├── providers/
+    │   │   │   └── matching_provider.dart   # AI recommendation rankings state
+    │   │   ├── screens/
+    │   │   │   └── matching_screen.dart     # SCR-05: AI recommendations & matched/missing skills
+    │   │   └── widgets/
+    │   │       └── match_breakdown_card.dart # Gauge + job info + explainability skill chips
+    │   ├── navigation/
+    │   │   └── screens/
+    │   │       └── main_navigation_screen.dart # 4-tab bottom navigation shell (Jobs, Matches, Saved, Profile)
+    │   ├── onboarding/
+    │   │   ├── models/
+    │   │   │   └── onboarding_slide.dart    # Immutable 3-slide onboarding data model & visual types
+    │   │   ├── widgets/
+    │   │   │   ├── onboarding_animated_text.dart # Smooth letter-by-letter headline reveal & subtitle fade
+    │   │   │   ├── onboarding_bottom_bar.dart   # Curved wave-dome tray + Mint Get Started / Next pill
+    │   │   │   ├── onboarding_illustration.dart # Editorial black-ink & mint vector illustrations per slide
+    │   │   │   ├── onboarding_indicator.dart    # Animated 3-dot page indicator
+    │   │   │   └── onboarding_skip_button.dart  # Top-right jade-mint Skip pill button
+    │   │   └── screens/
+    │   │       └── onboarding_screen.dart   # SCR-01 (Welcome): 3-slide PageView coordinator
+    │   ├── profile/
+    │   │   └── screens/
+    │   │       └── profile_screen.dart      # SCR-07: Candidate info & interactive skill chips
+    │   └── splash/
+    │       ├── models/
+    │       │   ├── cambodia_geo_data.dart     # Simplified OSM Cambodia mainland & 25-province polygons
+    │       │   ├── cambodia_map_data.dart     # Geographic projection, Tonle Sap/Mekong & 10 province pins
+    │       │   └── splash_expression.dart     # 16 mascot eye poses morphing smoothly during load
+    │       ├── widgets/
+    │       │   ├── cambodia_map_painter.dart  # Real 25-province Cambodia map, waterways, arcs & pins
+    │       │   ├── cosmic_backdrop.dart       # Deep ocean-emerald cosmic sky, stardust & orbit arcs
+    │       │   ├── earth_to_cambodia_hero.dart # Spinning Earth -> ripples -> Cambodia map hero
+    │       │   ├── splash_brand_title.dart    # Letter-by-letter "JobMatch Cambodia" + subtitle reveal
+    │       │   └── splash_expression_loader.dart # Jade-mint expressive mascot loader icon
+    │       └── screens/
+    │           └── splash_screen.dart         # Cosmic splash screen & JWT session check (/main or /onboarding)
+    │
+    ├── shared/
+    │   └── widgets/
+    │       ├── custom_button.dart           # Primary and outlined action buttons with loading spinner
+    │       ├── custom_text_field.dart       # Form text field with error borders and toggle icons
+    │       ├── empty_state_view.dart        # SCR-09 (Figma): Empty / zero-result / error fallback view with retry CTA
+    │       ├── job_card.dart                # Reusable card with logo, title, salary, source, gauge
+    │       └── match_gauge.dart             # Active circular percentage AI match gauge widget
+    │
     └── widgets/
-        ├── job_card.dart                    # Reusable card with logo, title, salary, source, gauge
-        ├── match_gauge.dart                 # Circular percentage AI match gauge
-        ├── custom_button.dart               # Primary and outlined action buttons with loading spinner
-        ├── custom_text_field.dart           # Form text field with error borders and toggle icons
-        └── empty_state_view.dart            # Empty / zero-result / error fallback view with retry CTA
+        └── match_gauge.dart                 # Legacy empty placeholder (0 bytes, unused; use shared/widgets/match_gauge.dart)
 ```
 
 ---
@@ -167,7 +217,8 @@ graph LR
 
 | Screen ID | Screen Name | Route | Description |
 |---|---|---|---|
-| **SCR-01** | Splash Screen | `/` | Checks `SecureStorageService` for stored JWT. Routes to `/main` if logged in, otherwise `/login`. |
+| **Splash** | Splash Screen (`SplashScreen`) | `/` | Cosmic space-to-Earth zoom (`0.00s -> 2.70s`) into real 25-province Cambodia map & 10 province pins, letter-by-letter `"JobMatch Cambodia"`, and jade-mint 16-expression loader (`4.55s`) + iPhone right-to-left glide (`700ms`) -> `/onboarding` or `/main`. |
+| **SCR-01** | Onboarding / Welcome (`OnboardingScreen`) | `/onboarding` | 3-slide PageView carousel with editorial illustrations, jade-mint `Skip` (`-> /login`), and wide wave dome cradling Mint `Get Started` → `Next` → `Next` (`-> /login`). |
 | **SCR-02** | Login Screen | `/login` | Email/password sign-in with client-side validation and backend authentication. |
 | **SCR-02** | Register Screen | `/register` | Account registration with minimum 8-character password constraint. |
 | **SCR-03** | Home Job Feed | `/main` (Tab 0) | Aggregated job listings with search, source filter chips, and pull-to-refresh. |
@@ -176,27 +227,28 @@ graph LR
 | **SCR-06** | Bookmarks | `/main` (Tab 2) | Saved jobs list with instant un-save toggle and direct detail navigation. |
 | **SCR-07** | Candidate Profile | `/main` (Tab 3) | Edit candidate role, experience level, interactive skill chips, and Sign Out. |
 | **SCR-08** | Filter Bottom Sheet | Modal Sheet | Slide-up modal for location, job category, and experience level filtering. |
-| **SCR-09** | Main Navigation | `/main` | 4-tab bottom navigation shell (`Jobs`, `Matches`, `Saved`, `Profile`). |
+| **SCR-09** | Empty & Error States (`EmptyStateView`) | Embedded Component | Graceful empty / zero-result / error fallback view with retry or clear-filters CTA (matches Figma `SCR-09`). |
+| **Shell** | Main Navigation (`MainNavigationScreen`) | `/main` | 4-tab bottom navigation shell (`Jobs`, `Matches`, `Saved`, `Profile`). |
 
 ---
 
 ## 6. Backend API Endpoint Mappings
 
-All mobile repositories integrate directly with existing FastAPI routes:
+All mobile repositories connect to the FastAPI `/api/v1` surface below:
 
-| Feature | HTTP Method | Endpoint | Mobile Repository Method |
-|---|---|---|---|
-| **Register** | `POST` | `/api/v1/auth/register` | `AuthRepository.register()` |
-| **Login** | `POST` | `/api/v1/auth/login` | `AuthRepository.login()` |
-| **Profile** | `GET` | `/api/v1/profile` | `AuthRepository.getProfile()` |
-| **Update Profile** | `PUT` | `/api/v1/profile` | `AuthRepository.updateProfile()` |
-| **Skills Taxonomy** | `GET` | `/api/v1/skills` | `AuthRepository.getAvailableSkills()` |
-| **Job Feed** | `GET` | `/api/v1/jobs` | `JobsRepository.getJobs()` |
-| **Job Details** | `GET` | `/api/v1/jobs/{id}` | `JobsRepository.getJobDetail()` |
-| **AI Matching** | `GET` | `/api/v1/matching/recommendations` | `MatchingRepository.getRecommendations()` |
-| **Get Bookmarks** | `GET` | `/api/v1/saved-jobs` | `BookmarksRepository.getBookmarks()` |
-| **Save Bookmark** | `POST` | `/api/v1/saved-jobs/{job_id}` | `BookmarksRepository.saveJob()` |
-| **Remove Bookmark**| `DELETE` | `/api/v1/saved-jobs/{job_id}` | `BookmarksRepository.removeJob()` |
+| Feature | HTTP Method | FastAPI Backend Endpoint | Mobile Repository Method | Status / Integration Note |
+|---|---|---|---|---|
+| **Register** | `POST` | `/api/v1/auth/register` | `AuthRepository.register()` | Aligned |
+| **Login** | `POST` | `/api/v1/auth/login` | `AuthRepository.login()` | Aligned |
+| **Profile** | `GET` | `/api/v1/profile` | `AuthRepository.getProfile()` | Aligned |
+| **Update Profile** | `PUT` | `/api/v1/profile` | `AuthRepository.updateProfile()` | Aligned |
+| **Skills Taxonomy** | `GET` | `/api/v1/skills` | `AuthRepository.getAvailableSkills()` | Aligned |
+| **Job Feed** | `GET` | `/api/v1/jobs` | `JobsRepository.getJobs()` | Aligned (`search`, `job_category`, `experience_level`, `location`, `skip`, `limit`) |
+| **Job Details** | `GET` | `/api/v1/jobs/{id}` | `JobsRepository.getJobDetail()` | Aligned |
+| **AI Matching** | `GET` | `/api/v1/recommendations` | `MatchingRepository.getRecommendations()` | Aligned (`w_skill`, `w_semantic`) |
+| **Get Bookmarks** | `GET` | `/api/v1/saved-jobs` | `BookmarksRepository.getBookmarks()` | Aligned |
+| **Save Bookmark** | `POST` | `/api/v1/saved-jobs/{job_id}` | `BookmarksRepository.saveJob()` | Aligned |
+| **Remove Bookmark**| `DELETE` | `/api/v1/saved-jobs/{job_id}` | `BookmarksRepository.removeJob()` | Aligned |
 
 ---
 

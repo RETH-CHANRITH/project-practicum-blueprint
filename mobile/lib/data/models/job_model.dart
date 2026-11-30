@@ -1,0 +1,129 @@
+/// Job vacancy model representing FastAPI JobItemResponse and JobDetailResponse schemas.
+class JobModel {
+  final int id;
+  final int? sourceId;
+  final String title;
+  final String company;
+  final String location;
+  final String experienceLevel;
+  final String jobType;
+  final double? salaryMin;
+  final double? salaryMax;
+  final String salaryCurrency;
+  final String? salaryPeriod;
+  final bool isNegotiable;
+  final String? workArrangement;
+  final String? jobCategory;
+  final String? jobSubcategory;
+  final String status;
+  final String? applicationUrl;
+  final String? companyUrl;
+  final String? companyLogoUrl;
+  final String source;
+  final String sourceUrl;
+  final String? postedAt;
+  final String? deadline;
+  final List<String> skills;
+  final String? description;
+  final String? createdAt;
+
+  JobModel({
+    required this.id,
+    this.sourceId,
+    required this.title,
+    required this.company,
+    required this.location,
+    required this.experienceLevel,
+    required this.jobType,
+    this.salaryMin,
+    this.salaryMax,
+    this.salaryCurrency = 'USD',
+    this.salaryPeriod = 'monthly',
+    this.isNegotiable = false,
+    this.workArrangement,
+    this.jobCategory,
+    this.jobSubcategory,
+    this.status = 'active',
+    this.applicationUrl,
+    this.companyUrl,
+    this.companyLogoUrl,
+    required this.source,
+    required this.sourceUrl,
+    this.postedAt,
+    this.deadline,
+    this.skills = const [],
+    this.description,
+    this.createdAt,
+  });
+
+  factory JobModel.fromJson(Map<String, dynamic> json) {
+    return JobModel(
+      id: json['id'] as int? ?? 0,
+      sourceId: json['source_id'] as int?,
+      title: json['title'] as String? ?? 'Untitled Position',
+      company: json['company'] as String? ?? 'Confidential',
+      location: json['location'] as String? ?? 'Phnom Penh',
+      experienceLevel: json['experience_level'] as String? ?? 'Any',
+      jobType: json['job_type'] as String? ?? 'Full-time',
+      salaryMin: (json['salary_min'] as num?)?.toDouble(),
+      salaryMax: (json['salary_max'] as num?)?.toDouble(),
+      salaryCurrency: json['salary_currency'] as String? ?? 'USD',
+      salaryPeriod: json['salary_period'] as String? ?? 'monthly',
+      isNegotiable: json['is_negotiable'] as bool? ?? false,
+      workArrangement: json['work_arrangement'] as String?,
+      jobCategory: json['job_category'] as String?,
+      jobSubcategory: json['job_subcategory'] as String?,
+      status: json['status'] as String? ?? 'active',
+      applicationUrl: json['application_url'] as String?,
+      companyUrl: json['company_url'] as String?,
+      companyLogoUrl: json['company_logo_url'] as String?,
+      source: json['source'] as String? ?? 'JobMatch',
+      sourceUrl: json['source_url'] as String? ?? '',
+      postedAt: json['posted_at']?.toString(),
+      deadline: json['deadline']?.toString(),
+      skills: (json['skills'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          [],
+      description: json['description'] as String?,
+      createdAt: json['created_at']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'company': company,
+        'location': location,
+        'experience_level': experienceLevel,
+        'job_type': jobType,
+        'salary_min': salaryMin,
+        'salary_max': salaryMax,
+        'salary_currency': salaryCurrency,
+        'salary_period': salaryPeriod,
+        'is_negotiable': isNegotiable,
+        'work_arrangement': workArrangement,
+        'job_category': jobCategory,
+        'application_url': applicationUrl,
+        'source': source,
+        'source_url': sourceUrl,
+        'skills': skills,
+        'description': description,
+      };
+
+  /// User-friendly formatted salary text.
+  String get formattedSalary {
+    if (isNegotiable && salaryMin == null && salaryMax == null) {
+      return 'Negotiable';
+    }
+    final currency = salaryCurrency == 'USD' ? '\$' : '$salaryCurrency ';
+    if (salaryMin != null && salaryMax != null) {
+      return '$currency${salaryMin!.toInt()} - $currency${salaryMax!.toInt()}';
+    } else if (salaryMin != null) {
+      return 'From $currency${salaryMin!.toInt()}';
+    } else if (salaryMax != null) {
+      return 'Up to $currency${salaryMax!.toInt()}';
+    }
+    return 'Negotiable';
+  }
+}

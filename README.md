@@ -17,9 +17,9 @@ Update this section whenever you work on a phase. Your advisor reads it to follo
 
 | | |
 |---|---|
-| Now working on | Phase 5 — Backend Hardening & QA (preparing Phase 6 — Flutter Client) |
+| Now working on | Phase 6 — Flutter Client & Integration (3-screen Forgot Password / Verify OTP / Reset Password flow EP-26–EP-28 complete; Social OAuth: Google ✅ Facebook ✅ Telegram 🔲) |
 | Blockers | None |
-| Last updated | 2026-11-28 |
+| Last updated | 2026-11-30 |
 
 | Phase | Planned due | Status | Submitted on |
 |---|---|---|---|
@@ -28,7 +28,7 @@ Update this section whenever you work on a phase. Your advisor reads it to follo
 | 3. Architecture, ERD & API Planning | 2026-10-24 | Submitted | 2026-10-18 |
 | 4. UI/UX & Figma Design | 2026-10-24 | Submitted | 2026-10-19 |
 | 5. Backend Core & API Implementation | 2026-10-24 | Submitted | 2026-10-19 |
-| 6. Frontend Client & Integration | | Not started | |
+| 6. Frontend Client & Integration | | In progress | |
 | 7. QA, Bug Fixes & Test Report | | Not started | |
 | 8. Code Freeze, Final Report & Defense | | Not started | |
 
@@ -63,7 +63,7 @@ alembic upgrade head
 # 4. Start the FastAPI backend server (port 8000)
 uvicorn main:app --reload --port 8000
 
-# 5. Run the complete test suite (112 automated tests)
+# 5. Run the complete test suite (117 automated tests)
 PYTHONPATH=. tests/venv/bin/pytest tests/ -v
 ```
 

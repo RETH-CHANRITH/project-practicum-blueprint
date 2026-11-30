@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">JobMatch Cambodia</string>
+    <string name="facebook_app_id">1729972145358916</string>
+    <string name="fb_login_protocol_scheme">fb1729972145358916</string>
+    <string name="facebook_client_token">8698f2e22a1e4de7b3f077501c8980e9</string>
+</resources>
