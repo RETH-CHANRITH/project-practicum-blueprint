@@ -23,6 +23,18 @@ def generate_otp_code() -> str:
     return str(secrets.randbelow(900000) + 100000)
 
 
+def mask_email_address(email: str) -> str:
+    """Mask local part of an email address for privacy-safe reset hints."""
+    local, _, domain = email.partition("@")
+    if not domain:
+        return "***"
+    if len(local) <= 2:
+        masked_local = f"{local[0]}*" if local else "*"
+    else:
+        masked_local = f"{local[0]}{'*' * min(len(local) - 2, 4)}{local[-1]}"
+    return f"{masked_local}@{domain}"
+
+
 def send_email_otp(
     db: Session,
     email: str,
@@ -32,9 +44,11 @@ def send_email_otp(
     Generate an OTP code, save it in the database, and dispatch it via email
     (or log to console in development mode).
     """
+    normalized_email = email.strip().lower()
+
     # Invalidate any previously unused OTPs for this email and purpose
     db.query(EmailOTP).filter(
-        EmailOTP.email == email,
+        EmailOTP.email == normalized_email,
         EmailOTP.purpose == purpose,
         EmailOTP.is_used == False
     ).update({"is_used": True})
@@ -44,7 +58,7 @@ def send_email_otp(
     expires_at = now_utc + timedelta(minutes=OTP_EXPIRE_MINUTES)
 
     otp_record = EmailOTP(
-        email=email,
+        email=normalized_email,
         code=code,
         purpose=purpose,
         expires_at=expires_at,
@@ -55,9 +69,90 @@ def send_email_otp(
     db.refresh(otp_record)
 
     # Dispatch email (or fallback to development logging)
-    _dispatch_email(email=email, code=code, purpose=purpose)
+    _dispatch_email(email=normalized_email, code=code, purpose=purpose)
 
     return otp_record, code
+
+
+def _validate_active_otp(
+    db: Session,
+    email: str,
+    code: str,
+    purpose: str,
+    *,
+    consume: bool,
+) -> Tuple[bool, str]:
+    """Validate the newest active OTP for `(email, purpose)`, optionally consuming it."""
+    normalized_email = email.strip().lower()
+    now_utc = datetime.now(timezone.utc)
+
+    otp = db.query(EmailOTP).filter(
+        EmailOTP.email == normalized_email,
+        EmailOTP.purpose == purpose,
+        EmailOTP.is_used == False
+    ).order_by(desc(EmailOTP.created_at)).first()
+
+    if not otp:
+        return False, "No active OTP request found for this email"
+
+    if otp.code != code.strip():
+        return False, "Invalid verification code"
+
+    exp = otp.expires_at
+    if exp.tzinfo is None:
+        exp = exp.replace(tzinfo=timezone.utc)
+
+    if now_utc > exp:
+        otp.is_used = True
+        db.commit()
+        return False, "Verification code has expired"
+
+    if consume:
+        otp.is_used = True
+    return True, "OTP verified successfully"
+
+
+def _consume_valid_otp(
+    db: Session,
+    email: str,
+    code: str,
+    purpose: str,
+) -> Tuple[bool, str]:
+    """Validate and consume the newest active OTP for `(email, purpose)`."""
+    return _validate_active_otp(
+        db=db,
+        email=email,
+        code=code,
+        purpose=purpose,
+        consume=True,
+    )
+
+
+def check_password_reset_otp(
+    db: Session,
+    email: str,
+    code: str,
+) -> Tuple[bool, str]:
+    """Pre-verify a password-reset OTP without consuming it yet."""
+    return _validate_active_otp(
+        db=db,
+        email=email,
+        code=code,
+        purpose="reset",
+        consume=False,
+    )
+
+
+def verify_password_reset_otp(
+    db: Session,
+    email: str,
+    code: str,
+) -> Tuple[bool, str]:
+    """Validate and consume a password-reset OTP without creating a user."""
+    is_valid, message = _consume_valid_otp(db=db, email=email, code=code, purpose="reset")
+    if is_valid:
+        db.flush()
+    return is_valid, message
 
 
 def verify_email_otp(
@@ -70,36 +165,18 @@ def verify_email_otp(
     Verify the provided OTP code.
     Returns: (is_valid, user_object_if_any, access_token_if_any, message)
     """
-    now_utc = datetime.now(timezone.utc)
-
-    # Find the most recent active OTP for this email and purpose
-    otp = db.query(EmailOTP).filter(
-        EmailOTP.email == email,
-        EmailOTP.purpose == purpose,
-        EmailOTP.is_used == False
-    ).order_by(desc(EmailOTP.created_at)).first()
-
-    if not otp:
-        return False, None, None, "No active OTP request found for this email"
-
-    if otp.code != code.strip():
-        return False, None, None, "Invalid verification code"
-
-    # Normalize expires_at for comparison
-    exp = otp.expires_at
-    if exp.tzinfo is None:
-        exp = exp.replace(tzinfo=timezone.utc)
-
-    if now_utc > exp:
-        otp.is_used = True
-        db.commit()
-        return False, None, None, "Verification code has expired"
-
-    # Mark as used
-    otp.is_used = True
+    normalized_email = email.strip().lower()
+    is_valid, message = _consume_valid_otp(
+        db=db,
+        email=normalized_email,
+        code=code,
+        purpose=purpose,
+    )
+    if not is_valid:
+        return False, None, None, message
 
     # Check if a user exists with this email
-    user = db.query(User).filter(User.email == email).first()
+    user = db.query(User).filter(User.email == normalized_email).first()
     access_token = None
 
     if user:
@@ -107,7 +184,7 @@ def verify_email_otp(
     else:
         # Automatically create user on first verified OTP login if preferred
         new_user = User(
-            email=email,
+            email=normalized_email,
             password_hash="OTP_VERIFIED_NO_PASSWORD",
             role="user"
         )
@@ -116,7 +193,7 @@ def verify_email_otp(
 
         default_profile = Profile(
             user_id=new_user.id,
-            full_name=email.split("@")[0].capitalize(),
+            full_name=normalized_email.split("@")[0].capitalize(),
             experience_level="entry",
             preferred_role="Candidate",
             preferred_location="Phnom Penh"

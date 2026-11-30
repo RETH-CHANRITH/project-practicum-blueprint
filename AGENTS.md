@@ -18,6 +18,7 @@ This is a solo Bachelor capstone monorepo. The student's planning documents in `
 - Implement endpoints exactly as the API contracts specify. If a contract must change, update the contract document first.
 - An endpoint must pass in the API test collection (`api-specs/`) before any screen uses it.
 - Use the domain terms from Phase 1.1 for names in code, the database and the UI.
+- **Strict modular file separation (NEVER mix features or layers in one file):** Put every responsibility in its own dedicated directory and focused file — e.g., in `mobile/lib/`: `main.dart` only boots the app (`app/` for root widget & router), `data/` (`models/`, `repositories/`, `services/`) only handles data/API/storage, each feature stays isolated in `features/<feature>/` (`models/`, `providers/`, `widgets/`, `screens/` — e.g., onboarding code in `features/onboarding/`, navigation shell in `features/navigation/`, splash in `features/splash/`), and cross-feature UI in `shared/widgets/`. Never combine multiple screens, features, painters, or data layers into one monolithic file.
 - Never commit secrets. Real values go in git-ignored `.env` files; keep `.env.example` up to date.
 - After finishing a task, update the matching tracker in `context/` and the Progress section of `README.md`.
 

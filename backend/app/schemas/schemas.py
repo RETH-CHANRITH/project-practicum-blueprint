@@ -1,6 +1,7 @@
 from typing import List, Optional, Dict, Any, Literal
 from datetime import datetime
-from pydantic import BaseModel, EmailStr, Field, ConfigDict
+from pydantic import BaseModel, EmailStr, Field, ConfigDict, field_validator, model_validator
+from app.core.phone_utils import normalize_phone_number
 
 # ---------------------------------------------------------
 # Standard Error Envelope (Phase 3.4 Convention)
@@ -19,29 +20,96 @@ class ErrorResponse(BaseModel):
 # ---------------------------------------------------------
 class UserRegisterRequest(BaseModel):
     email: EmailStr
+    phone_number: Optional[str] = Field(
+        default=None,
+        description="Optional Cambodian/E.164 phone number",
+    )
     password: str = Field(..., min_length=8, description="Password must be at least 8 characters")
 
+    @field_validator("phone_number")
+    @classmethod
+    def _validate_phone(cls, v: Optional[str]) -> Optional[str]:
+        return normalize_phone_number(v)
+
 class UserLoginRequest(BaseModel):
-    email: EmailStr
+    identifier: Optional[str] = Field(
+        default=None,
+        description="Email address or phone number",
+    )
+    email: Optional[EmailStr] = None
+    phone_number: Optional[str] = None
     password: str
+
+    @model_validator(mode="after")
+    def _ensure_login_identifier(self) -> "UserLoginRequest":
+        raw = (self.identifier or self.email or self.phone_number or "").strip()
+        if not raw:
+            raise ValueError("Please enter your email or phone number")
+        self.identifier = raw
+        return self
 
 class UserResponse(BaseModel):
     id: int
-    email: str
+    email: Optional[str] = ""
+    phone_number: Optional[str] = None
     role: str
+    auth_provider: str = "local"
+    telegram_username: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 
 class RegisterResponse(BaseModel):
     user_id: int
     email: str
+    phone_number: Optional[str] = None
     role: str
+    auth_provider: str = "local"
     token: str
 
 class LoginResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: UserResponse
+
+
+# ---------------------------------------------------------
+# Social OAuth Schemas (EP-22, EP-23, EP-24, EP-25)
+# ---------------------------------------------------------
+class GoogleSocialLoginRequest(BaseModel):
+    id_token: Optional[str] = Field(default=None, description="Google OAuth2 ID token (JWT)")
+    access_token: Optional[str] = Field(default=None, description="Fallback Google OAuth access token")
+
+    @model_validator(mode="after")
+    def _require_token(self) -> "GoogleSocialLoginRequest":
+        if not (self.id_token or self.access_token):
+            raise ValueError("Either id_token or access_token is required")
+        return self
+
+
+class FacebookSocialLoginRequest(BaseModel):
+    access_token: str = Field(..., min_length=10, description="Facebook user OAuth access token")
+
+
+class TelegramWidgetLoginRequest(BaseModel):
+    id: int
+    first_name: str
+    last_name: Optional[str] = None
+    username: Optional[str] = None
+    photo_url: Optional[str] = None
+    auth_date: int
+    hash: str
+
+
+class TelegramStartResponse(BaseModel):
+    state: str
+    bot_username: str
+    bot_url: str
+    expires_in_seconds: int
+
+
+class TelegramPollResponse(BaseModel):
+    status: Literal["pending", "verified", "expired"]
+    auth: Optional[LoginResponse] = None
 
 
 # ---------------------------------------------------------
@@ -67,6 +135,52 @@ class OTPVerifyResponse(BaseModel):
     access_token: Optional[str] = None
     token_type: str = "bearer"
     user: Optional[UserResponse] = None
+
+
+# ---------------------------------------------------------
+# Forgot / Reset Password Schemas (EP-26, EP-27, EP-28)
+# ---------------------------------------------------------
+class ForgotPasswordRequest(BaseModel):
+    identifier: str = Field(..., description="Registered email address or phone number")
+
+    @field_validator("identifier")
+    @classmethod
+    def _clean_identifier(cls, v: str) -> str:
+        cleaned = (v or "").strip()
+        if not cleaned:
+            raise ValueError("Please enter your email or phone number")
+        return cleaned
+
+
+class ForgotPasswordResponse(BaseModel):
+    message: str
+    masked_email: Optional[str] = None
+    expires_in_seconds: int = 600
+
+
+class VerifyResetOtpRequest(ForgotPasswordRequest):
+    code: str = Field(..., min_length=6, max_length=6, description="6-digit reset OTP code")
+
+    @field_validator("code")
+    @classmethod
+    def _clean_code(cls, v: str) -> str:
+        cleaned = (v or "").strip()
+        if len(cleaned) != 6 or not cleaned.isdigit():
+            raise ValueError("Verification code must be 6 digits")
+        return cleaned
+
+
+class VerifyResetOtpResponse(BaseModel):
+    valid: bool = True
+    message: str
+
+
+class ResetPasswordRequest(VerifyResetOtpRequest):
+    new_password: str = Field(..., min_length=8, description="New password (minimum 8 characters)")
+
+
+class ResetPasswordResponse(BaseModel):
+    message: str
 
 
 # ---------------------------------------------------------

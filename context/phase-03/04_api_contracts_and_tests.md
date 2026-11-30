@@ -49,6 +49,13 @@
 | EP-16 | GET    | /api/v1/sources             | List all supported Cambodian recruitment job sources                 | No            | F-03, F-04 |
 | EP-17 | GET    | /api/v1/sources/{id}        | Get detail of a specific recruitment source                          | No            | F-03, F-04 |
 | EP-21 | POST   | /api/v1/chat                | AI Career Chatbot grounded in candidate profile & MiniLM matches     | Yes           | F-14       |
+| EP-22 | POST   | /api/v1/auth/social/google  | Verify Google OAuth ID token and issue JWT session                   | No            | F-01       |
+| EP-23 | POST   | /api/v1/auth/social/facebook| Verify Facebook access token via Graph API and issue JWT session     | No            | F-01       |
+| EP-24 | POST   | /api/v1/auth/social/telegram/start | Initiate Telegram Bot deep-link sign-in session (or verify widget payload at `POST /api/v1/auth/social/telegram`) | No | F-01 |
+| EP-25 | GET    | /api/v1/auth/social/telegram/status/{state} | Poll Telegram sign-in verification status and receive JWT session | No | F-01 |
+| EP-26 | POST   | /api/v1/auth/password/forgot | Request 6-digit Email OTP to reset a forgotten password              | No            | F-01       |
+| EP-27 | POST   | /api/v1/auth/password/reset  | Verify 6-digit password reset OTP and update password                | No            | F-01       |
+| EP-28 | POST   | /api/v1/auth/password/verify-otp | Pre-verify 6-digit password reset OTP before password entry screen | No            | F-01       |
 
 ## 3. Endpoint Contract Cards
 
@@ -56,13 +63,14 @@
 
 ### EP-02 — POST /api/v1/auth/register
 
-Registers a new candidate account.
+Registers a new candidate account. Accepts an optional Cambodian/E.164 `phone_number` (normalized to `+855...`).
 
 Request body:
 
 ```json
 {
   "email": "dara@example.com",
+  "phone_number": "012 345 678",
   "password": "Password123!"
 }
 ```
@@ -73,6 +81,7 @@ Success response, 201 Created:
 {
   "user_id": 1,
   "email": "dara@example.com",
+  "phone_number": "+85512345678",
   "role": "user",
   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
 }
@@ -80,23 +89,25 @@ Success response, 201 Created:
 
 | Error                | When it happens                                           |
 | -------------------- | --------------------------------------------------------- |
-| 400 VALIDATION_ERROR | Email is invalid or password is shorter than 8 characters |
-| 409 CONFLICT         | Email is already registered in the system                 |
+| 400 VALIDATION_ERROR | Email/phone is invalid or password < 8 characters         |
+| 409 CONFLICT         | Email or phone number is already registered in the system |
 
 ---
 
 ### EP-03 — POST /api/v1/auth/login
 
-Authenticates a user and returns a Bearer JWT token.
+Authenticates a user by **email or phone number** (`identifier`, or backward-compatible `email` / `phone_number`) and returns a Bearer JWT token.
 
 Request body:
 
 ```json
 {
-  "email": "dara@example.com",
+  "identifier": "dara@example.com",
   "password": "Password123!"
 }
 ```
+
+*(Also accepts `{"email": "...", "password": "..."}`, `{"phone_number": "012345678", "password": "..."}`, or `{"identifier": "+85512345678", "password": "..."}`.)*
 
 Success response, 200 OK:
 
@@ -107,15 +118,16 @@ Success response, 200 OK:
   "user": {
     "id": 1,
     "email": "dara@example.com",
+    "phone_number": "+85512345678",
     "role": "user"
   }
 }
 ```
 
-| Error                | When it happens                  |
-| -------------------- | -------------------------------- |
-| 400 VALIDATION_ERROR | Missing email or password fields |
-| 401 UNAUTHORIZED     | Incorrect email or password      |
+| Error                | When it happens                          |
+| -------------------- | ---------------------------------------- |
+| 400 VALIDATION_ERROR | Missing email/phone or password fields   |
+| 401 UNAUTHORIZED     | Incorrect email, phone number, or password |
 
 ---
 
@@ -586,6 +598,167 @@ Response body (200 OK):
 
 ---
 
+### EP-22 — POST /api/v1/auth/social/google
+
+Verifies a Google OAuth `id_token` issued for our Google Cloud Web/iOS/Android client IDs, links or provisions the `User` and `Profile`, and returns `LoginResponse`.
+
+Request body:
+
+```json
+{
+  "id_token": "eyJhbGciOiJSUzI1NiIs..."
+}
+```
+
+Success response, 200 OK: `LoginResponse` (`access_token`, `token_type`, `user` with `auth_provider: "google"`).
+
+| Error            | When it happens                                     |
+| ---------------- | --------------------------------------------------- |
+| 401 UNAUTHORIZED | Google ID token is expired, forged, or wrong client |
+
+---
+
+### EP-23 — POST /api/v1/auth/social/facebook
+
+Verifies a Facebook user `access_token` server-side against Graph API `debug_token` and `/me` using `FACEBOOK_APP_ID` + `FACEBOOK_APP_SECRET`, links or provisions `User` + `Profile`, and returns `LoginResponse`.
+
+Request body:
+
+```json
+{
+  "access_token": "EAA..."
+}
+```
+
+Success response, 200 OK: `LoginResponse` (`access_token`, `token_type`, `user` with `auth_provider: "facebook"`).
+
+| Error            | When it happens                                        |
+| ---------------- | ------------------------------------------------------ |
+| 401 UNAUTHORIZED | Facebook access token is invalid or issued for another app |
+
+---
+
+### EP-24 — POST /api/v1/auth/social/telegram/start (and POST /api/v1/auth/social/telegram)
+
+Starts a time-limited (5-minute) cryptographic Telegram Bot deep-link sign-in session (`t.me/<bot>?start=auth_<state>`). *(Also supports direct Telegram Login Widget HMAC-SHA256 verification on `POST /api/v1/auth/social/telegram`.)*
+
+Response body (200 OK):
+
+```json
+{
+  "state": "signed-nonce",
+  "bot_username": "jobmatch_cambodia_bot",
+  "bot_url": "https://t.me/jobmatch_cambodia_bot?start=auth_signed-nonce",
+  "expires_in_seconds": 300
+}
+```
+
+---
+
+### EP-25 — GET /api/v1/auth/social/telegram/status/{state}
+
+Checks Telegram Bot updates via `TELEGRAM_BOT_TOKEN` (`getUpdates`), sends confirmation via `sendMessage` once the user presses **Start** in Telegram, provisions/links the user (`telegram_id`, `telegram_username`), and returns:
+
+```json
+{
+  "status": "verified",
+  "auth": {
+    "access_token": "...",
+    "token_type": "bearer",
+    "user": { "id": 1, "email": "", "phone_number": null, "role": "user", "auth_provider": "telegram" }
+  }
+}
+```
+
+---
+
+### EP-26 — POST /api/v1/auth/password/forgot
+
+Initiates a password reset flow by accepting a candidate's registered `email` or `phone_number` (`identifier`). When a matching user with an email exists, dispatches a 6-digit Email OTP (`purpose="reset"`) via `email_service` without exposing the OTP code in the API response. Returns a generic response when no matching user exists to prevent account enumeration, or `400 BAD REQUEST` if the matched social-only account has no linked email.
+
+Request body:
+
+```json
+{
+  "identifier": "dara@example.com"
+}
+```
+
+Success response, 200 OK:
+
+```json
+{
+  "message": "If an account matches, a 6-digit password reset code has been sent to your email.",
+  "masked_email": "d***@example.com",
+  "expires_in_seconds": 600
+}
+```
+
+| Error                | When it happens                                                      |
+| -------------------- | -------------------------------------------------------------------- |
+| 400 BAD REQUEST      | Matched social-only account has no linked email address              |
+| 422 VALIDATION ERROR | Empty `identifier`                                                   |
+
+---
+
+### EP-27 — POST /api/v1/auth/password/reset
+
+Verifies the 6-digit password reset OTP (`purpose="reset"`) for the account identified by `identifier` (email or phone number) and updates `users.password_hash` with the new bcrypt-hashed password (`min_length=8`). Marks the OTP as used so it cannot be replayed.
+
+Request body:
+
+```json
+{
+  "identifier": "dara@example.com",
+  "code": "123456",
+  "new_password": "NewSecurePassword123!"
+}
+```
+
+Success response, 200 OK:
+
+```json
+{
+  "message": "Password reset successfully. You can now log in with your new password."
+}
+```
+
+| Error                | When it happens                                          |
+| -------------------- | -------------------------------------------------------- |
+| 400 BAD REQUEST      | Account invalid/unlinked, or OTP incorrect/expired/used  |
+| 422 VALIDATION ERROR | OTP code length != 6 or `new_password` shorter than 8    |
+
+---
+
+### EP-28 — POST /api/v1/auth/password/verify-otp
+
+Pre-validates the 6-digit password reset OTP (`purpose="reset"`) for the account identified by `identifier` (email or phone number) **without consuming the code**, allowing the mobile client to gate transition from the OTP verification screen to the separate Change Password screen where `EP-27` consumes the OTP atomically.
+
+Request body:
+
+```json
+{
+  "identifier": "dara@example.com",
+  "code": "123456"
+}
+```
+
+Success response, 200 OK:
+
+```json
+{
+  "valid": true,
+  "message": "Verification code confirmed."
+}
+```
+
+| Error                | When it happens                                         |
+| -------------------- | ------------------------------------------------------- |
+| 400 BAD REQUEST      | Account invalid/unlinked, or OTP incorrect/expired/used |
+| 422 VALIDATION ERROR | Empty `identifier` or OTP code length != 6              |
+
+---
+
 ## 4. Test Collection
 
 The API test collection is exported as a standard Postman/Bruno collection located at:
@@ -611,3 +784,10 @@ The API test collection is exported as a standard Postman/Bruno collection locat
 | EP-16 | EP-16 List Recruitment Sources | status 200; response is array; length >= 10                            |
 | EP-17 | EP-17 Get Source Detail        | status 200; `code` is string; `platform_type` is string                |
 | EP-21 | EP-21 AI Career Chat           | status 200; `reply` is non-empty string; `source` in `["gemini", "fallback"]` |
+| EP-22 | EP-22 Google Social Login      | status 200 on valid `id_token`; status 401 on invalid token            |
+| EP-23 | EP-23 Facebook Social Login    | status 200 on valid `access_token`; status 401 on invalid token        |
+| EP-24 | EP-24 Telegram Start Session   | status 200; `state` and `bot_url` present                              |
+| EP-25 | EP-25 Telegram Poll Status     | status 200; `status` in `["pending", "verified", "expired"]`           |
+| EP-26 | EP-26 Forgot Password Request  | status 200; `message` and `expires_in_seconds` present; no `dev_code`  |
+| EP-27 | EP-27 Reset Password           | status 200 on valid OTP + >=8 char password; status 400 on invalid/reused OTP |
+| EP-28 | EP-28 Verify Reset OTP         | status 200 with `valid: true` on valid OTP; status 400 on invalid/expired OTP |

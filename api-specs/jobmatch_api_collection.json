@@ -36,7 +36,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"email\": \"dara@example.com\",\n  \"password\": \"Password123!\"\n}"
+          "raw": "{\n  \"email\": \"dara@example.com\",\n  \"phone_number\": \"012 345 678\",\n  \"password\": \"Password123!\"\n}"
         },
         "url": {
           "raw": "{{baseUrl}}/api/v1/auth/register",
@@ -54,7 +54,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"email\": \"dara@example.com\",\n  \"password\": \"Password123!\"\n}"
+          "raw": "{\n  \"identifier\": \"012 345 678\",\n  \"password\": \"Password123!\"\n}"
         },
         "url": {
           "raw": "{{baseUrl}}/api/v1/auth/login",
@@ -375,6 +375,126 @@
           "raw": "{{baseUrl}}/api/v1/chat",
           "host": ["{{baseUrl}}"],
           "path": ["api", "v1", "chat"]
+        }
+      }
+    },
+    {
+      "name": "EP-22 Google Social Login",
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "Content-Type", "value": "application/json"}
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id_token\": \"<google_id_token>\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/auth/social/google",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "auth", "social", "google"]
+        }
+      }
+    },
+    {
+      "name": "EP-23 Facebook Social Login",
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "Content-Type", "value": "application/json"}
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"access_token\": \"<facebook_access_token>\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/auth/social/facebook",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "auth", "social", "facebook"]
+        }
+      }
+    },
+    {
+      "name": "EP-24 Telegram Start Session",
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "Content-Type", "value": "application/json"}
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/auth/social/telegram/start",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "auth", "social", "telegram", "start"]
+        }
+      }
+    },
+    {
+      "name": "EP-25 Telegram Poll Status",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/auth/social/telegram/status/{{telegramState}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "auth", "social", "telegram", "status", "{{telegramState}}"]
+        }
+      }
+    },
+    {
+      "name": "EP-26 Forgot Password Request",
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "Content-Type", "value": "application/json"}
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"identifier\": \"dara@example.com\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/auth/password/forgot",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "auth", "password", "forgot"]
+        }
+      }
+    },
+    {
+      "name": "EP-27 Reset Password",
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "Content-Type", "value": "application/json"}
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"identifier\": \"dara@example.com\",\n  \"code\": \"123456\",\n  \"new_password\": \"NewPassword123!\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/auth/password/reset",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "auth", "password", "reset"]
+        }
+      }
+    },
+    {
+      "name": "EP-28 Verify Reset OTP",
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "Content-Type", "value": "application/json"}
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"identifier\": \"dara@example.com\",\n  \"code\": \"123456\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/auth/password/verify-otp",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "auth", "password", "verify-otp"]
         }
       }
     }

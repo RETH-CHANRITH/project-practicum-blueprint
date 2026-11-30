@@ -77,8 +77,14 @@ erDiagram
     users {
         int id PK
         string email UK
+        string phone_number UK
         string password_hash
         string role
+        string auth_provider
+        string google_id UK
+        string facebook_id UK
+        string telegram_id UK
+        string telegram_username
         timestamp created_at
         timestamp updated_at
     }
@@ -199,9 +205,15 @@ Stores user credentials and security roles.
 | Column | Data type | Constraints | Nullable | Description |
 |---|---|---|---|---|
 | id | integer | PRIMARY KEY, SERIAL | No | Unique account identifier |
-| email | varchar(255) | UNIQUE | No | User login email address |
-| password_hash | varchar(255) | | No | Bcrypt hashed password |
+| email | varchar(255) | UNIQUE | Yes | User login email address (optional for Telegram-only accounts) |
+| phone_number | varchar(30) | UNIQUE | Yes | Normalized candidate phone number (e.g. `+85512345678`) |
+| password_hash | varchar(255) | | Yes | Bcrypt hashed password (NULL for social-only OAuth accounts) |
 | role | varchar(20) | DEFAULT 'user', CHECK (role IN ('user', 'admin')) | No | Authorization role |
+| auth_provider | varchar(30) | DEFAULT 'local' | No | Primary auth provider (`local`, `google`, `facebook`, `telegram`) |
+| google_id | varchar(128) | UNIQUE | Yes | Verified Google OAuth `sub` identifier |
+| facebook_id | varchar(128) | UNIQUE | Yes | Verified Facebook user ID |
+| telegram_id | varchar(64) | UNIQUE | Yes | Verified Telegram user ID |
+| telegram_username | varchar(100) | | Yes | Optional Telegram `@username` |
 | created_at | timestamp | DEFAULT now() | No | When the user registered |
 | updated_at | timestamp | DEFAULT now() | No | When the user account was last modified |
 

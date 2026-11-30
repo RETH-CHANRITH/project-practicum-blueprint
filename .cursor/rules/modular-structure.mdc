@@ -1,0 +1,30 @@
+---
+description: Enforce strict modular file and folder separation across mobile and backend — never mix features or layers into one file.
+alwaysApply: true
+---
+
+# Strict Modular Structure (No Mixing or Combining Code)
+
+Always keep responsibilities strictly separated into their dedicated folders and small, focused files so every feature is easy to read, test, and update later:
+
+## Mobile (`mobile/lib/`)
+- `main.dart` — Only app bootstrap (`WidgetsFlutterBinding` + `runApp`).
+- `app/` — Root `MaterialApp` (`app.dart`) and route table (`app_router.dart`).
+- `core/` — Cross-cutting infrastructure only (`config/`, `constants/`, `network/`, `theme/`, `utils/`).
+- `data/` — Data layer only:
+  - `data/models/` — Immutable JSON/domain models
+  - `data/repositories/` — Backend API repository methods
+  - `data/services/` — Device storage / platform services
+- `features/<feature>/` — Every feature lives strictly in its own folder (never combine e.g. splash + onboarding or navigation + home in one file):
+  - `models/` — Feature-specific data/slide models
+  - `providers/` — State management (`ChangeNotifier`)
+  - `widgets/` — Feature-only UI subcomponents (painters, bars, sheets, cards)
+  - `screens/` — Thin screen coordinators only
+- `shared/widgets/` — UI widgets reused across **2 or more** features.
+
+## Backend (`backend/`)
+- `main.py` — App setup and router mounting only.
+- `app/models/` — SQLAlchemy ORM tables.
+- `app/schemas/` — Pydantic request/response contracts.
+- `app/api/` — Route handlers only (thin HTTP layer).
+- `app/services/` — Business logic, scrapers, deduplication, classification, and AI matching.

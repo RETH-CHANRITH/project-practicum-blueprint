@@ -37,6 +37,16 @@ class Settings(BaseSettings):
     SMTP_FROM_EMAIL: str = ""
     SMTP_ENABLED: bool = False
 
+    # Social OAuth Providers (Google, Facebook, Telegram)
+    GOOGLE_WEB_CLIENT_ID: str = ""
+    GOOGLE_WEB_CLIENT_SECRET: str = ""
+    GOOGLE_IOS_CLIENT_ID: str = ""
+    GOOGLE_ANDROID_CLIENT_ID: str = ""
+    FACEBOOK_APP_ID: str = ""
+    FACEBOOK_APP_SECRET: str = ""
+    TELEGRAM_BOT_USERNAME: str = ""
+    TELEGRAM_BOT_TOKEN: str = ""
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 settings = Settings()
