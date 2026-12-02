@@ -73,7 +73,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 from sklearn.metrics.pairwise import cosine_similarity as sklearn_cosine
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.models.models import JobListing, JobSkill, Profile, ProfileSkill, Skill
 from app.api.jobs import format_job_item
@@ -612,11 +612,12 @@ def compute_ai_recommendations(
         normalize_skill(s) for s in candidate_skills_lower
     }
 
-    # ── 3. Fetch all active job listings (eager-load skills to prevent N+1) ──
+    # ── 3. Fetch all active job listings (eager-load skills & company_ref to prevent N+1) ──
     active_jobs: List[JobListing] = (
         db.query(JobListing)
         .options(
-            selectinload(JobListing.skills).selectinload(JobSkill.skill)
+            joinedload(JobListing.company_rel),
+            selectinload(JobListing.skills).selectinload(JobSkill.skill),
         )
         .filter(
             JobListing.is_active == True,

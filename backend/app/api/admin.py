@@ -55,9 +55,12 @@ def get_admin_stats(
 
 from app.services.importer import import_from_json_file
 from app.services.scraper import (
-    scrape_and_ingest_telegram,
-    scrape_and_ingest_web_url,
+    scrape_all_active_sources,
+    scrape_and_ingest_bongthom,
     scrape_and_ingest_linkedin,
+    scrape_and_ingest_telegram,
+    scrape_and_ingest_web_portal,
+    scrape_and_ingest_web_url,
 )
 import os
 
@@ -78,6 +81,32 @@ def trigger_scrape(
     src_clean = request.source.strip()
     src_lower = src_clean.lower()
     poc_dir = "/Users/microstore/Documents/RUPP_YEAR_4/PP/POC"
+
+    # 0. Multi-source orchestrator: 'all' runs every active source (Telegram + Web Portals + LinkedIn)
+    if src_lower == "all":
+        all_res = scrape_all_active_sources(db)
+        return ScrapeResponse(
+            status=all_res.get("status", "success"),
+            source="All Active Sources",
+            new_jobs_added=all_res.get("new_jobs_added", 0),
+            duplicates_skipped=all_res.get("duplicates_skipped", 0),
+            total_jobs=all_res.get("total_jobs", db.query(JobListing).count()),
+            channel=None,
+            message=all_res.get("message"),
+        )
+
+    # 0b. Live BongThom portal crawl
+    if src_lower == "bongthom":
+        bt_res = scrape_and_ingest_bongthom(db)
+        return ScrapeResponse(
+            status=bt_res.get("status", "success"),
+            source="BongThom",
+            new_jobs_added=bt_res.get("new_jobs_added", 0),
+            duplicates_skipped=bt_res.get("duplicates_skipped", 0),
+            total_jobs=bt_res.get("total_jobs", db.query(JobListing).count()),
+            channel=None,
+            message=f"BongThom live crawl: {bt_res.get('new_jobs_added', 0)} added, {bt_res.get('duplicates_skipped', 0)} skipped.",
+        )
 
     # 1. Public LinkedIn Cambodia guest scraper ('linkedin', 'linkedin:<keywords>', or search URL)
     if (
@@ -109,10 +138,19 @@ def trigger_scrape(
             message=li_res.get("message"),
         )
 
-    # 2. Direct Web Scraping: When a web URL is passed (http:// or https:// not t.me)
+    # 2. Direct Web Scraping: Supports ANY public job URL or listing/careers portal URL
     if (src_lower.startswith("http://") or src_lower.startswith("https://")) and "t.me" not in src_lower:
         try:
-            web_res = scrape_and_ingest_web_url(db=db, web_url=src_clean)
+            url_path = src_lower.split("?", 1)[0].rstrip("/")
+            is_portal_list = (
+                url_path.endswith(("/jobs", "/careers", "/vacancies", ".com", ".com.kh", ".org", ".org.kh"))
+                or "/jobs/search" in url_path
+            )
+            web_res = (
+                scrape_and_ingest_web_portal(db=db, portal_url=src_clean)
+                if is_portal_list
+                else scrape_and_ingest_web_url(db=db, web_url=src_clean)
+            )
         except Exception as exc:
             return ScrapeResponse(
                 status="error",

@@ -584,10 +584,10 @@ def test_telegram_schedule_lines_and_khmer_roles_extracted_cleanly():
     assert c2 == "Vorasak Trading"
     assert "ជំនួយការគណនេយ្យ" in t2
 
-    # Ensure Google Forms URLs never leak as job title, and multi-sentence teasers are not appended
+    # Ensure Google Forms URLs never leak as job title, and multi-sentence teasers / headcounts are stripped
     moore_text = "[Internship Opportunity]\nMoore Cambodia is looking for 2 Tax & Accounting Interns!\nAs part of our Moore Pathways Program, we are committed."
     t3, _, c3 = _extract_telegram_title_and_company([l.strip() for l in moore_text.splitlines() if l.strip()], moore_text)
-    assert t3 == "2 Tax & Accounting Interns"
+    assert t3 == "Tax & Accounting Interns"
     assert c3 == "Moore Cambodia"
 
     wwf_text = "[Internship Opportunity]\nWWF-Cambodia\nis seeking a motivated and enthusiastic intern to join its team as:\n🔹\nEnergizing Communities and Conservation (ECCo) Intern\n📍Location: Phnom Penh"

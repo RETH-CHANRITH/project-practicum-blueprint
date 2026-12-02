@@ -25,6 +25,14 @@ from sqlalchemy import func, or_
 from rapidfuzz import fuzz
 
 from app.models.models import JobListing, Skill, JobSkill
+from app.services.job_cleaner import (
+    canonical_job_level,
+    clean_job_title,
+    clean_location,
+    extract_canonical_skill_names,
+    infer_category_fallback,
+    infer_job_subcategory,
+)
 
 SOURCE_PRIORITY = {
     "website": 2,
@@ -510,8 +518,8 @@ def save_job_with_dedup(
         source_id=job_data.get("source_id"),
         company_url=job_data.get("company_url"),
         company_logo_url=job_data.get("company_logo_url"),
-        location=job_data.get("location") or "Phnom Penh",
-        normalized_location=job_data.get("normalized_location") or "Phnom Penh, Cambodia",
+        location=clean_location(job_data.get("location") or "Phnom Penh"),
+        normalized_location=clean_location(job_data.get("normalized_location") or "Phnom Penh, Cambodia"),
         experience_level=job_data.get("experience_level") or "entry",
         job_type=job_data.get("job_type") or "full_time",
         salary_min=job_data.get("salary_min"),
@@ -529,9 +537,17 @@ def save_job_with_dedup(
         apply_phone=job_data.get("apply_phone"),
         apply_telegram=job_data.get("apply_telegram"),
         work_arrangement=job_data.get("work_arrangement") or "on-site",
-        job_category=job_data.get("job_category") or "Unknown",
-        job_subcategory=job_data.get("job_subcategory") or "Unknown",
-        job_level=job_data.get("job_level") or "Unknown",
+        job_category=(
+            final_cat := infer_category_fallback(
+                job_data.get("job_category"), title, job_data.get("description")
+            )
+        ),
+        job_subcategory=infer_job_subcategory(
+            final_cat, title, job_data.get("description"), job_data.get("job_subcategory")
+        ),
+        job_level=canonical_job_level(
+            job_data.get("job_level"), job_data.get("experience_level"), title
+        ),
         classification_confidence=job_data.get("classification_confidence"),
         classification_source=job_data.get("classification_source") or "rule",
         posted_at=job_data.get("posted_at") or date.today(),
@@ -546,13 +562,19 @@ def save_job_with_dedup(
     db.add(new_job)
     db.flush()
 
-    # Link skills
-    skills = job_data.get("skills") or []
+    # Link skills using synonym-aware canonical skill extractor
+    explicit_skills = job_data.get("skills") or []
     all_skills = db.query(Skill).all()
-    desc_lower = (title + " " + (job_data.get("description") or "")).lower()
-    for sk in all_skills:
-        pattern = r'\b' + re.escape(sk.name.lower()) + r'\b'
-        if re.search(pattern, desc_lower) or any(sk.name.lower() == s.lower() for s in skills):
+    skill_by_lower = {sk.name.strip().lower(): sk for sk in all_skills if sk.name}
+    matched_names = extract_canonical_skill_names(
+        title=clean_job_title(title) or title,
+        description=job_data.get("description"),
+        available_skill_names=list(skill_by_lower.keys()),
+        explicit_skills=explicit_skills,
+    )
+    for skill_name in matched_names:
+        sk = skill_by_lower.get(skill_name.lower())
+        if sk:
             db.add(JobSkill(job_id=new_job.id, skill_id=sk.id))
 
     return new_job, True, duplicate_of_id

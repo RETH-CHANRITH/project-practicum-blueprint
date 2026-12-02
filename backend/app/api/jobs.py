@@ -10,6 +10,8 @@ from app.schemas.schemas import (
     JobIngestRequest, JobIngestResponse
 )
 from app.services.dedup_manager import save_job_with_dedup
+from app.services.bilingual_search import expand_bilingual_terms
+from app.services.logo_resolver import resolve_company_logo_url
 from app.services.job_classifier import (
     classify_job,
     canonicalize_experience_level,
@@ -22,17 +24,32 @@ router = APIRouter(prefix="/jobs", tags=["Job Discovery"])
 
 def format_job_item(job: JobListing) -> JobItemResponse:
     skill_names = [js.skill.name for js in job.skills if js.skill]
+    rel_logo = job.company_rel.logo_url if job.company_rel else None
+    rel_web = job.company_rel.website_url if job.company_rel else None
+    logo_url = resolve_company_logo_url(
+        job.company_logo_url,
+        rel_logo,
+        job.company_url,
+        rel_web,
+    )
+    resolved_company_url = job.company_url or rel_web
+
     return JobItemResponse(
         id=job.id,
         source_id=job.source_id,
+        company_id=job.company_id,
         title=job.title,
+        raw_title=job.raw_title,
         company=job.company,
         location=job.location,
+        normalized_location=job.normalized_location,
         experience_level=job.experience_level,
         job_type=job.job_type,
+        openings=job.openings or 1,
         salary_min=float(job.salary_min) if job.salary_min is not None else None,
         salary_max=float(job.salary_max) if job.salary_max is not None else None,
         salary_currency=job.salary_currency,
+        salary_period=job.salary_period or "monthly",
         is_negotiable=job.is_negotiable,
         work_arrangement=job.work_arrangement,
         job_category=job.job_category,
@@ -40,14 +57,19 @@ def format_job_item(job: JobListing) -> JobItemResponse:
         job_level=job.job_level,
         classification_confidence=job.classification_confidence,
         classification_source=job.classification_source,
-        company_logo_url=job.company_logo_url,
-        company_url=job.company_url,
+        company_logo_url=logo_url,
+        company_url=resolved_company_url,
         application_url=job.application_url,
+        apply_email=job.apply_email,
+        apply_phone=job.apply_phone,
+        apply_telegram=job.apply_telegram,
         status=job.status,
         source=job.source,
         source_url=job.source_url,
+        source_post_id=job.source_post_id,
         posted_at=str(job.posted_at) if job.posted_at else None,
         deadline=str(job.deadline) if job.deadline else None,
+        scraped_at=job.scraped_at,
         skills=skill_names
     )
 
@@ -86,15 +108,21 @@ def list_jobs(
         query = query.filter(JobListing.source.ilike(f"%{source.strip()}%"))
 
     if search:
-        term = f"%{search.strip()}%"
-        query = query.filter(
-            or_(
+        expanded_terms = expand_bilingual_terms(search)
+        search_clauses = []
+        for raw_term in expanded_terms:
+            term = f"%{raw_term}%"
+            search_clauses.extend([
                 JobListing.title.ilike(term),
                 JobListing.company.ilike(term),
                 JobListing.description.ilike(term),
-                JobListing.skills.any(JobSkill.skill.has(Skill.name.ilike(term)))
-            )
-        )
+                JobListing.job_category.ilike(term),
+                JobListing.job_subcategory.ilike(term),
+                JobListing.location.ilike(term),
+                JobListing.skills.any(JobSkill.skill.has(Skill.name.ilike(term))),
+            ])
+        if search_clauses:
+            query = query.filter(or_(*search_clauses))
 
     if experience_level:
         exp_key = canonicalize_experience_level(experience_level.strip().lower(), fallback=experience_level.strip().lower())
@@ -104,13 +132,15 @@ def list_jobs(
         query = query.filter(JobListing.job_category.ilike(f"%{job_category.strip()}%"))
 
     if location:
-        loc_term = f"%{location.strip()}%"
-        query = query.filter(
-            or_(
-                JobListing.location.ilike(loc_term),
-                JobListing.normalized_location.ilike(loc_term),
-            )
-        )
+        loc_terms = expand_bilingual_terms(location)
+        loc_clauses = []
+        for lt in loc_terms:
+            loc_pattern = f"%{lt}%"
+            loc_clauses.append(JobListing.location.ilike(loc_pattern))
+            loc_clauses.append(JobListing.normalized_location.ilike(loc_pattern))
+            if lt.lower() == "remote":
+                loc_clauses.append(JobListing.work_arrangement.ilike("%remote%"))
+        query = query.filter(or_(*loc_clauses))
 
     if min_salary is not None:
         query = query.filter(

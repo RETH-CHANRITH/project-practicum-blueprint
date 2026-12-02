@@ -247,6 +247,7 @@ class SourceListResponse(BaseModel):
 class JobItemResponse(BaseModel):
     id: int
     source_id: Optional[int] = None
+    company_id: Optional[int] = None
     title: str
     company: str
     location: str
@@ -274,6 +275,9 @@ class JobItemResponse(BaseModel):
     source_post_id: Optional[str] = None      # external platform post ID
     scraped_at: Optional[datetime] = None     # when scraper last collected this
     dedup_hash: Optional[str] = None          # MD5 fingerprint
+    apply_email: Optional[str] = None         # extracted HR email
+    apply_phone: Optional[str] = None         # extracted HR phone
+    apply_telegram: Optional[str] = None      # extracted HR Telegram handle
     # -------------------------------------------
     source: str
     source_url: str

@@ -14,6 +14,18 @@ from bs4 import BeautifulSoup
 from sqlalchemy.orm import Session
 from app.models.models import JobListing, Skill, JobSkill, TelegramJob, WebJob, Source
 from app.services.dedup_manager import save_job_with_dedup, compute_dedup_hash
+from app.services.logo_resolver import resolve_company_logo_url
+from app.services.company_enricher import enrich_companies_safely
+from app.services.job_cleaner import (
+    GENERIC_TITLES,
+    canonical_job_level,
+    clean_job_title,
+    clean_location,
+    infer_category_fallback,
+    infer_job_subcategory,
+    is_non_job_post,
+    recover_title_from_description,
+)
 from app.services.job_classifier import (
     classify_job,
     canonicalize_experience_level,
@@ -511,8 +523,8 @@ def _clean_role_title(t: str) -> str:
     t = re.sub(r'^(?:to\s+hire\s+)?(?:an?\s+|its\s+|one\s*\(\d+\)\s*)?(?:six-week\s+)?', '', t, flags=re.IGNORECASE)
     t = re.sub(r'^(?:an?\s+)?(?:enthusiastic|passionate|motivated|qualified|talented|dynamic|experienced|dedicated)(?:\s*(?:,|and|&)\s*(?:enthusiastic|passionate|motivated|qualified|talented|dynamic|experienced|dedicated))*\s+', '', t, flags=re.IGNORECASE)
     t = re.sub(r'^ផ្នែក\s*(?=[A-Za-z])', '', t)
-    t = re.sub(r'\s+to\s+join\s+(?:us|our|its).*$', '', t, flags=re.IGNORECASE)
-    t = re.sub(r'\s+(?:based\s+in|in)\s+Phnom\s*Penh.*$', '', t, flags=re.IGNORECASE)
+    t = re.sub(r'\s+to\s+join\s+(?:us|our|its|their|the)\b.*$', '', t, flags=re.IGNORECASE)
+    t = re.sub(r'\s+(?:based\s+in|in)\s+(?:Phnom\s*Penh|Siem\s*Reap|Cambodia|Battambang|Sihanoukville).*$', '', t, flags=re.IGNORECASE)
     t = re.sub(r'\s+for\s+(?:students|young\s+talents|candidates|fresh).*$', '', t, flags=re.IGNORECASE)
     t = re.sub(r'\s+(?:USD|\$|KHR)\s*\d+.*$', '', t, flags=re.IGNORECASE)
     t = re.sub(r'\b\d+\s*(?:positions?|posts?|pax|people)\b', '', t, flags=re.IGNORECASE)
@@ -522,7 +534,7 @@ def _clean_role_title(t: str) -> str:
     t = re.sub(r'[\[\]\(\)!\ufe0f\U0001F300-\U0001FAFF\u2600-\u27BF]', ' ', t)
     t = re.sub(r'^[\-\*\•\–—:\s]+', '', t)
     t = re.sub(r'[\-\*\•\–—:\.\s។]+$', '', t)
-    return re.sub(r'\s+', ' ', t).strip()[:100]
+    return clean_job_title(re.sub(r'\s+', ' ', t).strip()[:100])
 
 
 def _extract_telegram_title_and_company(lines: List[str], text: str) -> Tuple[str, str, str]:
@@ -848,25 +860,60 @@ def _maybe_enrich_telegram_with_gemini(
     return new_title, new_company, new_loc
 
 
-def scrape_and_ingest_telegram(db: Session, channel_or_url: str = "internshipscambodia") -> dict:
+def scrape_and_ingest_telegram(db: Session, channel_or_url: str = "internshipscambodia", pages: int = 1) -> dict:
     """
     Scrapes live vacancies from public Telegram channel or URL preview
     and ingests them into the PostgreSQL database.
 
+    Supports multi-page pagination via ?before=<oldest_post_id> when pages > 1.
     Fills all 25 job_listings schema fields where extractable from post text.
     """
     channel_username = extract_channel_username(channel_or_url)
-    url = f"https://t.me/s/{channel_username}"
     headers = {
         'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36'
     }
 
-    req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req) as response:
-        html = response.read().decode('utf-8')
+    messages = []
+    seen_data_posts: set[str] = set()
+    before_id: Optional[int] = None
 
-    soup = BeautifulSoup(html, 'html.parser')
-    messages = soup.find_all('div', class_='tgme_widget_message_wrap')
+    for page_idx in range(max(1, pages)):
+        url = (
+            f"https://t.me/s/{channel_username}"
+            if before_id is None
+            else f"https://t.me/s/{channel_username}?before={before_id}"
+        )
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=15) as response:
+            html = response.read().decode('utf-8')
+
+        soup = BeautifulSoup(html, 'html.parser')
+        page_msgs = soup.find_all('div', class_='tgme_widget_message_wrap')
+        if not page_msgs:
+            break
+
+        page_ids: List[int] = []
+        for msg in page_msgs:
+            msg_div = msg.find('div', class_='tgme_widget_message')
+            data_post = msg_div.get('data-post', '') if msg_div else ''
+            if data_post and data_post in seen_data_posts:
+                continue
+            if data_post:
+                seen_data_posts.add(data_post)
+                try:
+                    page_ids.append(int(data_post.split('/')[-1]))
+                except ValueError:
+                    pass
+            messages.append(msg)
+
+        if not page_ids:
+            break
+        next_before = min(page_ids)
+        if before_id is not None and next_before >= before_id:
+            break
+        before_id = next_before
+        if page_idx + 1 < pages:
+            time.sleep(0.5)
 
     # Load master skills catalog and resolve channel Source record once
     all_skills = db.query(Skill).all()
@@ -1078,14 +1125,38 @@ def scrape_and_ingest_telegram(db: Session, channel_or_url: str = "internshipsca
             )
             db.add(tg_record)
 
-        # 2. Sync to JobListing table using dedup_manager
+        # 2. Professional Quality Gate & Normalization before syncing to JobListing
+        cleaned_title = clean_job_title(title)
+        if cleaned_title.lower() in GENERIC_TITLES:
+            recovered = recover_title_from_description(text)
+            if recovered:
+                cleaned_title = recovered
+
+        reject_noise, reject_reason = is_non_job_post(
+            cleaned_title, company, text, raw_title=raw_title
+        )
+        if reject_noise:
+            logger.debug("Skipping non-job Telegram post %s (%s): %r", post_id_str, reject_reason, cleaned_title)
+            continue
+
+        final_category = infer_category_fallback(
+            classification.get("job_category"), cleaned_title, text
+        )
+        final_subcategory = infer_job_subcategory(
+            final_category, cleaned_title, text, classification.get("job_subcategory")
+        )
+        final_job_level = canonical_job_level(
+            classification.get("job_level"), experience_level, cleaned_title
+        )
+
+        # Sync to JobListing table using dedup_manager
         job_payload = {
             "source_id": tg_source_id,
-            "title": title,
+            "title": cleaned_title,
             "raw_title": raw_title,
             "company": company,
             "company_url": company_url,
-            "company_logo_url": None,
+            "company_logo_url": resolve_company_logo_url(None, None, company_url, None),
             "location": location,
             "normalized_location": normalized_location,
             "experience_level": experience_level,
@@ -1105,9 +1176,9 @@ def scrape_and_ingest_telegram(db: Session, channel_or_url: str = "internshipsca
             "apply_phone": apply_ph,
             "apply_telegram": apply_tg,
             "work_arrangement": final_work_arrangement,
-            "job_category": classification.get("job_category", "Unknown"),
-            "job_subcategory": classification.get("job_subcategory", "Unknown"),
-            "job_level": classification.get("job_level", "Unknown"),
+            "job_category": final_category,
+            "job_subcategory": final_subcategory,
+            "job_level": final_job_level,
             "classification_confidence": classification.get("classification_confidence", 0.7),
             "classification_source": classification.get("classification_source", "rule"),
             "posted_at": posted_date,
@@ -1122,6 +1193,7 @@ def scrape_and_ingest_telegram(db: Session, channel_or_url: str = "internshipsca
     if tg_source_obj:
         tg_source_obj.last_scraped_at = datetime.now(timezone.utc)
     db.commit()
+    enrich_companies_safely(db)
     total_jobs = db.query(JobListing).count()
 
     return {
@@ -1663,6 +1735,8 @@ def scrape_and_ingest_linkedin(
     fetch_details: bool = True,
     max_detail_fetches: int = 5,
     dry_run: bool = False,
+    detail_delay: float = 1.2,
+    require_full_description: bool = False,
 ) -> Dict[str, Any]:
     """
     Safely aggregate public unauthenticated LinkedIn guest job listings.
@@ -1801,6 +1875,8 @@ def scrape_and_ingest_linkedin(
                 ):
                     if detail_fetches > 0:
                         time.sleep(1.2)
+                    if detail_fetches > 0 and detail_delay > 0:
+                        time.sleep(detail_delay)
                     detail_data, d_err = _fetch_linkedin_job_detail(job_id)
                     detail_fetches += 1
                     if d_err in ("rate_limited", "authwall", "empty_or_throttled"):
@@ -1816,6 +1892,8 @@ def scrape_and_ingest_linkedin(
         if fetch_details and job_id and not detail_stopped and detail_fetches < max_detail_fetches:
             if detail_fetches > 0:
                 time.sleep(1.2)
+            if detail_fetches > 0 and detail_delay > 0:
+                time.sleep(detail_delay)
             detail_data, d_err = _fetch_linkedin_job_detail(job_id)
             detail_fetches += 1
             if d_err in ("rate_limited", "authwall", "empty_or_throttled"):
@@ -1824,6 +1902,10 @@ def scrape_and_ingest_linkedin(
                     rate_limited = True
 
         title = item["title"]
+        if require_full_description and not detail_data.get("description"):
+            continue
+
+        title = clean_job_title(item["title"]) or item["title"]
         company = _clean_linkedin_company(item["company"])
         raw_loc = item["location"]
         description = detail_data.get("description") or f"{title} at {company} in {raw_loc}."
@@ -1876,6 +1958,7 @@ def scrape_and_ingest_linkedin(
     if not dry_run:
         source_obj.last_scraped_at = datetime.now(timezone.utc)
         db.commit()
+        enrich_companies_safely(db)
 
     total_jobs = db.query(JobListing).count()
     status_val = "dry_run" if dry_run else ("partial_rate_limited" if rate_limited else "success")
@@ -1987,7 +2070,11 @@ def _ingest_single_linkedin_url(db: Session, clean_url: str) -> Dict[str, Any]:
     }
 
 
-def scrape_and_ingest_web_url(db: Session, web_url: str) -> Dict[str, Any]:
+def scrape_and_ingest_web_url(
+    db: Session,
+    web_url: str,
+    run_enrichment: bool = True,
+) -> Dict[str, Any]:
     """
     Directly scrapes a public web job posting URL and ingests it into PostgreSQL.
     Strictly validates URL safety, blocks private SSRF targets and non-job LinkedIn URLs.
@@ -2217,6 +2304,21 @@ def scrape_and_ingest_web_url(db: Session, web_url: str) -> Dict[str, Any]:
 
     # Normalize job_type & work_arrangement
     clean_title = title[:100] if title else "Job Vacancy"
+    # Split BongThom "<Role> with <Company>" pattern into separate title & company
+    if source_name == "BongThom" and title:
+        bt_parts = re.split(r"\s+with\s+", title.strip(), flags=re.IGNORECASE)
+        if len(bt_parts) >= 2:
+            role_part = " with ".join(bt_parts[:-1]).strip()
+            comp_part = bt_parts[-1].strip()
+            if len(role_part) >= 3 and len(comp_part) >= 2:
+                title = role_part
+                if not company or company == "Cambodia Hiring Organization":
+                    company = comp_part
+
+    # Normalize job_type, title, location & work_arrangement
+    clean_title = (clean_job_title(title) or title)[:100] if title else "Job Vacancy"
+    location = clean_location(location)
+    normalized_location = clean_location(normalized_location)
     clean_company = company[:150] if company else "Cambodia Hiring Organization"
     if not company_url:
         company_url = _extract_company_url(page_text, clean_url)
@@ -2296,6 +2398,8 @@ def scrape_and_ingest_web_url(db: Session, web_url: str) -> Dict[str, Any]:
     _upsert_web_job_record(db, web_payload, dedup_hash)
 
     db.commit()
+    if run_enrichment:
+        enrich_companies_safely(db)
     db.refresh(target_job)
 
     matched_skill_names = [js.skill.name for js in target_job.skills if js.skill]
@@ -2325,5 +2429,291 @@ def scrape_and_ingest_web_url(db: Session, web_url: str) -> Dict[str, Any]:
             "skills_tagged": matched_skill_names,
             "source_url": target_job.source_url
         }
+    }
+
+
+def scrape_and_ingest_bongthom(db: Session, max_jobs: int = 18) -> Dict[str, Any]:
+    """
+    Bulk-scrape live BongThom job detail pages discovered from @BongThomCom,
+    ingesting full descriptions, companies, logos, deadlines, and skills.
+    """
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        ),
+    }
+    bt_source = _get_or_create_source(
+        db=db,
+        name="BongThom",
+        code="bongthom",
+        platform_type="web_portal",
+        url="https://www.bongthom.com",
+    )
+
+    req = urllib.request.Request("https://t.me/s/BongThomCom", headers=headers)
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        html = resp.read().decode("utf-8", errors="ignore")
+
+    soup = BeautifulSoup(html, "html.parser")
+    raw_urls: List[str] = []
+    for a in soup.find_all("a", href=True):
+        href = a["href"].split("?")[0].strip()
+        if "bongthom.com/job_detail/" in href:
+            raw_urls.append(href)
+    detail_urls = list(dict.fromkeys(raw_urls))[:max_jobs]
+
+    new_added = 0
+    duplicates_skipped = 0
+    errors = 0
+
+    for idx, job_url in enumerate(detail_urls):
+        existing = db.query(JobListing).filter(JobListing.source_url == job_url).first()
+        if existing:
+            duplicates_skipped += 1
+            continue
+        try:
+            if idx > 0:
+                time.sleep(0.5)
+            res = scrape_and_ingest_web_url(db, job_url, run_enrichment=False)
+            new_added += int(res.get("new_jobs_added", 0))
+            duplicates_skipped += int(res.get("duplicates_skipped", 0))
+        except Exception as exc:
+            db.rollback()
+            errors += 1
+            logger.warning("BongThom scrape error for %s: %s", job_url, exc)
+
+    if bt_source:
+        bt_source.last_scraped_at = datetime.now(timezone.utc)
+        db.commit()
+
+    enrich_companies_safely(db)
+    total_jobs = db.query(JobListing).count()
+    return {
+        "status": "success",
+        "source": "BongThom",
+        "urls_found": len(detail_urls),
+        "new_jobs_added": new_added,
+        "duplicates_skipped": duplicates_skipped,
+        "errors": errors,
+        "total_jobs": total_jobs,
+    }
+
+
+_JOB_DETAIL_PATH_RE = re.compile(
+    r"/(?:job|jobs|job_detail|vacancy|vacancies|career|careers|position|positions)/[^/?#]+",
+    re.IGNORECASE,
+)
+_NON_JOB_LINK_RE = re.compile(
+    r"/(?:login|register|signup|auth|about|contact|privacy|terms|pricing|faq|alerts|category|categories|job-functions|company|companies|employer|employers)\b",
+    re.IGNORECASE,
+)
+
+
+def scrape_and_ingest_web_portal(
+    db: Session,
+    portal_url: str,
+    max_jobs: int = 15,
+) -> Dict[str, Any]:
+    """
+    Universal public web portal crawler:
+    - Delegates bongthom.com URLs to scrape_and_ingest_bongthom.
+    - Delegates LinkedIn search/job URLs to scrape_and_ingest_linkedin.
+    - For any other public website, fetches HTML politely (never bypassing anti-bot/CAPTCHA),
+      discovers same-host job detail links or JSON-LD JobPosting on the page, and ingests them.
+    """
+    clean_url, url_err = _validate_public_http_url(portal_url)
+    if url_err or not clean_url:
+        return {
+            "status": "rejected",
+            "source": "Web",
+            "new_jobs_added": 0,
+            "duplicates_skipped": 0,
+            "total_jobs": db.query(JobListing).count(),
+            "message": url_err or "Invalid URL.",
+        }
+
+    parsed_base = urllib.parse.urlparse(clean_url)
+    base_host = parsed_base.netloc.lower()
+    if "bongthom.com" in base_host:
+        return scrape_and_ingest_bongthom(db, max_jobs=max_jobs)
+    if _is_linkedin_host(clean_url):
+        return scrape_and_ingest_linkedin(
+            db,
+            search_url=clean_url if "/jobs/search" in parsed_base.path.lower() else None,
+            location="Cambodia",
+            max_jobs=max_jobs,
+            fetch_details=True,
+            max_detail_fetches=min(8, max_jobs),
+            detail_delay=2.5,
+            require_full_description=True,
+        )
+
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        ),
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9",
+    }
+
+    try:
+        req = urllib.request.Request(clean_url, headers=headers)
+        with urllib.request.urlopen(req, timeout=12) as resp:
+            html = resp.read().decode("utf-8", errors="ignore")
+    except Exception as exc:
+        return {
+            "status": "unavailable",
+            "source": base_host.replace("www.", ""),
+            "new_jobs_added": 0,
+            "duplicates_skipped": 0,
+            "total_jobs": db.query(JobListing).count(),
+            "message": f"Portal unavailable or blocked ({exc}).",
+        }
+
+    low = html.lower()
+    if any(k in low for k in ("cf-turnstile", "just a moment", "verify you are human", "attention required")):
+        return {
+            "status": "blocked",
+            "source": base_host.replace("www.", ""),
+            "new_jobs_added": 0,
+            "duplicates_skipped": 0,
+            "total_jobs": db.query(JobListing).count(),
+            "message": "Portal uses anti-bot/CAPTCHA protection; skipped cleanly.",
+        }
+
+    soup = BeautifulSoup(html, "html.parser")
+    discovered: List[str] = []
+    for a in soup.find_all("a", href=True):
+        full_href = urllib.parse.urljoin(clean_url, a["href"].strip()).split("#")[0]
+        p = urllib.parse.urlparse(full_href)
+        if p.scheme not in ("http", "https"):
+            continue
+        if p.netloc.lower() != base_host:
+            continue
+        if _NON_JOB_LINK_RE.search(p.path):
+            continue
+        if _JOB_DETAIL_PATH_RE.search(p.path) and full_href.rstrip("/") != clean_url.rstrip("/"):
+            discovered.append(full_href)
+
+    detail_urls = list(dict.fromkeys(discovered))[:max_jobs]
+    if not detail_urls:
+        # Single-page career listing or JSON-LD JobPosting page
+        res = scrape_and_ingest_web_url(db, clean_url, run_enrichment=True)
+        return res
+
+    new_added = 0
+    duplicates_skipped = 0
+    errors = 0
+    for idx, job_url in enumerate(detail_urls):
+        existing = db.query(JobListing).filter(JobListing.source_url == job_url).first()
+        if existing:
+            duplicates_skipped += 1
+            continue
+        try:
+            if idx > 0:
+                time.sleep(0.5)
+            res = scrape_and_ingest_web_url(db, job_url, run_enrichment=False)
+            new_added += int(res.get("new_jobs_added", 0))
+            duplicates_skipped += int(res.get("duplicates_skipped", 0))
+        except Exception as exc:
+            db.rollback()
+            errors += 1
+            logger.warning("Web portal detail error (%s): %s", job_url, exc)
+
+    enrich_companies_safely(db)
+    total_jobs = db.query(JobListing).count()
+    return {
+        "status": "success",
+        "source": base_host.replace("www.", ""),
+        "urls_found": len(detail_urls),
+        "new_jobs_added": new_added,
+        "duplicates_skipped": duplicates_skipped,
+        "errors": errors,
+        "total_jobs": total_jobs,
+    }
+
+
+def scrape_all_active_sources(db: Session) -> Dict[str, Any]:
+    """
+    Dynamically iterate all active records in `sources` (Telegram, Web portals,
+    and LinkedIn) so adding or toggling any source in DB runs automatically.
+    """
+    active_sources = (
+        db.query(Source)
+        .filter(Source.is_active == True)
+        .order_by(Source.id.asc())
+        .all()
+    )
+
+    total_new = 0
+    total_dups = 0
+    per_source: List[Dict[str, Any]] = []
+
+    for src in active_sources:
+        code = (src.code or "").strip().lower()
+        ptype = (src.platform_type or "").strip().lower()
+
+        try:
+            if code == "linkedin":
+                res = scrape_and_ingest_linkedin(
+                    db,
+                    location="Cambodia",
+                    max_jobs=15,
+                    fetch_details=True,
+                    max_detail_fetches=8,
+                    detail_delay=2.5,
+                    require_full_description=True,
+                )
+            elif ptype == "web_portal":
+                res = scrape_and_ingest_web_portal(db, src.url, max_jobs=15)
+            elif ptype == "telegram":
+                # Avoid double-scraping BongThom URLs when bongthom web portal is active
+                if code == "bongthom_telegram":
+                    continue
+                res = scrape_and_ingest_telegram(db, src.url, pages=2)
+            else:
+                continue
+
+            added = int(res.get("new_jobs_added", 0))
+            dups = int(res.get("duplicates_skipped", 0))
+            total_new += added
+            total_dups += dups
+            per_source.append({
+                "code": src.code,
+                "name": src.name,
+                "platform_type": src.platform_type,
+                "status": res.get("status", "success"),
+                "new_jobs_added": added,
+                "duplicates_skipped": dups,
+            })
+        except Exception as exc:
+            db.rollback()
+            logger.warning("Source '%s' scrape skipped cleanly: %s", src.code, exc)
+            per_source.append({
+                "code": src.code,
+                "name": src.name,
+                "platform_type": src.platform_type,
+                "status": "error",
+                "new_jobs_added": 0,
+                "duplicates_skipped": 0,
+                "error": str(exc),
+            })
+
+    enrich_companies_safely(db)
+    total_jobs = db.query(JobListing).count()
+    return {
+        "status": "success",
+        "source": "All Active Sources",
+        "sources_processed": len(per_source),
+        "new_jobs_added": total_new,
+        "duplicates_skipped": total_dups,
+        "total_jobs": total_jobs,
+        "results": per_source,
+        "message": (
+            f"Multi-source scrape finished across {len(per_source)} active sources: "
+            f"{total_new} new jobs added, {total_dups} duplicates skipped."
+        ),
     }
 
