@@ -141,8 +141,20 @@ mobile/
     │   │   └── screens/
     │   │       └── onboarding_screen.dart   # SCR-01 (Welcome): 3-slide PageView coordinator
     │   ├── profile/
+    │   │   ├── models/
+    │   │   │   └── profile_setup_options.dart # Presets for roles, experience, education, locations & salaries
+    │   │   ├── widgets/
+    │   │   │   ├── setup_action_button.dart # Brand-gradient full-width pill action CTA
+    │   │   │   ├── setup_add_custom_sheet.dart # Reusable + Add pill & custom input bottom sheet
+    │   │   │   ├── setup_experience_step.dart # Step 2: Experience level & education chips
+    │   │   │   ├── setup_preferences_step.dart # Step 3: Preferred location & expected salary tiles
+    │   │   │   ├── setup_role_step.dart     # Step 1: Full name & career role chips/input
+    │   │   │   ├── setup_selectable_chip.dart # Reusable animated selectable pill/card chip
+    │   │   │   ├── setup_skills_step.dart   # Step 4: Searchable multi-select AI matching skill chips
+    │   │   │   └── setup_step_header.dart   # Top step indicator, skip action & animated progress bar
     │   │   └── screens/
-    │   │       └── profile_screen.dart      # SCR-07: Candidate info & interactive skill chips
+    │   │       ├── profile_screen.dart      # SCR-07: Candidate info & interactive skill chips
+    │   │       └── profile_setup_screen.dart # SCR-07 Wizard: 4-step first-login onboarding coordinator
     │   └── splash/
     │       ├── models/
     │       │   ├── cambodia_geo_data.dart     # Simplified OSM Cambodia mainland & 25-province polygons

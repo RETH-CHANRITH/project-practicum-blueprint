@@ -59,7 +59,7 @@ The Figma workspace is organised into three main areas:
 | Dropdowns | Location selector, Experience level picker (Entry, Junior, Senior) | Yes |
 | Filter Chips | Source filter chips (All, JobNet, BongThom, Khmer24, Telegram), Skill chips | Yes |
 | Job Cards | Card with logo, title, company, location, salary, source tag, match score badge | Yes |
-| Bottom navigation | 4-tab bar: Home (Feed), Matches (AI Recommendations), Bookmarks, Profile | Yes |
+| Bottom navigation | 5-tab floating bar: Home (Feed), Search (Explore), Matches (AI Recommendations), Saved, Profile | Yes |
 | Loading & empty states | Shimmer cards for loading, "No jobs found" empty state with clear filters button | Yes |
 
 ## 3. Screen-by-Screen Catalog

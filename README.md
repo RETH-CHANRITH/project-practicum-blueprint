@@ -17,9 +17,9 @@ Update this section whenever you work on a phase. Your advisor reads it to follo
 
 | | |
 |---|---|
-| Now working on | Phase 6 — Flutter Client & Integration (3-screen Forgot Password / Verify OTP / Reset Password flow EP-26–EP-28 complete; Social OAuth: Google ✅ Facebook ✅ Telegram 🔲) |
+| Now working on | Phase 6 — Flutter Client & Integration (Multi-source scraping for Telegram, BongThom/Web & LinkedIn + job cleaning, company enrichment & bilingual Khmer↔English search; Redesigned Home Screen SCR-03 with Cambodia-time 16-expression orb, 4-direction Suggested Jobs deck & searchable `+ More` Filter Jobs; Explore Jobs Search tab; Job Detail SCR-04 with live OpenStreetMap location map, inline About Company & floating Apply Now CTA; 5-tab capsule Nav Bar; 4-step Profile Setup Wizard; 3-screen Forgot Password EP-26–EP-28; Social OAuth: Google ✅ Facebook ✅ Telegram 🔲) |
 | Blockers | None |
-| Last updated | 2026-11-30 |
+| Last updated | 2026-12-02 |
 
 | Phase | Planned due | Status | Submitted on |
 |---|---|---|---|
