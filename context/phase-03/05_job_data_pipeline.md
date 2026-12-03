@@ -2,7 +2,7 @@
 
 **Objective:** Document the end-to-end Extract, Transform, Load (ETL) data pipeline that ingests, cleans, standardizes, deduplicates, and stores Cambodian recruitment posts for the AI recommendation engine.
 
-**Status:** Submitted · **Last updated:** 2026-12-03
+**Status:** Submitted · **Last updated:** 2026-12-04
 
 > [!IMPORTANT]
 > **2026-12-03 Bronze → Gold Consolidation Update (`j0e1f2a3b4c5` / `k1f2a3b4c5d6`):**  
@@ -29,12 +29,14 @@
 
 ## 2. Pipeline Architecture Flowchart
 
+![Live Bronze to Gold Flow](../assets/flow.svg)
+
 ![Job Data Pipeline Diagram](../assets/job_data_pipeline_diagram.png)
 
 ### 2.1 Dual-Phase AI Pipeline (Normalization vs Recommendation)
 
 The architecture explicitly decouples the two AI processing phases:
-1. **Phase 1: Ingestion, Normalization & Classification:** Raw posts from Telegram & Web ➔ Staging Tables (`telegram_jobs`, `web_jobs`) ➔ Text cleaning (`re`), Khmer numerals translation (`str.maketrans`), Semantic vocabulary normalization (`paraphrase-multilingual-MiniLM-L12-v2`), and taxonomy classification ➔ Canonical Master table (`job_listings`).
+1. **Phase 1: Ingestion, Normalization & Classification (Bronze → Gold):** Raw posts from Telegram, LinkedIn & Web ➔ Unified Raw Staging Table (`raw_scraped_jobs`, `status='pending'`) ➔ Stage 2 Processor (`raw_processor.py` / `EP-30`): Quality Gate, Text cleaning (`re`), Khmer numerals translation (`str.maketrans`), Hybrid Classification (`Rules → Local MiniLM → Gemini`), Company Resolution & Cross-Source Dedup ➔ Master Clean Table (`job_listings`).
 2. **Phase 2: Dual-Metric AI Recommendation & Ranking:** Candidate Profile + Canonical Jobs ➔ 70% Skill Coverage + 30% Multilingual Semantic AI Similarity ➔ Personalized Feed ranked by Match Score % served to the Flutter Mobile App.
 
 ![AI Normalization and Recommendation Flow](../assets/ai_normalization_and_recommendation_flow.png)

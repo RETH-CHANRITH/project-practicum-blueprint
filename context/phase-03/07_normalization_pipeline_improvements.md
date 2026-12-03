@@ -2,7 +2,7 @@
 
 **Document Type:** Formal Capstone Engineering Review & Enhancement Record  
 **Project:** JobMatch Cambodia — AI-Assisted Multi-Source Job Aggregator  
-**Status:** Implemented & Verified · **Last Updated:** 2026-11-27  
+**Status:** Implemented & Verified · **Last Updated:** 2026-12-04  
 
 ---
 
@@ -22,11 +22,12 @@ External Websites / Telegram Channels
       (urllib + BeautifulSoup t.me/s/)
                   │
                   ▼
-          Raw Staging Layer
-       (telegram_jobs / web_jobs)
+          Raw Staging Layer (Bronze)
+    (raw_scraped_jobs — 34 cols, 5 CHECK)
                   │
                   ▼
-          Data Sanitization
+       Stage 2 Processor (raw_processor.py)
+          Data Sanitization & Quality Gate
     (Emoji removal, regex cleanup,
       Khmer digit translation ០-៩)
                   │
@@ -45,7 +46,7 @@ External Websites / Telegram Channels
                   │
                   ▼
       Hybrid Job Classification
-    (Bilingual Rules + Local MiniLM AI)
+    (Rules -> Local MiniLM -> Gemini)
                   │
                   ▼
        3-Tier Deduplication Engine

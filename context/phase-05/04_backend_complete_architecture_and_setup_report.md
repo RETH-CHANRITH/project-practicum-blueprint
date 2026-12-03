@@ -79,8 +79,8 @@ In Cambodia, job seekers (especially university students and fresh graduates) fa
                     └─────────────┬─────────────┘
                                   ▼
                     ┌───────────────────────────┐
-                    │    Raw Staging Layer      │
-                    │(telegram_jobs / web_jobs) │
+                    │  Bronze Raw Staging Layer │
+                    │ (raw_scraped_jobs, 34 col)│
                     └─────────────┬─────────────┘
                                   ▼
                     ┌───────────────────────────┐
@@ -100,7 +100,7 @@ In Cambodia, job seekers (especially university students and fresh graduates) fa
                                   ▼
                     ┌───────────────────────────┐
                     │  Job Classification Engine│
-                    │ (TypeSafe AI Jev + Rules) │
+                    │ (Rules -> MiniLM -> Gemini)│
                     └─────────────┬─────────────┘
                                   ▼
                     ┌───────────────────────────┐
@@ -171,7 +171,7 @@ uvicorn main:app --reload --port 8000
 ```bash
 # Clean reset to pure Master Data (Restart ID sequences to 1):
 docker exec jobmatch_postgres psql -U jobmatch_user -d jobmatch_db -c \
-  "TRUNCATE TABLE users, profiles, profile_skills, job_listings, job_skills, saved_jobs, email_otps, telegram_jobs, web_jobs, companies, company_aliases, sources, skills RESTART IDENTITY CASCADE;"
+  "TRUNCATE TABLE users, profiles, profile_skills, raw_scraped_jobs, job_listings, job_skills, saved_jobs, email_otps, companies, company_aliases, sources, skills RESTART IDENTITY CASCADE;"
 python seed.py
 
 # Run the complete automated test suite (88 tests):
@@ -182,7 +182,7 @@ PYTHONPATH=. tests/venv/bin/pytest tests/ -v
 
 ## 5. Database Architecture & 3NF Relational Schema
 
-The database consists of **14 tables** designed in Third Normal Form (3NF) to eliminate data redundancy, ensure referential integrity, and maximize query performance:
+The database consists of **13 tables** designed in Third Normal Form (3NF) with a strict Bronze (`raw_scraped_jobs`) → Gold (`job_listings`) ETL boundary to eliminate data redundancy, enforce referential integrity, and maximize query performance:
 
 ```mermaid
 erDiagram
@@ -191,6 +191,8 @@ erDiagram
     profiles ||--o{ profile_skills : "maps"
     skills ||--o{ profile_skills : "mapped_in"
     skills ||--o{ job_skills : "required_in"
+    sources ||--o{ raw_scraped_jobs : "lands_raw_in"
+    raw_scraped_jobs }o--o| job_listings : "normalized_into"
     job_listings ||--o{ job_skills : "specifies"
     job_listings ||--o{ saved_jobs : "saved_in"
     sources ||--o{ job_listings : "originates"
@@ -213,8 +215,7 @@ erDiagram
 | **`job_listings`** | Normalized canonical job vacancies (42 columns) | `id`, `title`, `company`, `company_id`, `location`, `normalized_location`, `salary_min`, `salary_max`, `salary_currency`, `salary_period`, `is_negotiable`, `job_category`, `job_level`, `dedup_hash`, `duplicate_of`, `source_url` | Foreign keys to `sources`, `companies`, self-referencing `duplicate_of` |
 | **`job_skills`** | Junction table linking vacancies to skills | `id`, `job_id`, `skill_id` | Foreign keys to `job_listings` and `skills` |
 | **`saved_jobs`** | Candidate bookmarks | `id`, `user_id`, `job_id` | Foreign keys to `users` and `job_listings` |
-| **`telegram_jobs`** | Raw scraped staging table for Telegram | `id`, `source`, `source_post_id`, `title`, `raw_text`, `scraped_at` | Ingestion staging |
-| **`web_jobs`** | Raw scraped staging table for Web portals | `id`, `source_id`, `url`, `raw_html`, `extracted_json` | Ingestion staging |
+| **`raw_scraped_jobs`** | Unified Bronze raw staging table for all platforms (Telegram, LinkedIn, Web portals) — 34 columns, 5 DB `CHECK` constraints | `id`, `source_id`, `source_platform`, `content_hash`, `raw_title`, `raw_company`, `raw_text`, `processing_status`, `processed_job_id`, `rejection_reason` | FK to `sources` and `job_listings` (lineage) |
 | **`email_otps`** | 6-digit email verification codes | `id`, `email`, `otp_hash`, `expires_at`, `is_used` | Security table |
 | **`alembic_version`** | Database schema version tracking | `version_num` | Migration engine state |
 
