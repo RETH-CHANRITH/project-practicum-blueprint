@@ -2,7 +2,7 @@
 
 **Objective:** Design the data model your features need: every table, column, constraint and relationship, decided before any migration is written.
 
-**Status:** Submitted · **Last updated:** 2026-11-04
+**Status:** Submitted · **Last updated:** 2026-12-04
 
 ## Done When
 
@@ -32,6 +32,7 @@ erDiagram
     sources ||--o{ raw_scraped_jobs : lands_raw_in
     sources ||--o{ job_listings : provides
     raw_scraped_jobs }o--o| job_listings : normalized_into
+    companies ||--o{ company_aliases : has_aliases
     companies ||--o{ job_listings : publishes
     job_listings ||--o{ job_skills : requires
     job_listings ||--o{ saved_jobs : saved_by
@@ -74,6 +75,52 @@ erDiagram
         boolean is_verified
         timestamp created_at
         timestamp updated_at
+    }
+
+    company_aliases {
+        int id PK
+        int company_id FK
+        string alias_name
+        string normalized_alias UK
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    raw_scraped_jobs {
+        int id PK
+        int source_id FK
+        string source_platform
+        string source_name
+        string external_id
+        text source_url
+        string content_hash UK
+        string raw_title
+        string raw_company
+        text raw_company_url
+        text raw_company_logo_url
+        string raw_location
+        string raw_salary
+        string raw_job_type
+        string raw_work_arrangement
+        string raw_experience_level
+        string raw_openings
+        string raw_language
+        string raw_posted_at
+        string raw_deadline
+        text raw_application_url
+        string raw_email
+        string raw_phone
+        string raw_telegram
+        text raw_text
+        jsonb raw_payload
+        string processing_status
+        int processed_job_id FK
+        string rejection_reason
+        text error_message
+        timestamp scraped_at
+        timestamp last_seen_at
+        timestamp processed_at
+        timestamp created_at
     }
 
     users {
