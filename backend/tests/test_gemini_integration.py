@@ -101,6 +101,13 @@ def test_ep21_chat_auth_validation_online_and_offline_fallback():
     assert res_404.status_code == 404
     assert res_404.json()["detail"]["error"]["code"] == "JOB_NOT_FOUND"
 
+    # Resolve a real active job from the live database instead of assuming id=1
+    jobs_res = client.get("/api/v1/jobs?limit=1")
+    assert jobs_res.status_code == 200 and jobs_res.json()["jobs"], jobs_res.text
+    sample_job = jobs_res.json()["jobs"][0]
+    sample_job_id = sample_job["id"]
+    sample_job_title = sample_job["title"]
+
     # 4. Online mocked Gemini grounded on profile + MiniLM matches
     with patch("app.services.chat_service.is_gemini_configured", return_value=True), patch(
         "app.services.chat_service.generate_text",
@@ -109,27 +116,27 @@ def test_ep21_chat_auth_validation_online_and_offline_fallback():
         res_ok = client.post(
             "/api/v1/chat",
             headers=headers,
-            json={"message": "What skills am I missing?", "job_id": 1},
+            json={"message": "What skills am I missing?", "job_id": sample_job_id},
         )
         assert res_ok.status_code == 200, res_ok.text
         data = res_ok.json()
         assert data["source"] == "gemini"
-        assert data["used_job_id"] == 1
+        assert data["used_job_id"] == sample_job_id
         assert "Flutter" in data["reply"]
         # Grounded prompt must include MiniLM/DB job context
         sent_prompt = mock_text.call_args.kwargs["prompt"]
         assert "CANDIDATE PROFILE" in sent_prompt
-        assert "Junior Flutter Developer" in sent_prompt
+        assert sample_job_title in sent_prompt
 
     # 5. Offline / Gemini unavailable -> deterministic MiniLM fallback without crashing
     with patch("app.services.chat_service.is_gemini_configured", return_value=False):
         res_fb = client.post(
             "/api/v1/chat",
             headers=headers,
-            json={"message": "Which jobs fit me best?", "job_id": 1},
+            json={"message": "Which jobs fit me best?", "job_id": sample_job_id},
         )
         assert res_fb.status_code == 200, res_fb.text
         fb = res_fb.json()
         assert fb["source"] == "fallback"
-        assert fb["used_job_id"] == 1
+        assert fb["used_job_id"] == sample_job_id
         assert "JobMatch" in fb["reply"]

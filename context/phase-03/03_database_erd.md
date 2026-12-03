@@ -29,7 +29,9 @@ erDiagram
     skill_categories ||--o{ skills : groups
     skills ||--o{ profile_skills : referenced_in
     skills ||--o{ job_skills : required_in
+    sources ||--o{ raw_scraped_jobs : lands_raw_in
     sources ||--o{ job_listings : provides
+    raw_scraped_jobs }o--o| job_listings : normalized_into
     companies ||--o{ job_listings : publishes
     job_listings ||--o{ job_skills : requires
     job_listings ||--o{ saved_jobs : saved_by
@@ -451,3 +453,52 @@ Stores temporary 6-digit OTP verification codes for email verification and passw
 | expires_at | timestamptz | | No | Expiration timestamp (default 10 minutes) |
 | is_used | boolean | DEFAULT false | No | Whether this code was already consumed |
 | created_at | timestamptz | DEFAULT now() | No | When the code was generated |
+
+---
+
+### Table: `raw_scraped_jobs`
+Single unified **Bronze / Raw Staging** table (consolidating legacy `telegram_jobs` and `web_jobs`, which are dropped) that stores full untouched, uncleaned data straight from every scraper (Telegram, BongThom, LinkedIn, JobNet, Khmer24, CamboJob, Web) **before** Stage 2 normalization, classification, and deduplication into `job_listings`. Contains zero normalized or classified fields.
+
+| Column | Data type | Constraints | Nullable | Description |
+|---|---|---|---|---|
+| id | integer | PRIMARY KEY, SERIAL | No | Unique raw staging record ID |
+| source_id | integer | FK → sources.id ON DELETE SET NULL, INDEX | Yes | Source registry entry that produced this raw row |
+| source_platform | varchar(50) | CHECK IN ('telegram','bongthom','linkedin','jobnet','khmer24','cambojob','web'), INDEX | No | Origin platform identifier |
+| source_name | varchar(120) | | No | Channel or portal name (e.g. `@internshipscambodia`, `BongThom`, `LinkedIn`) |
+| external_id | varchar(120) | INDEX | Yes | Raw Telegram post ID / LinkedIn job ID / portal job ID |
+| source_url | text | | Yes | Original scraped URL |
+| raw_title | text | | Yes | Untouched raw title straight from HTML/text |
+| raw_company | text | | Yes | Untouched raw employer name |
+| raw_company_url | text | | Yes | Untouched employer website / profile URL |
+| raw_company_logo_url | text | | Yes | Untouched employer logo URL from card/page |
+| raw_location | text | | Yes | Untouched raw location text |
+| raw_salary | text | | Yes | Untouched raw salary text |
+| raw_job_type | varchar(80) | | Yes | Untouched employment type label |
+| raw_work_arrangement | varchar(80) | | Yes | Untouched work arrangement text (`on-site`/`hybrid`/`remote`) |
+| raw_experience_level | varchar(80) | | Yes | Untouched seniority/experience text |
+| raw_openings | varchar(40) | | Yes | Untouched headcount / openings text |
+| raw_language | varchar(30) | | Yes | Detected raw post language (`en`, `km`, `bilingual`) |
+| raw_posted_at | text | | Yes | Untouched raw posted-date string |
+| raw_deadline | text | | Yes | Untouched raw application deadline string |
+| raw_application_url | text | | Yes | Untouched direct apply link / Google Form URL |
+| raw_email | varchar(255) | | Yes | Untouched HR email address extracted from post |
+| raw_phone | varchar(100) | | Yes | Untouched HR phone number extracted from post |
+| raw_telegram | varchar(100) | | Yes | Untouched HR Telegram handle extracted from post |
+| raw_text | text | CHECK (length(trim(raw_text)) > 0) | No | Full untouched scraped post body/description |
+| raw_payload | jsonb | | Yes | Full untouched scraped metadata dictionary |
+| content_hash | varchar(64) | UNIQUE | No | SHA-256 fingerprint preventing duplicate raw spam |
+| processing_status | varchar(20) | DEFAULT 'pending', CHECK IN ('pending','processed','duplicate','rejected','failed'), INDEX | No | Stage 2 pipeline state |
+| processed_job_id | integer | FK → job_listings.id ON DELETE SET NULL, INDEX | Yes | Lineage link to final clean `job_listings` row (required when `processing_status = 'processed'`) |
+| rejection_reason | text | | Yes | Mandatory audit reason when `processing_status IN ('rejected','failed')` |
+| scraped_at | timestamptz | DEFAULT now() | No | Timestamp when Stage 1 first scraped the record |
+| last_seen_at | timestamptz | DEFAULT now() | No | Timestamp when the raw record was last seen on rescrape |
+| processed_at | timestamptz | | Yes | Timestamp when Stage 2 finished processing |
+| created_at | timestamptz | DEFAULT now() | No | Standard audit timestamp |
+| updated_at | timestamptz | DEFAULT now() | No | Standard audit timestamp |
+
+**Strict Database Invariants (`CHECK` Constraints):**
+- `ck_raw_scraped_jobs_status`: `processing_status IN ('pending', 'processed', 'duplicate', 'rejected', 'failed')`
+- `ck_raw_scraped_jobs_platform`: `source_platform IN ('telegram', 'bongthom', 'linkedin', 'jobnet', 'khmer24', 'cambojob', 'web')`
+- `ck_raw_scraped_jobs_nonempty_text`: `length(trim(raw_text)) > 0`
+- `ck_raw_scraped_jobs_processed_lineage`: `processing_status <> 'processed' OR processed_job_id IS NOT NULL`
+- `ck_raw_scraped_jobs_rejection_audit`: `processing_status NOT IN ('rejected', 'failed') OR rejection_reason IS NOT NULL`

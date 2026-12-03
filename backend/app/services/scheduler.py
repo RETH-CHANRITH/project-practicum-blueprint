@@ -68,56 +68,31 @@ async def auto_scrape_loop():
 
 def _execute_scrape_sync() -> Dict[str, Any]:
     """
-    Synchronous scrape execution — runs on every scheduler cycle.
-    Scrapes:
-      1. All known Telegram channels from DB + default seed channels
-      2. Any JSON data files found in the /data directory (web sources)
+    Strict 2-stage Bronze -> Gold ETL cycle — runs on every scheduler tick.
+    1. Stage 1 (Scraper ONLY): scrapes all active sources into `raw_scraped_jobs` (`status='pending'`, 0 writes to `job_listings`)
+    2. Stage 2 (Classify + Normalize): `raw_processor.py` cleans, classifies, deduplicates, and promotes valid rows -> `job_listings`
     """
-    import re
-    from app.models.models import JobListing
-    from app.services.importer import import_from_json_file
+    from app.services.raw_processor import process_pending_raw_jobs
+    from app.services.scraper import scrape_all_active_sources
 
     db = SessionLocal()
-    total_new_added = 0
-    sources_scraped: List[str] = []
-
     try:
-        # --- 1. Telegram Channels (active Source records + existing Telegram listings) ---
-        from app.models.models import Source
-        seed_channels = {"internshipscambodia"}
-        active_tg_sources = db.query(Source.url).filter(Source.platform_type == "telegram", Source.is_active == True).all()
-        tg_jobs = db.query(JobListing.source_url).filter(JobListing.source == "Telegram").all()
-        for row in active_tg_sources + tg_jobs:
-            url = row[0] or ""
-            match = re.search(r't\.me/(?:s/)?([^/?]+)', url)
-            if match:
-                seed_channels.add(match.group(1).lstrip("@"))
+        # Stage 1: Fetch raw data ONLY -> raw_scraped_jobs (status='pending')
+        all_res = scrape_all_active_sources(db, process_immediately=False)
+        sources_scraped: List[str] = []
+        for item in all_res.get("results", []):
+            src_label = item.get("name") or item.get("code") or "unknown"
+            staged = item.get("staged_pending", 0)
+            st = item.get("status", "ok")
+            sources_scraped.append(f"{src_label} (staged={staged}, {st})")
 
-        for ch in sorted(seed_channels):
-            try:
-                res = scrape_and_ingest_telegram(db=db, channel_or_url=ch)
-                added = res.get("new_jobs_added", 0)
-                total_new_added += added
-                sources_scraped.append(f"@{ch} (+{added})")
-            except Exception as e:
-                logger.warning("Telegram scrape @%s failed: %s", ch, e)
-                sources_scraped.append(f"@{ch} (error)")
-
-        # --- 2. Web JSON files (data/ directory) ---
-        data_dir = os.path.join(os.path.dirname(__file__), "..", "..", "..", "data")
-        data_dir = os.path.normpath(data_dir)
-        if os.path.isdir(data_dir):
-            for fname in sorted(os.listdir(data_dir)):
-                if fname.endswith(".json"):
-                    fpath = os.path.join(data_dir, fname)
-                    try:
-                        stats = import_from_json_file(db=db, filepath=fpath)
-                        added = stats.get("inserted", 0)
-                        total_new_added += added
-                        sources_scraped.append(f"{fname} (+{added})")
-                    except Exception as e:
-                        logger.warning("Web import %s failed: %s", fname, e)
-                        sources_scraped.append(f"{fname} (error)")
+        # Stage 2: Classify + Normalize pending rows -> Master Clean `job_listings`
+        proc_res = process_pending_raw_jobs(db, limit=200)
+        total_new_added = int(proc_res.get("processed", 0))
+        if proc_res.get("scanned", 0) > 0:
+            sources_scraped.append(
+                f"raw_processor (+{proc_res['processed']}, dup={proc_res['duplicates']}, rej={proc_res['rejected']})"
+            )
 
         return {
             "status": "success",

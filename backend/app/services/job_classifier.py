@@ -200,7 +200,7 @@ def canonicalize_experience_level(
 
 
 _IT_CATEGORY_RE = re.compile(
-    r'\b(?:developer|developper|développeur|software|programmer|flutter|dart|react|python|typescript|javascript|backend|back-end|frontend|front-end|full[\s\-]?stack|java|devops|sysadmin|cyber\s*security|cybersecurity|ui/ux|ux/ui|ux\s+designer|ui\s+designer|figma|database|datenbank|data\s+engineer(?:ing)?|data\s+scientist|data\s+analyst|data\s+and\s+knowledge\s+management|mobile\s+application|system\s+development|digital\s+systems?|principal\s+engineer|staff\s+engineer|ios|android|it\s+support|it\s+specialist|network\s+(?:engineer|admin|administrator|security|architect)|ccna|cisco|coder)\b|អ្នកសរសេរកម្មវិធី|ព័ត៌មានវិទ្យា|អភិវឌ្ឍន៍កម្មវិធី',
+    r'\b(?:developer|developper|développeur|software|programmer|flutter|dart|react|python|typescript|javascript|backend|back-end|frontend|front-end|full[\s\-]?stack|java|devops|sysadmin|cyber\s*security|cybersecurity|ui/ux|ux/ui|ux\s+designer|ui\s+designer|figma|database|datenbank|data\s+warehouse|etl\s+developer|bi\s+developer|data\s+engineer(?:ing)?|data\s+scientist|data\s+analyst|data\s+and\s+knowledge\s+management|mobile\s+application|system\s+development|digital\s+systems?|principal\s+engineer|staff\s+engineer|ios|android|it\s+(?:support|specialist|supervisor|manager|officer)|network\s+(?:engineer|admin|administrator|security|architect)|ccna|cisco|coder)\b|អ្នកសរសេរកម្មវិធី|ព័ត៌មានវិទ្យា|អភិវឌ្ឍន៍កម្មវិធី',
     re.IGNORECASE,
 )
 
@@ -212,7 +212,7 @@ _IT_SUBCATEGORY_RULES = [
     ("UI/UX Design", re.compile(r'\b(?:ui/ux|ux/ui|ui\s+designer|ux\s+designer|ui/ux\s+designer|figma)\b', re.IGNORECASE)),
     ("DevOps", re.compile(r'\b(?:devops|docker|kubernetes|aws|cloud|ci/cd)\b', re.IGNORECASE)),
     ("Data Science", re.compile(r'\b(?:data\s+scien(?:ce|tist)|machine\s+learning|deep\s+learning)\b', re.IGNORECASE)),
-    ("Data Analysis", re.compile(r'\b(?:data\s+analyst|data\s+analysis|data\s+engineer(?:ing)?|data\s+and\s+knowledge\s+management|bi\s+analyst|power\s*bi|tableau|sql\s+analyst|datenbank)\b', re.IGNORECASE)),
+    ("Data Analysis", re.compile(r'\b(?:data\s+warehouse|bi\s+developer|data\s+analyst|data\s+analysis|data\s+engineer(?:ing)?|data\s+and\s+knowledge\s+management|bi\s+analyst|power\s*bi|tableau|sql\s+analyst|datenbank)\b', re.IGNORECASE)),
     ("Cybersecurity", re.compile(r'\b(?:cyber\s*security|cybersecurity|penetration\s+testing|infosec|soc\s+analyst)\b', re.IGNORECASE)),
     ("IT Support", re.compile(r'\b(?:it\s+support|helpdesk|hardware\s+support|computer\s+technician)\b', re.IGNORECASE)),
     ("Network Administration", re.compile(r'\b(?:network\s+(?:engineer|admin|administrator|security)|cisco|ccna|system\s+admin(?:istrator)?|sysadmin)\b', re.IGNORECASE)),
@@ -223,11 +223,11 @@ _CATEGORY_RULES = [
     ("Information Technology", _IT_CATEGORY_RE),
     ("Healthcare", re.compile(r'\b(?:nurse|doctor|pharmacist|medical|clinic|hospital|patient\s+care|lab\s+technician|dentist|dental|orthodontic|public\s+health)\b|ពេទ្យ|ទន្តបណ្ឌិត|ធ្មេញ|វេជ្ជបណ្ឌិត|គិលានុបដ្ឋាយិកា|ឱសថការី|សុខាភិបាល|មន្ទីរពេទ្យ', re.IGNORECASE)),
     ("Education", re.compile(r'\b(?:teacher|teaching|lecturer|instructor|curriculum|academic|tutor|ielts)\b|គ្រូបង្រៀន|បង្រៀន|សាស្ត្រាចារ្យ|អប់រំ', re.IGNORECASE)),
-    ("Banking", re.compile(r'\b(?:bank|teller|loan\s+officer|credit\s+(?:officer|evaluation|analyst)|mfi|microfinance|switch\s+officer)\b|ធនាគារ|ឥណទាន|មន្ត្រីឥណទាន|បេឡា|មីក្រូហិរញ្ញវត្ថុ', re.IGNORECASE)),
+    ("Banking", re.compile(r'\b(?:bank|branch\s+manager|relationship\s+manager|deposit\s+(?:support|officer|manager|specialist)|teller|loan\s+officer|credit\s+(?:officer|evaluation|analyst)|mfi|microfinance|switch\s+officer)\b|ធនាគារ|ឥណទាន|មន្ត្រីឥណទាន|បេឡា|មីក្រូហិរញ្ញវត្ថុ', re.IGNORECASE)),
     ("Finance & Accounting", re.compile(r'\b(?:accountant|accounting|audit|auditor|tax(?:ation)?|bookkeeper|finance|financial|cost\s+and\s+planning)\b|គណនេយ្យ|គណនេយ្យករ|ហិរញ្ញវត្ថុ|សវនកម្ម|ពន្ធដារ', re.IGNORECASE)),
     ("Hospitality & Tourism", re.compile(r'\b(?:hotel|resort|front\s+desk|f&b|tourist|tourism|waiter|chef|barista|housekeeping|housekeeper|room\s+attendant|salon)\b|សណ្ឋាគារ|ទេសចរណ៍|ចុងភៅ|មេចុងភៅ|ភោជនីយដ្ឋាន|រត់តុ|អ្នកនៅតាមផ្ទះ|ថែរក្សាផ្ទះ', re.IGNORECASE)),
-    ("Engineering", re.compile(r'\b(?:civil\s+engineer|electrical\s+engineer|mechanical|qs\s+engineer|quantity\s+surveyor|site\s+engineer|engineering|architect|autocad|construction|surveyor|maintenance\s+technician|hydropower|duty\s+operator)\b|វិស្វករ|វិស្វកម្ម|ស្ថាបត្យករ|សំណង់|ជាងម៉ាស៊ីន', re.IGNORECASE)),
-    ("Logistics & Supply Chain", re.compile(r'\b(?:logistics|warehouse|shipping\s+clerk|shipping|procurement|supply\s+chain|inventory|order\s+picker|packer|courier|delivery|driver|merchandiser)\b|ឃ្លាំង|ដឹកជញ្ជូន|ដឹកទំនិញ|រៀបចំទំនិញ|កង់បី|អ្នកបើកបរ|ស្តុក', re.IGNORECASE)),
+    ("Engineering", re.compile(r'\b(?:civil\s+engineer|electrical\s+engineer|mechanical|qs\s+engineer|quantity\s+surveyor|site\s+engineer|engineering|architect|autocad|construction|surveyor|maintenance\s+technician|hydropower|duty\s+operator|production\s+manager|manufacturing|factory\s+(?:manager|supervisor))\b|វិស្វករ|វិស្វកម្ម|ស្ថាបត្យករ|សំណង់|ជាងម៉ាស៊ីន', re.IGNORECASE)),
+    ("Logistics & Supply Chain", re.compile(r'\b(?:logistics|(?<!data\s)warehouse|shipping\s+clerk|shipping|procurement|supply\s+chain|inventory|order\s+picker|packer|courier|delivery|driver|merchandiser)\b|ឃ្លាំង|ដឹកជញ្ជូន|ដឹកទំនិញ|រៀបចំទំនិញ|កង់បី|អ្នកបើកបរ|ស្តុក', re.IGNORECASE)),
     ("Marketing", re.compile(r'\b(?:marketing|social\s+media|seo|content\s+creator|copywriter|branding|brand\s+management|brand\s+executive|promoter|video\s+editor|motion\s+designer|graphic\s+designer|designer\s+intern|communications?\s+(?:and|officer|intern|specialist|coordinator)|livestream)\b|\bcommunications?\s*&|ទីផ្សារ|ផ្សព្វផ្សាយ|ប្រព័ន្ធផ្សព្វផ្សាយ|អ្នកផ្សាយផ្ទាល់|ក្រាហ្វិក', re.IGNORECASE)),
     ("Sales", re.compile(r'\b(?:sales|business\s+development|outdoor\s+sales|retail\s+sales|online\s+sales|account\s+executives?|sales\s+executives?|store\s+operations\s+supervisor)\b|លក់|បុគ្គលិកលក់|ផ្នែកលក់', re.IGNORECASE)),
     ("Human Resources", re.compile(r'\b(?:hr\s+(?:officer|manager|assistant|executive|intern|coordinator|specialist|generalist|admin(?:istrative)?|department|team)|human\s+resources?|talent\s+acquisition|recruiter|recruitment\s+(?:officer|specialist|coordinator|agency)|payroll)\b|ធនធានមនុស្ស|បុគ្គលិកធនធានមនុស្ស|ប្រាក់បៀវត្ស', re.IGNORECASE)),

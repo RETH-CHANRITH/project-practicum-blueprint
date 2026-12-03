@@ -1,9 +1,22 @@
-from fastapi import APIRouter, Depends, status
+from typing import Optional
+from fastapi import APIRouter, Depends, Query, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
+from app.core.config import settings
 from app.core.database import get_db
 from app.api.deps import get_current_admin_user
-from app.models.models import User, JobListing, Skill
-from app.schemas.schemas import ScrapeResponse, ScrapeRequest, AdminStatsResponse
+from app.models.models import User, JobListing, Skill, RawScrapedJob
+from app.schemas.schemas import (
+    ScrapeResponse,
+    ScrapeRequest,
+    AdminStatsResponse,
+    RawScrapedJobResponse,
+    RawScrapedJobListResponse,
+    ProcessRawJobsRequest,
+    ProcessRawJobsResponse,
+)
+from app.services.raw_processor import process_pending_raw_jobs
+from app.services.raw_staging import ALLOWED_STATUSES, normalize_source_platform
 from app.services.scraper import scrape_and_ingest_telegram
 
 router = APIRouter(prefix="/admin", tags=["Admin & Data Scraping"])
@@ -50,7 +63,7 @@ def get_admin_stats(
         telegram_channels=sorted(list(telegram_channels)),
         auto_scraper_status=sched["current_status"],
         last_scraped_at=sched["last_scraped_at"],
-        next_scrape_in_minutes=60
+        next_scrape_in_minutes=settings.SCRAPER_INTERVAL_MINUTES
     )
 
 from app.services.importer import import_from_json_file
@@ -80,11 +93,14 @@ def trigger_scrape(
     """
     src_clean = request.source.strip()
     src_lower = src_clean.lower()
-    poc_dir = "/Users/microstore/Documents/RUPP_YEAR_4/PP/POC"
+    poc_dir = os.getenv(
+        "POC_DATA_DIR",
+        os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "data")),
+    )
 
     # 0. Multi-source orchestrator: 'all' runs every active source (Telegram + Web Portals + LinkedIn)
     if src_lower == "all":
-        all_res = scrape_all_active_sources(db)
+        all_res = scrape_all_active_sources(db, process_immediately=request.process_immediately)
         return ScrapeResponse(
             status=all_res.get("status", "success"),
             source="All Active Sources",
@@ -97,7 +113,7 @@ def trigger_scrape(
 
     # 0b. Live BongThom portal crawl
     if src_lower == "bongthom":
-        bt_res = scrape_and_ingest_bongthom(db)
+        bt_res = scrape_and_ingest_bongthom(db, process_immediately=request.process_immediately)
         return ScrapeResponse(
             status=bt_res.get("status", "success"),
             source="BongThom",
@@ -105,7 +121,10 @@ def trigger_scrape(
             duplicates_skipped=bt_res.get("duplicates_skipped", 0),
             total_jobs=bt_res.get("total_jobs", db.query(JobListing).count()),
             channel=None,
-            message=f"BongThom live crawl: {bt_res.get('new_jobs_added', 0)} added, {bt_res.get('duplicates_skipped', 0)} skipped.",
+            message=(
+                f"BongThom live crawl: {bt_res.get('new_jobs_added', 0)} added, {bt_res.get('duplicates_skipped', 0)} skipped, "
+                f"{bt_res.get('staged_pending', 0)} staged pending in raw_scraped_jobs."
+            ),
         )
 
     # 1. Public LinkedIn Cambodia guest scraper ('linkedin', 'linkedin:<keywords>', or search URL)
@@ -126,6 +145,7 @@ def trigger_scrape(
             keywords=keywords,
             search_url=search_url,
             dry_run=request.dry_run,
+            process_immediately=request.process_immediately,
         )
         return ScrapeResponse(
             status=li_res.get("status", "success"),
@@ -147,9 +167,9 @@ def trigger_scrape(
                 or "/jobs/search" in url_path
             )
             web_res = (
-                scrape_and_ingest_web_portal(db=db, portal_url=src_clean)
+                scrape_and_ingest_web_portal(db=db, portal_url=src_clean, process_immediately=request.process_immediately)
                 if is_portal_list
-                else scrape_and_ingest_web_url(db=db, web_url=src_clean)
+                else scrape_and_ingest_web_url(db=db, web_url=src_clean, process_immediately=request.process_immediately)
             )
         except Exception as exc:
             return ScrapeResponse(
@@ -215,7 +235,7 @@ def trigger_scrape(
         )
 
     # 3. Default to live Telegram scraping
-    tg_result = scrape_and_ingest_telegram(db=db, channel_or_url=src_clean)
+    tg_result = scrape_and_ingest_telegram(db=db, channel_or_url=src_clean, process_immediately=request.process_immediately)
     return ScrapeResponse(
         status=tg_result.get("status", "success"),
         source="Telegram",
@@ -224,3 +244,60 @@ def trigger_scrape(
         total_jobs=tg_result.get("total_jobs", db.query(JobListing).count()),
         channel=tg_result.get("channel")
     )
+
+
+@router.get("/raw-jobs", response_model=RawScrapedJobListResponse, status_code=status.HTTP_200_OK)
+def list_raw_scraped_jobs(
+    processing_status: Optional[str] = Query(None, alias="status"),
+    source_platform: Optional[str] = Query(None),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    admin: User = Depends(get_current_admin_user),
+    db: Session = Depends(get_db),
+):
+    """
+    EP-29: Inspect the strict raw staging table (`raw_scraped_jobs`) with status counts and pagination.
+    Admin privileges required.
+    """
+    counts_rows = (
+        db.query(RawScrapedJob.processing_status, func.count(RawScrapedJob.id))
+        .group_by(RawScrapedJob.processing_status)
+        .all()
+    )
+    counts_by_status = {st: 0 for st in sorted(ALLOWED_STATUSES)}
+    for st, cnt in counts_rows:
+        counts_by_status[st] = cnt
+
+    q = db.query(RawScrapedJob)
+    if processing_status:
+        q = q.filter(RawScrapedJob.processing_status == processing_status.strip().lower())
+    if source_platform:
+        q = q.filter(RawScrapedJob.source_platform == normalize_source_platform(source_platform))
+
+    total = q.count()
+    items = q.order_by(RawScrapedJob.id.desc()).offset(skip).limit(limit).all()
+
+    return RawScrapedJobListResponse(
+        total=total,
+        counts_by_status=counts_by_status,
+        items=[RawScrapedJobResponse.model_validate(item) for item in items],
+    )
+
+
+@router.post("/raw-jobs/process", response_model=ProcessRawJobsResponse, status_code=status.HTTP_200_OK)
+def trigger_process_raw_jobs(
+    request: ProcessRawJobsRequest = ProcessRawJobsRequest(),
+    admin: User = Depends(get_current_admin_user),
+    db: Session = Depends(get_db),
+):
+    """
+    EP-30: Run Stage 2 ETL processor on `pending` rows in `raw_scraped_jobs`,
+    normalizing, classifying, deduplicating, and loading clean records into `job_listings`.
+    Admin privileges required.
+    """
+    result = process_pending_raw_jobs(
+        db,
+        limit=request.limit,
+        source_platform=request.source_platform,
+    )
+    return ProcessRawJobsResponse(**result)

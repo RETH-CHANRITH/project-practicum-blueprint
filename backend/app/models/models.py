@@ -1,7 +1,8 @@
 from datetime import datetime
 from sqlalchemy import (
-    Column, Integer, String, Text, Boolean, Numeric, Date, DateTime, ForeignKey, CheckConstraint, Float, UniqueConstraint
+    Column, Integer, String, Text, Boolean, Numeric, Date, DateTime, ForeignKey, CheckConstraint, Float, UniqueConstraint, JSON
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from app.core.database import Base
@@ -232,104 +233,77 @@ class EmailOTP(Base):
 
 
 # -----------------------------------------------------------------------------
-# Dedicated Telegram Jobs Table (all 33 fields, multi-job support)
+# Unified Strict Bronze / Raw Scraped Jobs Staging Table (All Platforms)
 # -----------------------------------------------------------------------------
-class TelegramJob(Base):
-    __tablename__ = "telegram_jobs"
-
-    id = Column(Integer, primary_key=True, index=True)
-    title = Column(String(255), nullable=False, index=True)
-    company = Column(String(255), nullable=True, index=True)
-    location = Column(String(255), nullable=True)
-    normalized_location = Column(String(255), nullable=True)
-    work_arrangement = Column(String(50), nullable=True)     # onsite | hybrid | remote
-    job_type = Column(String(50), nullable=True)             # internship | full_time | part_time | contract
-    experience_level = Column(String(50), nullable=True)     # entry | junior | mid | senior
-    description = Column(Text, nullable=True)
-    raw_text = Column(Text, nullable=False)                  # Original message for re-parsing
-    language = Column(String(20), nullable=True)             # en | km | mixed
-
-    # Salary
-    salary_min = Column(Numeric(10, 2), nullable=True)
-    salary_max = Column(Numeric(10, 2), nullable=True)
-    salary_currency = Column(String(10), default="USD", nullable=True)
-    salary_period = Column(String(20), default="month", nullable=True)
-    is_negotiable = Column(Boolean, default=False, nullable=True)
-
-    # Dates
-    posted_at = Column(Date, nullable=False)
-    deadline = Column(Date, nullable=True)
-    message_edited_at = Column(DateTime(timezone=True), nullable=True)
-
-    # Application / Contact methods
-    application_url = Column(Text, nullable=True)
-    apply_email = Column(String(255), nullable=True)
-    apply_phone = Column(String(100), nullable=True)
-    apply_telegram = Column(String(100), nullable=True)      # @recruiter username
-
-    # Source
-    source_platform = Column(String(50), default="telegram", nullable=False)
-    source = Column(String(100), nullable=False, index=True) # e.g. @internshipscambodia
-    source_post_id = Column(String(100), nullable=False, index=True)
-    job_index = Column(Integer, default=0, nullable=False)   # 0 for single; 0, 1, 2 for multi-job posts
-    source_url = Column(Text, nullable=True)
-
-    # Quality & Lifecycle
-    dedup_hash = Column(String(64), nullable=False, index=True)
-    parse_confidence = Column(Float, nullable=True)
-    is_active = Column(Boolean, default=True, nullable=False)
-    scraped_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-    last_seen_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-    expired_at = Column(DateTime(timezone=True), nullable=True)
-    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+class RawScrapedJob(Base):
+    """Single unified Bronze/Raw staging table for untouched scraped data across
+    all platforms (Telegram, BongThom, LinkedIn, JobNet, Khmer24, CamboJob, Web)
+    before Stage 2 cleaning, normalization, classification, and deduplication."""
+    __tablename__ = "raw_scraped_jobs"
 
     __table_args__ = (
-        UniqueConstraint("source", "source_post_id", "job_index", name="uq_telegram_channel_post_job"),
+        CheckConstraint(
+            "processing_status IN ('pending', 'processed', 'duplicate', 'rejected', 'failed')",
+            name="ck_raw_scraped_jobs_status",
+        ),
+        CheckConstraint(
+            "source_platform IN ('telegram', 'bongthom', 'linkedin', 'jobnet', 'khmer24', 'cambojob', 'web')",
+            name="ck_raw_scraped_jobs_platform",
+        ),
+        CheckConstraint(
+            "length(trim(raw_text)) > 0",
+            name="ck_raw_scraped_jobs_nonempty_text",
+        ),
+        CheckConstraint(
+            "processing_status <> 'processed' OR processed_job_id IS NOT NULL",
+            name="ck_raw_scraped_jobs_processed_lineage",
+        ),
+        CheckConstraint(
+            "processing_status NOT IN ('rejected', 'failed') OR rejection_reason IS NOT NULL",
+            name="ck_raw_scraped_jobs_rejection_audit",
+        ),
     )
 
-
-# -----------------------------------------------------------------------------
-# Dedicated Web Jobs Table (Web portals: BongThom, JobNet, CamboJob, Khmer24)
-# -----------------------------------------------------------------------------
-class WebJob(Base):
-    __tablename__ = "web_jobs"
-
     id = Column(Integer, primary_key=True, index=True)
-    title = Column(String(255), nullable=False, index=True)
-    raw_title = Column(String(255), nullable=True)
-    company = Column(String(255), nullable=False, index=True)
-    company_url = Column(Text, nullable=True)
-    company_logo_url = Column(Text, nullable=True)
-    location = Column(String(255), default="Phnom Penh", nullable=False)
-    normalized_location = Column(String(255), nullable=True)
-    work_arrangement = Column(String(50), nullable=True)
-    job_type = Column(String(50), default="full_time", nullable=True)
-    experience_level = Column(String(50), default="entry", nullable=True)
+    source_id = Column(Integer, ForeignKey("sources.id", ondelete="SET NULL"), nullable=True, index=True)
+    source_platform = Column(String(50), nullable=False, index=True)
+    source_name = Column(String(120), nullable=False)
+    external_id = Column(String(120), nullable=True, index=True)
+    source_url = Column(Text, nullable=True)
 
-    # Salary
-    salary_min = Column(Numeric(10, 2), nullable=True)
-    salary_max = Column(Numeric(10, 2), nullable=True)
-    salary_currency = Column(String(10), default="USD", nullable=True)
-    salary_period = Column(String(20), default="month", nullable=True)
-    is_negotiable = Column(Boolean, default=False, nullable=True)
-    openings = Column(Integer, default=1, nullable=True)
+    # Full untouched raw scraped fields (zero normalized/classified fields)
+    raw_title = Column(Text, nullable=True)
+    raw_company = Column(Text, nullable=True)
+    raw_company_url = Column(Text, nullable=True)
+    raw_company_logo_url = Column(Text, nullable=True)
+    raw_location = Column(Text, nullable=True)
+    raw_salary = Column(Text, nullable=True)
+    raw_job_type = Column(String(80), nullable=True)
+    raw_work_arrangement = Column(String(80), nullable=True)
+    raw_experience_level = Column(String(80), nullable=True)
+    raw_openings = Column(String(40), nullable=True)
+    raw_language = Column(String(30), nullable=True)
+    raw_posted_at = Column(Text, nullable=True)
+    raw_deadline = Column(Text, nullable=True)
+    raw_application_url = Column(Text, nullable=True)
+    raw_email = Column(String(255), nullable=True)
+    raw_phone = Column(String(100), nullable=True)
+    raw_telegram = Column(String(100), nullable=True)
+    raw_text = Column(Text, nullable=False)
+    raw_payload = Column(JSON().with_variant(JSONB(), "postgresql"), nullable=True)
 
-    description = Column(Text, nullable=False)
-    source_portal = Column(String(100), nullable=False, index=True)  # BongThom, JobNet, etc.
-    source_url = Column(Text, unique=True, nullable=False)
-    source_job_id = Column(String(100), nullable=True)
-    application_url = Column(Text, nullable=True)
+    # Deduplication fingerprint & strict Stage 2 lineage tracking
+    content_hash = Column(String(64), unique=True, nullable=False)
+    processing_status = Column(String(20), default="pending", server_default="pending", nullable=False, index=True)
+    processed_job_id = Column(Integer, ForeignKey("job_listings.id", ondelete="SET NULL"), nullable=True, index=True)
+    rejection_reason = Column(Text, nullable=True)
 
-    # Dates
-    posted_at = Column(Date, nullable=True)
-    deadline = Column(Date, nullable=True)
-
-    # Quality & Lifecycle
-    dedup_hash = Column(String(64), nullable=False, index=True)
-    is_active = Column(Boolean, default=True, nullable=False)
     scraped_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     last_seen_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    processed_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+    source_rel = relationship("Source", foreign_keys=[source_id])
+    processed_job = relationship("JobListing", foreign_keys=[processed_job_id])
 

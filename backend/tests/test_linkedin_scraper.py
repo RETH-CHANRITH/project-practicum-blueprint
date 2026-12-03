@@ -2,7 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 from main import app
 from app.core.database import SessionLocal
-from app.models.models import JobListing, WebJob, Company, Source
+from app.models.models import JobListing, RawScrapedJob, Company, Source
 from app.services import scraper as scraper_service
 
 client = TestClient(app)
@@ -94,10 +94,10 @@ def cleanup_linkedin_test_records():
     def _clean():
         db = SessionLocal()
         try:
+            db.query(RawScrapedJob).filter(RawScrapedJob.external_id.in_(["999000111", "999000222"])).delete(synchronize_session=False)
+            db.query(RawScrapedJob).filter(RawScrapedJob.raw_company.ilike("%LinkedInTestCorp%")).delete(synchronize_session=False)
             db.query(JobListing).filter(JobListing.source_post_id.in_(["999000111", "999000222"])).delete(synchronize_session=False)
             db.query(JobListing).filter(JobListing.company.ilike("%LinkedInTestCorp%")).delete(synchronize_session=False)
-            db.query(WebJob).filter(WebJob.source_job_id.in_(["999000111", "999000222"])).delete(synchronize_session=False)
-            db.query(WebJob).filter(WebJob.company.ilike("%LinkedInTestCorp%")).delete(synchronize_session=False)
             db.query(Company).filter(Company.name.ilike("%LinkedInTestCorp%")).delete(synchronize_session=False)
             db.commit()
         finally:
@@ -155,9 +155,11 @@ def test_scrape_and_ingest_linkedin_full_pipeline(monkeypatch):
         assert j1.company_id is not None
         assert len(j1.skills) >= 2
 
-        w1 = db.query(WebJob).filter(WebJob.source_job_id == "999000111").first()
-        assert w1 is not None
-        assert w1.source_portal == "LinkedIn"
+        r1 = db.query(RawScrapedJob).filter(RawScrapedJob.external_id == "999000111").first()
+        assert r1 is not None
+        assert r1.source_platform == "linkedin"
+        assert r1.processing_status == "processed"
+        assert r1.processed_job_id == j1.id
 
         # Second run should skip both without calling detail endpoint again
         detail_calls.clear()
@@ -393,12 +395,13 @@ def test_web_url_jsonld_schema_and_rejection_guards(monkeypatch):
         ok = scraper_service.scrape_and_ingest_web_url(db, "https://www.bongthom.com/jobs/senior-acct-999000555")
         assert ok["status"] == "success"
         jl = db.query(JobListing).filter(JobListing.source_url == "https://www.bongthom.com/jobs/senior-acct-999000555").first()
-        wj = db.query(WebJob).filter(WebJob.source_url == "https://www.bongthom.com/jobs/senior-acct-999000555").first()
-        assert jl is not None and wj is not None
-        assert jl.salary_currency == "KHR" and wj.salary_currency == "KHR"
-        assert jl.salary_period == "monthly" and wj.salary_period == "monthly"
-        assert jl.work_arrangement == "remote" and wj.work_arrangement == "remote"
-        assert jl.company_url == "https://acct.example.com" and wj.company_url == "https://acct.example.com"
+        rj = db.query(RawScrapedJob).filter(RawScrapedJob.source_url == "https://www.bongthom.com/jobs/senior-acct-999000555").first()
+        assert jl is not None and rj is not None
+        assert jl.salary_currency == "KHR"
+        assert jl.salary_period == "monthly"
+        assert jl.work_arrangement == "remote" and rj.raw_work_arrangement == "remote"
+        assert jl.company_url == "https://acct.example.com" and rj.raw_company_url == "https://acct.example.com"
+        assert rj.processing_status == "processed" and rj.processed_job_id == jl.id
         assert jl.source_id is not None
 
         # Telegram parse confidence & non-job flyer guard
@@ -407,8 +410,8 @@ def test_web_url_jsonld_schema_and_rejection_guards(monkeypatch):
         assert scraper_service._is_non_job_telegram_post("[CJCC Job Fair 2026] Come visit booths today in Phnom Penh!") is True
         assert scraper_service._is_non_job_telegram_post("We are hiring a Junior Flutter Developer in Phnom Penh, apply now.") is False
     finally:
+        db.query(RawScrapedJob).filter(RawScrapedJob.source_url == "https://www.bongthom.com/jobs/senior-acct-999000555").delete(synchronize_session=False)
         db.query(JobListing).filter(JobListing.source_url == "https://www.bongthom.com/jobs/senior-acct-999000555").delete(synchronize_session=False)
-        db.query(WebJob).filter(WebJob.source_url == "https://www.bongthom.com/jobs/senior-acct-999000555").delete(synchronize_session=False)
         db.commit()
         db.close()
 

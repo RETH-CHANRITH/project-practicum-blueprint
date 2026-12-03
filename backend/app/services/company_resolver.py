@@ -13,6 +13,7 @@ from rapidfuzz import fuzz
 
 from app.models.models import Company, CompanyAlias
 from app.services.dedup_manager import normalize_company_name
+from app.services.job_cleaner import clean_company_name
 
 
 _GARBAGE_COMPANY_RE = re.compile(
@@ -48,7 +49,7 @@ def resolve_company(
     if not raw_company_name or not raw_company_name.strip() or _is_garbage_company_string(raw_company_name):
         return None, False
 
-    clean_name = re.sub(r"\s+", " ", raw_company_name.strip())[:195]
+    clean_name = clean_company_name(raw_company_name)[:195]
     norm_name = normalize_company_name(clean_name)[:195]
     if not norm_name or len(norm_name) < 2:
         return None, False

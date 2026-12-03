@@ -1,7 +1,7 @@
 import pytest
 from datetime import date, timedelta
 from app.core.database import SessionLocal
-from app.models.models import JobListing, TelegramJob, WebJob
+from app.models.models import JobListing, RawScrapedJob
 from app.services.dedup_manager import save_job_with_dedup, compute_dedup_hash, normalize_text_for_matching
 from fastapi.testclient import TestClient
 from main import app
@@ -13,20 +13,18 @@ def cleanup_test_jobs():
     """Clean up test records before and after each test."""
     db = SessionLocal()
     try:
+        db.query(RawScrapedJob).filter(RawScrapedJob.raw_company.ilike("%TestCorp%")).delete(synchronize_session=False)
         db.query(JobListing).filter(JobListing.company.ilike("%TestCorp%")).delete()
         db.query(JobListing).filter(JobListing.source_post_id.in_(["generic_real_1", "generic_real_2"])).delete(synchronize_session=False)
-        db.query(TelegramJob).filter(TelegramJob.company.ilike("%TestCorp%")).delete()
-        db.query(WebJob).filter(WebJob.company.ilike("%TestCorp%")).delete()
         db.commit()
     finally:
         db.close()
     yield
     db = SessionLocal()
     try:
+        db.query(RawScrapedJob).filter(RawScrapedJob.raw_company.ilike("%TestCorp%")).delete(synchronize_session=False)
         db.query(JobListing).filter(JobListing.company.ilike("%TestCorp%")).delete()
         db.query(JobListing).filter(JobListing.source_post_id.in_(["generic_real_1", "generic_real_2"])).delete(synchronize_session=False)
-        db.query(TelegramJob).filter(TelegramJob.company.ilike("%TestCorp%")).delete()
-        db.query(WebJob).filter(WebJob.company.ilike("%TestCorp%")).delete()
         db.commit()
     finally:
         db.close()

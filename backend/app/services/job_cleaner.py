@@ -174,7 +174,7 @@ def clean_job_title(raw_title: Optional[str]) -> str:
     t = re.sub(r"^\d+\s*[.)]\s*", "", t)
     t = re.sub(r"^\d+\s+(?=[A-Za-z])", "", t)
     t = re.sub(
-        r"^(?:we\s+are\s+hiring|urgent\s+hiring|hiring\s+now|now\s+hiring|hiring|position|role|vacancy)\s*[:\-–—]?\s*",
+        r"^(?:we\s+are\s+hiring|urgent\s+hiring|urgent|hiring\s+now|now\s+hiring|hiring|position|role|vacancy)\s*[:!\-–—]?\s*",
         "",
         t,
         flags=re.IGNORECASE,
@@ -186,15 +186,20 @@ def clean_job_title(raw_title: Optional[str]) -> str:
         flags=re.IGNORECASE,
     )
 
-    # Strip trailing boilerplate clauses
+    # Strip trailing boilerplate clauses (all 25 Cambodia provinces + common cities)
     t = re.sub(r"\s+to\s+join\s+(?:us|our|its|their|the)\b.*$", "", t, flags=re.IGNORECASE)
     t = re.sub(
-        r"\s+(?:based\s+)?in\s+(?:Phnom\s+Penh|Siem\s+Reap|Cambodia|Battambang|Sihanoukville|Kandal|Kampot|Poipet|Pailin)\b.*$",
+        r"\s+(?:based\s+)?in\s+(?:Phnom\s+Penh|Siem\s+Reap|Cambodia|Battambang|Sihanoukville|Preah\s+Sihanouk|Kandal|Kampot|Poipet|Pailin|Kratie|Svay\s+Rieng|Kampong\s+Cham|Kampong\s+Speu|Kampong\s+Thom|Kampong\s+Chhnang|Takeo|Prey\s+Veng|Pursat|Koh\s+Kong|Preah\s+Vihear|Mondulkiri|Ratanakiri|Stung\s+Treng|Kep|Oddar\s+Meanchey|Banteay\s+Meanchey|Tbong\s+Khmum)\b.*$",
         "",
         t,
         flags=re.IGNORECASE,
     )
-    t = re.sub(r"\s*[-–—]?\s*\((?:National\s+candidate\s+only|Urgent|\d+\s*(?:positions?|posts?|vacancies?|pax|persons?)|M/F|F/M)\)\s*$", "", t, flags=re.IGNORECASE)
+    t = re.sub(
+        r"\s*[-–—]?\s*\(\s*(?:National\s+candidate\s+only|Urgent(?:\s+Hiring)?|\d+\s*(?:positions?|posts?|vacancies?|pax|persons?)|M/F|F/M)\s*\)\s*$",
+        "",
+        t,
+        flags=re.IGNORECASE,
+    )
     t = re.sub(r"\s+(?:ច្រើននាក់|បន្ទាន់)$", "", t)
 
     # Strip trailing punctuation/separators
@@ -202,6 +207,18 @@ def clean_job_title(raw_title: Optional[str]) -> str:
     t = re.sub(r"\s+", " ", t).strip()
     t = _smart_title_case(t)
     return t[:140].strip()
+
+
+def clean_company_name(raw_company: Optional[str]) -> str:
+    """Clean scraped employer names: remove CR/LF/tabs, JobNet ', District | Province' suffixes, and trailing separators."""
+    if not raw_company:
+        return "Cambodia Hiring Organization"
+    text = re.sub(r"[\r\n\t]+", " ", str(raw_company))
+    text = re.sub(r"\s+", " ", text).strip()
+    # Strip JobNet-style location suffix appended to employer name: e.g. "Phillip Bank, Doun Penh | Phnom Penh"
+    text = re.sub(r",\s*[^,|]{1,60}\|\s*[^|]{1,60}$", "", text)
+    text = text.strip(" ,;|•-–—")
+    return text[:200] if text else "Cambodia Hiring Organization"
 
 
 def clean_location(raw_location: Optional[str]) -> str:

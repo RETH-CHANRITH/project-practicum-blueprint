@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440  # 24 hours
     
     # Scraper & Background Scheduler
-    SCRAPER_INTERVAL_MINUTES: int = 30   # default: scrape every 30 minutes
+    SCRAPER_INTERVAL_MINUTES: int = 120  # default: scrape every 2 hours
     AUTO_SCRAPER_ENABLED: bool = True
 
     # Recommendation Engine

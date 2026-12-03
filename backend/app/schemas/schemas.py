@@ -377,6 +377,10 @@ class ScrapeRequest(BaseModel):
         default=False,
         description="If true, simulates ingestion without modifying database."
     )
+    process_immediately: bool = Field(
+        default=True,
+        description="If false, Stage 1 only lands raw rows in raw_scraped_jobs (status='pending'); job_listings stays untouched until EP-30 (POST /admin/raw-jobs/process) runs Stage 2."
+    )
 
 class ScrapeResponse(BaseModel):
     status: str
@@ -512,6 +516,65 @@ class ChatResponse(BaseModel):
     model: str
     source: str  # gemini | fallback
     used_job_id: Optional[int] = None
+
+
+# ---------------------------------------------------------
+# Raw Staging Pipeline Schemas (EP-29, EP-30)
+# ---------------------------------------------------------
+
+class RawScrapedJobResponse(BaseModel):
+    id: int
+    source_id: Optional[int] = None
+    source_platform: str
+    source_name: str
+    external_id: Optional[str] = None
+    source_url: Optional[str] = None
+    raw_title: Optional[str] = None
+    raw_company: Optional[str] = None
+    raw_company_url: Optional[str] = None
+    raw_company_logo_url: Optional[str] = None
+    raw_location: Optional[str] = None
+    raw_salary: Optional[str] = None
+    raw_job_type: Optional[str] = None
+    raw_work_arrangement: Optional[str] = None
+    raw_experience_level: Optional[str] = None
+    raw_openings: Optional[str] = None
+    raw_language: Optional[str] = None
+    raw_posted_at: Optional[str] = None
+    raw_deadline: Optional[str] = None
+    raw_application_url: Optional[str] = None
+    raw_email: Optional[str] = None
+    raw_phone: Optional[str] = None
+    raw_telegram: Optional[str] = None
+    raw_text: str
+    processing_status: str
+    processed_job_id: Optional[int] = None
+    rejection_reason: Optional[str] = None
+    scraped_at: Optional[datetime] = None
+    last_seen_at: Optional[datetime] = None
+    processed_at: Optional[datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class RawScrapedJobListResponse(BaseModel):
+    total: int
+    counts_by_status: dict
+    items: List[RawScrapedJobResponse]
+
+
+class ProcessRawJobsRequest(BaseModel):
+    limit: int = Field(50, ge=1, le=500)
+    source_platform: Optional[str] = None
+
+
+class ProcessRawJobsResponse(BaseModel):
+    status: str
+    scanned: int
+    processed: int
+    duplicates: int
+    rejected: int
+    failed: int
 
 
 

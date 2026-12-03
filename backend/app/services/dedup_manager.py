@@ -27,6 +27,7 @@ from rapidfuzz import fuzz
 from app.models.models import JobListing, Skill, JobSkill
 from app.services.job_cleaner import (
     canonical_job_level,
+    clean_company_name,
     clean_job_title,
     clean_location,
     extract_canonical_skill_names,
@@ -439,6 +440,8 @@ def save_job_with_dedup(
     Returns: (target_job, is_new_record, duplicate_of_id)
     """
     source = job_data.get("source") or "Web"
+    if job_data.get("company"):
+        job_data = {**job_data, "company": clean_company_name(job_data.get("company"))}
     source_post_id = job_data.get("source_post_id")
     source_url = job_data.get("source_url") or ""
     now_utc = datetime.now(timezone.utc)

@@ -417,9 +417,12 @@ Request body:
 
 ```json
 {
-  "source": "all"
+  "source": "all",
+  "process_immediately": true
 }
 ```
+
+`process_immediately` (optional, default `true`): when `false`, Stage 1 only lands raw rows in `raw_scraped_jobs` with `processing_status = 'pending'` and `job_listings` stays untouched until `EP-30` (`POST /api/v1/admin/raw-jobs/process`) runs Stage 2 (clean, normalize, classify, dedup).
 
 Success response, 200 OK:
 
@@ -759,6 +762,87 @@ Success response, 200 OK:
 
 ---
 
+### EP-29 — GET /api/v1/admin/raw-jobs
+
+Admin-only endpoint to inspect the strict raw staging table (`raw_scraped_jobs`) with status counts and pagination.
+
+Query parameters: `status` (optional: `pending|processed|duplicate|rejected|failed`), `source_platform` (optional), `skip` (default `0`), `limit` (default `20`, max `100`).
+
+Success response, 200 OK:
+
+```json
+{
+  "total": 240,
+  "counts_by_status": {
+    "pending": 0,
+    "processed": 175,
+    "duplicate": 58,
+    "rejected": 7,
+    "failed": 0
+  },
+  "items": [
+    {
+      "id": 1,
+      "source_id": 1,
+      "source_platform": "telegram",
+      "source_name": "@internshipscambodia",
+      "external_id": "628",
+      "source_url": "https://t.me/internshipscambodia/628",
+      "raw_title": "IT Support Intern",
+      "raw_company": "Redbridge Group",
+      "raw_location": "Phnom Penh",
+      "raw_salary": null,
+      "raw_text": "...",
+      "processing_status": "processed",
+      "processed_job_id": 5469,
+      "rejection_reason": null,
+      "scraped_at": "2026-12-03T07:00:00Z",
+      "processed_at": "2026-12-03T07:00:02Z"
+    }
+  ]
+}
+```
+
+| Error            | When it happens                 |
+| ---------------- | ------------------------------- |
+| 401 UNAUTHORIZED | Not logged in                   |
+| 403 FORBIDDEN    | User does not have 'admin' role |
+
+---
+
+### EP-30 — POST /api/v1/admin/raw-jobs/process
+
+Admin-only Stage 2 processor endpoint: reads `pending` rows from `raw_scraped_jobs`, runs cleaning, normalization, classification (Rule → MiniLM → Gemini), company resolution, and deduplication, and loads only clean records into `job_listings`.
+
+Request body:
+
+```json
+{
+  "limit": 50,
+  "source_platform": null
+}
+```
+
+Success response, 200 OK:
+
+```json
+{
+  "status": "completed",
+  "scanned": 12,
+  "processed": 8,
+  "duplicates": 2,
+  "rejected": 2,
+  "failed": 0
+}
+```
+
+| Error            | When it happens                 |
+| ---------------- | ------------------------------- |
+| 401 UNAUTHORIZED | Not logged in                   |
+| 403 FORBIDDEN    | User does not have 'admin' role |
+
+---
+
 ## 4. Test Collection
 
 The API test collection is exported as a standard Postman/Bruno collection located at:
@@ -791,3 +875,5 @@ The API test collection is exported as a standard Postman/Bruno collection locat
 | EP-26 | EP-26 Forgot Password Request  | status 200; `message` and `expires_in_seconds` present; no `dev_code`  |
 | EP-27 | EP-27 Reset Password           | status 200 on valid OTP + >=8 char password; status 400 on invalid/reused OTP |
 | EP-28 | EP-28 Verify Reset OTP         | status 200 with `valid: true` on valid OTP; status 400 on invalid/expired OTP |
+| EP-29 | EP-29 List Raw Scraped Jobs    | status 200 for admin with `counts_by_status` and `items`; status 403 for candidate |
+| EP-30 | EP-30 Process Pending Raw Jobs | status 200 for admin with `scanned`/`processed`/`duplicates`/`rejected`/`failed`; status 403 for candidate |

@@ -2,7 +2,14 @@
 
 **Objective:** Document the end-to-end Extract, Transform, Load (ETL) data pipeline that ingests, cleans, standardizes, deduplicates, and stores Cambodian recruitment posts for the AI recommendation engine.
 
-**Status:** Draft · **Last updated:** 2026-11-04
+**Status:** Submitted · **Last updated:** 2026-12-03
+
+> [!IMPORTANT]
+> **2026-12-03 Bronze → Gold Consolidation Update (`j0e1f2a3b4c5` / `k1f2a3b4c5d6`):**  
+> Legacy per-source tables (`telegram_jobs`, `web_jobs`) have been consolidated and dropped in favor of a **single strict raw staging table (`raw_scraped_jobs`, 34 columns, 5 PostgreSQL `CHECK` invariants)** feeding the single clean table (`job_listings`).  
+> - **Stage 1 (`raw_staging.py` + `scraper.py`):** Lands untouched raw posts from Telegram, BongThom, LinkedIn, and Web portals into `raw_scraped_jobs` with unique SHA-256 `content_hash`.  
+> - **Stage 2 (`raw_processor.py` + `EP-30`):** Reads `pending` rows, rejects stubs/non-jobs (`rejection_reason`), cleans & normalizes, classifies (Rule → MiniLM → Gemini), resolves companies/skills, deduplicates, and writes only clean rows into `job_listings` with strict `processed_job_id` lineage.  
+> - **Auto-Scheduler (`scheduler.py`):** Runs `scrape_all_active_sources(db, process_immediately=False)` + `process_pending_raw_jobs` automatically every `SCRAPER_INTERVAL_MINUTES` (default `120` min / 2 hours).
 
 ---
 

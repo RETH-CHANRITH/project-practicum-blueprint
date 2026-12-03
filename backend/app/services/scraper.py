@@ -12,8 +12,14 @@ from datetime import datetime, timezone, date
 from typing import Optional, Tuple, List, Dict, Any
 from bs4 import BeautifulSoup
 from sqlalchemy.orm import Session
-from app.models.models import JobListing, Skill, JobSkill, TelegramJob, WebJob, Source
+from app.models.models import JobListing, Skill, JobSkill, RawScrapedJob, Source
 from app.services.dedup_manager import save_job_with_dedup, compute_dedup_hash
+from app.services.raw_staging import (
+    stage_raw_job,
+    mark_raw_job_processed,
+    mark_raw_job_rejected,
+    normalize_source_platform,
+)
 from app.services.logo_resolver import resolve_company_logo_url
 from app.services.company_enricher import enrich_companies_safely
 from app.services.job_cleaner import (
@@ -34,6 +40,87 @@ from app.services.job_classifier import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _record_raw_stage_lineage(
+    db: Session,
+    *,
+    platform: str,
+    source_name: str,
+    payload: Dict[str, Any],
+    raw_text: str,
+    target_job: Optional[JobListing],
+    is_new: bool,
+    dup_of: Optional[int],
+    raw_language: Optional[str] = None,
+    rejection_reason: Optional[str] = None,
+) -> None:
+    """Stage untouched raw scraped data (all fields) in unified `raw_scraped_jobs` and link Stage 2 lineage."""
+    text_body = (raw_text or payload.get("description") or payload.get("title") or "").strip()
+    if not text_body:
+        return
+    try:
+        raw_sal = payload.get("raw_salary")
+        if not raw_sal:
+            s_min = payload.get("salary_min")
+            s_max = payload.get("salary_max")
+            s_curr = "KHR " if payload.get("salary_currency") == "KHR" else "$"
+            s_per = f" / {payload['salary_period']}" if payload.get("salary_period") else ""
+            if s_min is not None and s_max is not None:
+                raw_sal = f"{s_curr}{int(float(s_min))} - {s_curr}{int(float(s_max))}{s_per}"
+            elif s_min is not None:
+                raw_sal = f"{s_curr}{int(float(s_min))}{s_per}"
+            elif s_max is not None:
+                raw_sal = f"Up to {s_curr}{int(float(s_max))}{s_per}"
+            elif payload.get("is_negotiable"):
+                raw_sal = "Negotiable"
+        with db.begin_nested():
+            raw_row, _ = stage_raw_job(
+                db,
+                source_platform=platform,
+                source_name=source_name,
+                source_id=payload.get("source_id"),
+                external_id=payload.get("source_post_id"),
+                source_url=payload.get("source_url"),
+                raw_title=payload.get("raw_title") or payload.get("title"),
+                raw_company=payload.get("company"),
+                raw_company_url=payload.get("company_url"),
+                raw_company_logo_url=payload.get("company_logo_url"),
+                raw_location=payload.get("location"),
+                raw_salary=raw_sal,
+                raw_job_type=payload.get("job_type"),
+                raw_work_arrangement=payload.get("work_arrangement"),
+                raw_experience_level=payload.get("experience_level"),
+                raw_openings=str(payload["openings"]) if payload.get("openings") is not None else None,
+                raw_language=raw_language,
+                raw_posted_at=str(payload["posted_at"]) if payload.get("posted_at") else None,
+                raw_deadline=str(payload["deadline"]) if payload.get("deadline") else None,
+                raw_application_url=payload.get("application_url"),
+                raw_email=payload.get("apply_email"),
+                raw_phone=payload.get("apply_phone"),
+                raw_telegram=payload.get("apply_telegram"),
+                raw_text=text_body,
+                raw_payload={
+                    "source": payload.get("source"),
+                    "application_url": payload.get("application_url"),
+                    "apply_email": payload.get("apply_email"),
+                    "apply_phone": payload.get("apply_phone"),
+                    "apply_telegram": payload.get("apply_telegram"),
+                    "company_url": payload.get("company_url"),
+                    "company_logo_url": payload.get("company_logo_url"),
+                },
+            )
+            if rejection_reason:
+                mark_raw_job_rejected(db, raw_row, reason=rejection_reason)
+            elif target_job is not None and target_job.id:
+                mark_raw_job_processed(
+                    db,
+                    raw_row,
+                    job_id=target_job.id,
+                    is_duplicate=(not is_new) or (dup_of is not None),
+                )
+    except Exception as exc:
+        logger.warning("Raw staging lineage skipped: %s", exc)
 
 KNOWN_JOB_PORTALS = {
     "bongthom", "bongthom.com", "jobnet", "jobnet.com.kh",
@@ -860,7 +947,7 @@ def _maybe_enrich_telegram_with_gemini(
     return new_title, new_company, new_loc
 
 
-def scrape_and_ingest_telegram(db: Session, channel_or_url: str = "internshipscambodia", pages: int = 1) -> dict:
+def scrape_and_ingest_telegram(db: Session, channel_or_url: str = "internshipscambodia", pages: int = 1, process_immediately: bool = True) -> dict:
     """
     Scrapes live vacancies from public Telegram channel or URL preview
     and ingests them into the PostgreSQL database.
@@ -922,6 +1009,7 @@ def scrape_and_ingest_telegram(db: Session, channel_or_url: str = "internshipsca
 
     new_jobs_count = 0
     duplicates_skipped = 0
+    staged_pending = 0
 
     for msg in messages:
         text_elem = msg.find('div', class_='tgme_widget_message_text')
@@ -993,17 +1081,17 @@ def scrape_and_ingest_telegram(db: Session, channel_or_url: str = "internshipsca
             description=text,
         )
 
-        # Look up existing TelegramJob early so unchanged old posts don't re-burn Gemini quota
+        # Look up existing RawScrapedJob early so unchanged old posts don't re-burn Gemini quota
         lang = "km" if any('\u1780' <= c <= '\u17ff' for c in text) else "en"
         channel_handle = f"@{channel_username}"
         now_utc = datetime.now(timezone.utc)
         post_id_str = str(source_post_id or post_url)
-        existing_tg = db.query(TelegramJob).filter(
-            TelegramJob.source == channel_handle,
-            TelegramJob.source_post_id == post_id_str,
-            TelegramJob.job_index == 0
+        existing_raw = db.query(RawScrapedJob).filter(
+            RawScrapedJob.source_platform == "telegram",
+            RawScrapedJob.source_name == channel_handle,
+            RawScrapedJob.external_id == post_id_str,
         ).first()
-        is_unchanged_existing = bool(existing_tg and (existing_tg.raw_text or "").strip() == text.strip())
+        is_unchanged_existing = bool(existing_raw and (existing_raw.raw_text or "").strip() == text.strip())
 
         # Smart Scraper Rescue: invoke Gemini ONLY on new/edited posts when parser confidence is low
         if not is_unchanged_existing:
@@ -1014,10 +1102,10 @@ def scrape_and_ingest_telegram(db: Session, channel_or_url: str = "internshipsca
                 normalized_location=normalized_location,
                 parse_conf=parse_conf,
             )
-        elif existing_tg.title and existing_tg.company:
-            title = existing_tg.title
-            company = existing_tg.company
-            normalized_location = existing_tg.normalized_location or normalized_location
+        elif existing_raw.raw_title and existing_raw.raw_company:
+            title = existing_raw.raw_title
+            company = existing_raw.raw_company
+            normalized_location = _normalize_location(existing_raw.raw_location) if existing_raw.raw_location else normalized_location
 
         location = normalized_location.replace(", Cambodia", "").strip() or "Phnom Penh"
         parse_conf = _compute_telegram_parse_confidence(
@@ -1034,7 +1122,7 @@ def scrape_and_ingest_telegram(db: Session, channel_or_url: str = "internshipsca
         if is_unchanged_existing:
             from app.services.job_classifier import rule_based_classify
             classification = rule_based_classify(title, text, company)
-            if existing_work := (existing_tg.work_arrangement or ""):
+            if existing_work := (existing_raw.raw_work_arrangement or ""):
                 classification["work_arrangement"] = existing_work
             existing_jl = db.query(JobListing).filter(JobListing.source_url == post_url).first()
             if existing_jl and existing_jl.job_category and existing_jl.job_category != "Unknown":
@@ -1060,71 +1148,6 @@ def scrape_and_ingest_telegram(db: Session, channel_or_url: str = "internshipsca
             fallback="internship" if job_type == "internship" else "entry",
         )
 
-        # 1. Save directly into dedicated telegram_jobs table (all 33 fields)
-
-        if existing_tg:
-            existing_tg.title = title
-            existing_tg.company = company
-            existing_tg.location = location
-            existing_tg.normalized_location = normalized_location
-            existing_tg.work_arrangement = final_work_arrangement
-            existing_tg.job_type = job_type
-            existing_tg.experience_level = experience_level
-            existing_tg.description = text
-            existing_tg.raw_text = text
-            existing_tg.language = lang
-            existing_tg.salary_min = salary_min
-            existing_tg.salary_max = salary_max
-            existing_tg.salary_currency = salary_currency
-            existing_tg.salary_period = salary_period
-            existing_tg.is_negotiable = is_negotiable
-            existing_tg.deadline = deadline
-            existing_tg.message_edited_at = edited_at or existing_tg.message_edited_at
-            existing_tg.application_url = application_url
-            existing_tg.apply_email = apply_em
-            existing_tg.apply_phone = apply_ph
-            existing_tg.apply_telegram = apply_tg
-            existing_tg.dedup_hash = dedup_hash
-            existing_tg.parse_confidence = parse_conf
-            existing_tg.is_active = True
-            existing_tg.last_seen_at = now_utc
-        else:
-            tg_record = TelegramJob(
-                title=title,
-                company=company,
-                location=location,
-                normalized_location=normalized_location,
-                work_arrangement=final_work_arrangement,
-                job_type=job_type,
-                experience_level=experience_level,
-                description=text,
-                raw_text=text,
-                language=lang,
-                salary_min=salary_min,
-                salary_max=salary_max,
-                salary_currency=salary_currency,
-                salary_period=salary_period,
-                is_negotiable=is_negotiable,
-                posted_at=posted_date,
-                deadline=deadline,
-                message_edited_at=edited_at,
-                application_url=application_url,
-                apply_email=apply_em,
-                apply_phone=apply_ph,
-                apply_telegram=apply_tg,
-                source_platform="telegram",
-                source=channel_handle,
-                source_post_id=post_id_str,
-                job_index=0,
-                source_url=post_url,
-                dedup_hash=dedup_hash,
-                parse_confidence=parse_conf,
-                is_active=True,
-                scraped_at=now_utc,
-                last_seen_at=now_utc,
-            )
-            db.add(tg_record)
-
         # 2. Professional Quality Gate & Normalization before syncing to JobListing
         cleaned_title = clean_job_title(title)
         if cleaned_title.lower() in GENERIC_TITLES:
@@ -1136,6 +1159,32 @@ def scrape_and_ingest_telegram(db: Session, channel_or_url: str = "internshipsca
             cleaned_title, company, text, raw_title=raw_title
         )
         if reject_noise:
+            _record_raw_stage_lineage(
+                db,
+                platform="telegram",
+                source_name=channel_handle,
+                payload={
+                    "source_id": tg_source_obj.id if tg_source_obj else None,
+                    "source_post_id": post_id_str,
+                    "source_url": post_url,
+                    "raw_title": raw_title or title,
+                    "title": title,
+                    "company": company,
+                    "location": location,
+                    "posted_at": posted_date,
+                    "deadline": deadline,
+                    "application_url": application_url,
+                    "apply_email": apply_em,
+                    "apply_phone": apply_ph,
+                    "apply_telegram": apply_tg,
+                },
+                raw_text=text,
+                target_job=None,
+                is_new=False,
+                dup_of=None,
+                raw_language=lang,
+                rejection_reason=reject_reason or "non_job_post",
+            )
             logger.debug("Skipping non-job Telegram post %s (%s): %r", post_id_str, reject_reason, cleaned_title)
             continue
 
@@ -1184,7 +1233,34 @@ def scrape_and_ingest_telegram(db: Session, channel_or_url: str = "internshipsca
             "posted_at": posted_date,
             "deadline": deadline,
         }
+        if not process_immediately:
+            # Stage 1 ONLY: land untouched raw post as pending; Stage 2 (raw_processor / EP-30) will clean & classify it
+            _record_raw_stage_lineage(
+                db,
+                platform="telegram",
+                source_name=f"@{channel_username}",
+                payload=job_payload,
+                raw_text=text,
+                target_job=None,
+                is_new=False,
+                dup_of=None,
+                raw_language=lang,
+            )
+            staged_pending += 1
+            continue
+
         target_job, is_new, dup_of = save_job_with_dedup(db, job_payload)
+        _record_raw_stage_lineage(
+            db,
+            platform="telegram",
+            source_name=f"@{channel_username}",
+            payload=job_payload,
+            raw_text=job_payload.get("description") or raw_text_body if "raw_text_body" in locals() else (job_payload.get("description") or ""),
+            target_job=target_job,
+            is_new=is_new,
+            dup_of=dup_of,
+            raw_language=lang,
+        )
         if is_new and dup_of is None:
             new_jobs_count += 1
         elif dup_of is not None:
@@ -1200,6 +1276,7 @@ def scrape_and_ingest_telegram(db: Session, channel_or_url: str = "internshipsca
         "status": "success",
         "channel": f"@{channel_username}",
         "new_jobs_added": new_jobs_count,
+        "staged_pending": staged_pending,
         "duplicates_skipped": duplicates_skipped,
         "total_jobs": total_jobs
     }
@@ -1251,63 +1328,8 @@ def _get_or_create_source(
 
 
 def _upsert_web_job_record(db: Session, payload: Dict[str, Any], dedup_hash: str) -> None:
-    """Insert or refresh the staging record in web_jobs without duplication."""
-    now_utc = datetime.now(timezone.utc)
-    clean_url = payload["source_url"]
-    existing_web = db.query(WebJob).filter(WebJob.source_url == clean_url).first()
-    if existing_web:
-        existing_web.title = payload["title"]
-        existing_web.raw_title = payload.get("raw_title") or payload["title"]
-        existing_web.company = payload["company"]
-        existing_web.company_url = payload.get("company_url") or existing_web.company_url
-        existing_web.company_logo_url = payload.get("company_logo_url") or existing_web.company_logo_url
-        existing_web.location = payload.get("location") or "Phnom Penh"
-        existing_web.normalized_location = payload.get("normalized_location")
-        existing_web.work_arrangement = payload.get("work_arrangement")
-        existing_web.job_type = payload.get("job_type")
-        existing_web.experience_level = payload.get("experience_level")
-        existing_web.salary_min = payload.get("salary_min")
-        existing_web.salary_max = payload.get("salary_max")
-        existing_web.salary_currency = payload.get("salary_currency") or existing_web.salary_currency or "USD"
-        existing_web.salary_period = payload.get("salary_period") or existing_web.salary_period or "monthly"
-        existing_web.is_negotiable = bool(payload.get("is_negotiable", False))
-        existing_web.openings = payload.get("openings") or 1
-        existing_web.description = payload.get("description") or payload["title"]
-        existing_web.deadline = payload.get("deadline") or existing_web.deadline
-        existing_web.dedup_hash = dedup_hash
-        existing_web.is_active = True
-        existing_web.last_seen_at = now_utc
-        return
-
-    db.add(WebJob(
-        title=payload["title"],
-        raw_title=payload.get("raw_title") or payload["title"],
-        company=payload["company"],
-        company_url=payload.get("company_url"),
-        company_logo_url=payload.get("company_logo_url"),
-        location=payload.get("location") or "Phnom Penh",
-        normalized_location=payload.get("normalized_location"),
-        work_arrangement=payload.get("work_arrangement"),
-        job_type=payload.get("job_type"),
-        experience_level=payload.get("experience_level"),
-        salary_min=payload.get("salary_min"),
-        salary_max=payload.get("salary_max"),
-        salary_currency=payload.get("salary_currency") or "USD",
-        salary_period=payload.get("salary_period") or "monthly",
-        is_negotiable=bool(payload.get("is_negotiable", False)),
-        openings=payload.get("openings") or 1,
-        description=payload.get("description") or payload["title"],
-        source_portal=payload.get("source") or "Web",
-        source_url=clean_url,
-        source_job_id=payload.get("source_post_id"),
-        application_url=payload.get("application_url") or clean_url,
-        posted_at=payload.get("posted_at"),
-        deadline=payload.get("deadline"),
-        dedup_hash=dedup_hash,
-        is_active=True,
-        scraped_at=now_utc,
-        last_seen_at=now_utc,
-    ))
+    """Legacy no-op shim: unified raw staging is now persisted exclusively in `raw_scraped_jobs`."""
+    return None
 
 
 def _is_linkedin_blocked(html: str, final_url: str = "") -> Optional[str]:
@@ -1715,15 +1737,9 @@ def _apply_linkedin_detail_enrichment(
             db.add(JobSkill(job_id=existing.id, skill_id=sk.id))
             existing_skill_ids.add(sk.id)
 
-    web_row = db.query(WebJob).filter(WebJob.source_url == existing.source_url).first()
-    if web_row:
-        web_row.description = desc
-        web_row.job_type = existing.job_type
-        web_row.experience_level = existing.experience_level
-        web_row.work_arrangement = existing.work_arrangement
-        web_row.salary_min = existing.salary_min
-        web_row.salary_max = existing.salary_max
-        web_row.last_seen_at = datetime.now(timezone.utc)
+    raw_row = db.query(RawScrapedJob).filter(RawScrapedJob.source_url == existing.source_url).first()
+    if raw_row:
+        raw_row.last_seen_at = datetime.now(timezone.utc)
 
 
 def scrape_and_ingest_linkedin(
@@ -1737,6 +1753,7 @@ def scrape_and_ingest_linkedin(
     dry_run: bool = False,
     detail_delay: float = 1.2,
     require_full_description: bool = False,
+    process_immediately: bool = True,
 ) -> Dict[str, Any]:
     """
     Safely aggregate public unauthenticated LinkedIn guest job listings.
@@ -1839,6 +1856,7 @@ def scrape_and_ingest_linkedin(
 
     new_jobs_count = 0
     duplicates_skipped = 0
+    staged_pending = 0
     detail_fetches = 0
     detail_stopped = False
     last_saved_summary: Optional[Dict[str, Any]] = None
@@ -1937,7 +1955,31 @@ def scrape_and_ingest_linkedin(
             }
             continue
 
+        if not process_immediately:
+            _record_raw_stage_lineage(
+                db,
+                platform="linkedin",
+                source_name="LinkedIn",
+                payload=payload,
+                raw_text=payload.get("description") or "",
+                target_job=None,
+                is_new=False,
+                dup_of=None,
+            )
+            staged_pending += 1
+            continue
+
         target_job, is_new, dup_of = save_job_with_dedup(db, payload)
+        _record_raw_stage_lineage(
+            db,
+            platform="linkedin",
+            source_name="LinkedIn",
+            payload=payload,
+            raw_text=payload.get("description") or "",
+            target_job=target_job,
+            is_new=is_new,
+            dup_of=dup_of,
+        )
         dedup_hash = target_job.dedup_hash or make_dedup_hash(title, company, payload["normalized_location"])
         _upsert_web_job_record(db, payload, dedup_hash)
 
@@ -1969,6 +2011,7 @@ def scrape_and_ingest_linkedin(
         "new_jobs_added": new_jobs_count,
         "duplicates_skipped": duplicates_skipped,
         "details_fetched": detail_fetches,
+        "staged_pending": staged_pending,
         "rate_limited": rate_limited,
         "total_jobs": total_jobs,
         "job": last_saved_summary,
@@ -1981,7 +2024,11 @@ def scrape_and_ingest_linkedin(
     }
 
 
-def _ingest_single_linkedin_url(db: Session, clean_url: str) -> Dict[str, Any]:
+def _ingest_single_linkedin_url(
+    db: Session,
+    clean_url: str,
+    process_immediately: bool = True,
+) -> Dict[str, Any]:
     """Safely ingest a single public LinkedIn job view URL via guest endpoint."""
     clean_no_qs = clean_url.split("?")[0]
     job_id = _extract_linkedin_job_id(clean_no_qs)
@@ -2039,7 +2086,41 @@ def _ingest_single_linkedin_url(db: Session, clean_url: str) -> Dict[str, Any]:
         company_logo_url=detail_data.get("company_logo_url"),
     )
 
+    if not process_immediately:
+        _record_raw_stage_lineage(
+            db,
+            platform="linkedin",
+            source_name="LinkedIn",
+            payload=payload,
+            raw_text=payload.get("description") or "",
+            target_job=None,
+            is_new=False,
+            dup_of=None,
+        )
+        source_obj.last_scraped_at = datetime.now(timezone.utc)
+        db.commit()
+        return {
+            "status": "staged_pending",
+            "action": "staged",
+            "source": "LinkedIn",
+            "new_jobs_added": 0,
+            "duplicates_skipped": 0,
+            "staged_pending": 1,
+            "total_jobs": db.query(JobListing).count(),
+            "message": "Stage 1 complete: raw row landed in raw_scraped_jobs (pending). Run EP-30 to normalize & classify into job_listings.",
+        }
+
     target_job, is_new, dup_of = save_job_with_dedup(db, payload)
+    _record_raw_stage_lineage(
+        db,
+        platform="linkedin",
+        source_name="LinkedIn",
+        payload=payload,
+        raw_text=payload.get("description") or "",
+        target_job=target_job,
+        is_new=is_new,
+        dup_of=dup_of,
+    )
     dedup_hash = target_job.dedup_hash or make_dedup_hash(title, company, payload["normalized_location"])
     _upsert_web_job_record(db, payload, dedup_hash)
     source_obj.last_scraped_at = datetime.now(timezone.utc)
@@ -2074,6 +2155,7 @@ def scrape_and_ingest_web_url(
     db: Session,
     web_url: str,
     run_enrichment: bool = True,
+    process_immediately: bool = True,
 ) -> Dict[str, Any]:
     """
     Directly scrapes a public web job posting URL and ingests it into PostgreSQL.
@@ -2093,9 +2175,9 @@ def scrape_and_ingest_web_url(
     path_lower = urllib.parse.urlparse(clean_url).path.lower()
     if _is_linkedin_host(clean_url):
         if "/jobs/view" in path_lower:
-            return _ingest_single_linkedin_url(db, clean_url)
+            return _ingest_single_linkedin_url(db, clean_url, process_immediately=process_immediately)
         if "/jobs/search" in path_lower:
-            return scrape_and_ingest_linkedin(db=db, search_url=clean_url)
+            return scrape_and_ingest_linkedin(db=db, search_url=clean_url, process_immediately=process_immediately)
         return {
             "status": "rejected",
             "source": "LinkedIn",
@@ -2394,7 +2476,40 @@ def scrape_and_ingest_web_url(
         "posted_at": posted_date,
         "deadline": deadline,
     }
+    if not process_immediately:
+        _record_raw_stage_lineage(
+            db,
+            platform=normalize_source_platform(source_name),
+            source_name=source_name,
+            payload=web_payload,
+            raw_text=web_payload.get("description") or "",
+            target_job=None,
+            is_new=False,
+            dup_of=None,
+        )
+        db.commit()
+        return {
+            "status": "staged_pending",
+            "action": "staged",
+            "source": source_name,
+            "new_jobs_added": 0,
+            "duplicates_skipped": 0,
+            "staged_pending": 1,
+            "total_jobs": db.query(JobListing).count(),
+            "message": "Stage 1 complete: raw row landed in raw_scraped_jobs (pending). Run EP-30 to normalize & classify into job_listings.",
+        }
+
     target_job, is_new, dup_of = save_job_with_dedup(db, web_payload)
+    _record_raw_stage_lineage(
+        db,
+        platform=normalize_source_platform(source_name),
+        source_name=source_name,
+        payload=web_payload,
+        raw_text=web_payload.get("description") or "",
+        target_job=target_job,
+        is_new=is_new,
+        dup_of=dup_of,
+    )
     _upsert_web_job_record(db, web_payload, dedup_hash)
 
     db.commit()
@@ -2432,7 +2547,7 @@ def scrape_and_ingest_web_url(
     }
 
 
-def scrape_and_ingest_bongthom(db: Session, max_jobs: int = 18) -> Dict[str, Any]:
+def scrape_and_ingest_bongthom(db: Session, max_jobs: int = 18, process_immediately: bool = True) -> Dict[str, Any]:
     """
     Bulk-scrape live BongThom job detail pages discovered from @BongThomCom,
     ingesting full descriptions, companies, logos, deadlines, and skills.
@@ -2464,6 +2579,7 @@ def scrape_and_ingest_bongthom(db: Session, max_jobs: int = 18) -> Dict[str, Any
     detail_urls = list(dict.fromkeys(raw_urls))[:max_jobs]
 
     new_added = 0
+    staged_pending = 0
     duplicates_skipped = 0
     errors = 0
 
@@ -2475,8 +2591,9 @@ def scrape_and_ingest_bongthom(db: Session, max_jobs: int = 18) -> Dict[str, Any
         try:
             if idx > 0:
                 time.sleep(0.5)
-            res = scrape_and_ingest_web_url(db, job_url, run_enrichment=False)
+            res = scrape_and_ingest_web_url(db, job_url, run_enrichment=False, process_immediately=process_immediately)
             new_added += int(res.get("new_jobs_added", 0))
+            staged_pending += int(res.get("staged_pending", 0))
             duplicates_skipped += int(res.get("duplicates_skipped", 0))
         except Exception as exc:
             db.rollback()
@@ -2494,6 +2611,7 @@ def scrape_and_ingest_bongthom(db: Session, max_jobs: int = 18) -> Dict[str, Any
         "source": "BongThom",
         "urls_found": len(detail_urls),
         "new_jobs_added": new_added,
+        "staged_pending": staged_pending,
         "duplicates_skipped": duplicates_skipped,
         "errors": errors,
         "total_jobs": total_jobs,
@@ -2514,6 +2632,7 @@ def scrape_and_ingest_web_portal(
     db: Session,
     portal_url: str,
     max_jobs: int = 15,
+    process_immediately: bool = True,
 ) -> Dict[str, Any]:
     """
     Universal public web portal crawler:
@@ -2536,7 +2655,7 @@ def scrape_and_ingest_web_portal(
     parsed_base = urllib.parse.urlparse(clean_url)
     base_host = parsed_base.netloc.lower()
     if "bongthom.com" in base_host:
-        return scrape_and_ingest_bongthom(db, max_jobs=max_jobs)
+        return scrape_and_ingest_bongthom(db, max_jobs=max_jobs, process_immediately=process_immediately)
     if _is_linkedin_host(clean_url):
         return scrape_and_ingest_linkedin(
             db,
@@ -2547,6 +2666,7 @@ def scrape_and_ingest_web_portal(
             max_detail_fetches=min(8, max_jobs),
             detail_delay=2.5,
             require_full_description=True,
+            process_immediately=process_immediately,
         )
 
     headers = {
@@ -2600,10 +2720,11 @@ def scrape_and_ingest_web_portal(
     detail_urls = list(dict.fromkeys(discovered))[:max_jobs]
     if not detail_urls:
         # Single-page career listing or JSON-LD JobPosting page
-        res = scrape_and_ingest_web_url(db, clean_url, run_enrichment=True)
+        res = scrape_and_ingest_web_url(db, clean_url, run_enrichment=True, process_immediately=process_immediately)
         return res
 
     new_added = 0
+    staged_pending = 0
     duplicates_skipped = 0
     errors = 0
     for idx, job_url in enumerate(detail_urls):
@@ -2614,8 +2735,9 @@ def scrape_and_ingest_web_portal(
         try:
             if idx > 0:
                 time.sleep(0.5)
-            res = scrape_and_ingest_web_url(db, job_url, run_enrichment=False)
+            res = scrape_and_ingest_web_url(db, job_url, run_enrichment=False, process_immediately=process_immediately)
             new_added += int(res.get("new_jobs_added", 0))
+            staged_pending += int(res.get("staged_pending", 0))
             duplicates_skipped += int(res.get("duplicates_skipped", 0))
         except Exception as exc:
             db.rollback()
@@ -2629,13 +2751,14 @@ def scrape_and_ingest_web_portal(
         "source": base_host.replace("www.", ""),
         "urls_found": len(detail_urls),
         "new_jobs_added": new_added,
+        "staged_pending": staged_pending,
         "duplicates_skipped": duplicates_skipped,
         "errors": errors,
         "total_jobs": total_jobs,
     }
 
 
-def scrape_all_active_sources(db: Session) -> Dict[str, Any]:
+def scrape_all_active_sources(db: Session, process_immediately: bool = True) -> Dict[str, Any]:
     """
     Dynamically iterate all active records in `sources` (Telegram, Web portals,
     and LinkedIn) so adding or toggling any source in DB runs automatically.
@@ -2665,14 +2788,15 @@ def scrape_all_active_sources(db: Session) -> Dict[str, Any]:
                     max_detail_fetches=8,
                     detail_delay=2.5,
                     require_full_description=True,
+                    process_immediately=process_immediately,
                 )
             elif ptype == "web_portal":
-                res = scrape_and_ingest_web_portal(db, src.url, max_jobs=15)
+                res = scrape_and_ingest_web_portal(db, src.url, max_jobs=15, process_immediately=process_immediately)
             elif ptype == "telegram":
                 # Avoid double-scraping BongThom URLs when bongthom web portal is active
                 if code == "bongthom_telegram":
                     continue
-                res = scrape_and_ingest_telegram(db, src.url, pages=2)
+                res = scrape_and_ingest_telegram(db, src.url, pages=2, process_immediately=process_immediately)
             else:
                 continue
 
