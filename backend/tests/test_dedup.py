@@ -696,5 +696,56 @@ def test_historical_repost_respects_incoming_posted_at_window():
         db.close()
 
 
+@pytest.mark.parametrize(
+    "raw_company,expected_norm",
+    [
+        ("ABA Bank (Cambodia) Plc.", "aba bank"),
+        ("Smart Axiata Co., Ltd.", "smart axiata"),
+        ("ACLEDA Bank Plc", "acleda bank"),
+        ("Chip Mong Group Co., Ltd", "chip mong group"),
+        ("Wing Bank Cambodia Ltd.", "wing bank"),
+        ("Phillip Bank Plc.", "phillip bank"),
+    ],
+)
+def test_normalize_company_name_strips_legal_suffixes(raw_company, expected_norm):
+    """Verify dedup company normalizer strips Cambodian/international corporate suffixes."""
+    from app.services.dedup_manager import normalize_company_name
+    assert normalize_company_name(raw_company) == expected_norm
+
+
+@pytest.mark.parametrize(
+    "raw_phone,expected_digits",
+    [
+        ("012 345 678", "012345678"),
+        ("+855 12 345 678", "012345678"),
+        ("+855 (0) 77 888 999", "077888999"),
+        ("855-96-123-4567", "0961234567"),
+        ("០១០ ២៣៤ ៥៦៧", "010234567"),
+        ("099-111-222", "099111222"),
+    ],
+)
+def test_normalize_phone_digits_cambodia_formats(raw_phone, expected_digits):
+    """Verify phone normalizer unifies local, +855, trunk-zero, dashed, and Khmer digit formats."""
+    from app.services.dedup_manager import normalize_phone_digits
+    assert normalize_phone_digits(raw_phone) == expected_digits
+
+
+@pytest.mark.parametrize(
+    "title_a,title_b",
+    [
+        ("URGENT! Senior Flutter Developer", "Senior Flutter Developer"),
+        ("We Are Hiring: Backend Python Engineer", "Backend Python Engineer"),
+        ("Jr. Web Dev", "Junior Web Developer"),
+        ("Sr. Acct. Officer", "Senior Accountant Officer"),
+    ],
+)
+def test_compute_dedup_hash_invariant_across_noise_and_abbreviations(title_a, title_b):
+    """Verify dedup hash produces identical SHA-256 for urgency-tagged or abbreviated titles."""
+    h1 = compute_dedup_hash(title_a, "ABA Bank Plc.", "Phnom Penh, Cambodia")
+    h2 = compute_dedup_hash(title_b, "ABA Bank", "Phnom Penh, Cambodia")
+    assert len(h1) == 64
+    assert h1 == h2
+
+
 
 

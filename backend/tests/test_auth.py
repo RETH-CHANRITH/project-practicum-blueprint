@@ -529,3 +529,81 @@ def test_profile_update_rejects_negative_salary_and_unauthenticated():
     headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
     bad = client.put("/api/v1/profile", headers=headers, json={"expected_salary": -500})
     assert bad.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "bad_phone",
+    [
+        "123",
+        "not-a-phone",
+        "+1-555-000-1111-99999999999999999",
+    ],
+)
+def test_register_rejects_malformed_phone_numbers(bad_phone):
+    """Verify EP-02 rejects invalid phone numbers with 422/400 instead of storing garbage."""
+    res = client.post("/api/v1/auth/register", json={
+        "email": f"badphone_{uuid.uuid4().hex[:8]}@example.com",
+        "phone_number": bad_phone,
+        "password": "Password123!",
+    })
+    assert res.status_code in (400, 422)
+
+
+@pytest.mark.parametrize(
+    "endpoint,payload",
+    [
+        ("/api/v1/auth/social/google", {"id_token": "invalid-fake-google-token"}),
+        ("/api/v1/auth/social/facebook", {"access_token": "invalid-fake-fb-token"}),
+        ("/api/v1/auth/social/telegram", {"id": 12345, "auth_date": 1700000000, "hash": "deadbeef"}),
+    ],
+)
+def test_social_oauth_rejects_invalid_or_forged_tokens(endpoint, payload):
+    """Verify Google, Facebook, and Telegram OAuth endpoints reject invalid/forged tokens."""
+    res = client.post(endpoint, json=payload)
+    assert res.status_code in (400, 401, 422, 502, 503)
+
+
+@pytest.mark.parametrize(
+    "missing_payload",
+    [
+        {},
+        {"email": "dara@example.com"},
+        {"password": "Password123!"},
+    ],
+)
+def test_login_missing_required_fields_returns_400_or_422(missing_payload):
+    """Verify EP-03 rejects incomplete login payloads cleanly."""
+    res = client.post("/api/v1/auth/login", json=missing_payload)
+    assert res.status_code in (400, 422)
+
+
+def test_forgot_password_unknown_account_handled_safely():
+    """Verify password forgot endpoint handles unknown identifiers without 500 server error."""
+    res = client.post("/api/v1/auth/password/forgot", json={
+        "identifier": f"ghost_{uuid.uuid4().hex[:8]}@example.com",
+    })
+    assert res.status_code in (200, 400, 404)
+
+
+def test_profile_invalid_experience_level_rejected_422():
+    """Verify EP-05 rejects unsupported experience_level enum values."""
+    login = client.post("/api/v1/auth/login", json={
+        "email": "dara@example.com",
+        "password": "Password123!",
+    })
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    res = client.put("/api/v1/profile", headers=headers, json={"experience_level": "super_ceo_99"})
+    assert res.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "otp_payload",
+    [
+        {"email": "dara@example.com", "code": "abcdef", "purpose": "login_or_verify"},
+        {"email": "dara@example.com", "code": "1234567", "purpose": "login_or_verify"},
+    ],
+)
+def test_otp_verify_rejects_non_6digit_codes(otp_payload):
+    """Verify EP-15 rejects non-numeric or wrong-length OTP codes."""
+    res = client.post("/api/v1/auth/otp/verify", json=otp_payload)
+    assert res.status_code in (400, 422)

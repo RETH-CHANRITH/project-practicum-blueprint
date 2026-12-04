@@ -10,6 +10,7 @@ expands the query to match listings written in EITHER language.
 
 from __future__ import annotations
 
+import re
 from typing import List, Tuple
 
 # Bidirectional synonym groups: any match in a group expands to all terms in that group
@@ -47,10 +48,20 @@ _BILINGUAL_GROUPS: List[Tuple[str, ...]] = (
 )
 
 
+def _term_matches_query(term: str, low: str) -> bool:
+    """Match ASCII terms on word boundaries (avoiding 'it' inside 'hospitality'/'security')
+    and Khmer terms via substring containment (since Khmer has no inter-word spaces)."""
+    if term == low:
+        return True
+    if term.isascii():
+        return bool(re.search(rf"\b{re.escape(term)}\b", low))
+    return term in low
+
+
 def expand_bilingual_terms(raw_query: str) -> List[str]:
     """
     Return the original search string plus any cross-lingual Khmer/English
-    equivalents (deduplicated, capped at 8 terms for fast SQL OR filtering).
+    equivalents (exact-group priority first, deduplicated, capped at 10 terms).
     """
     cleaned = (raw_query or "").strip()
     if not cleaned:
@@ -60,16 +71,21 @@ def expand_bilingual_terms(raw_query: str) -> List[str]:
     terms: List[str] = [cleaned]
     seen = {low}
 
+    # Rank matching groups by longest matched term first (so compound Khmer terms like
+    # 'មីក្រូហិរញ្ញវត្ថុ' beat shorter substrings like 'ហិរញ្ញវត្ថុ')
+    scored_groups = []
     for group in _BILINGUAL_GROUPS:
-        matched = any(
-            (term in low) or (low in term and len(low) >= 3)
-            for term in group
-        )
-        if matched:
-            for alias in group:
-                if alias not in seen:
-                    seen.add(alias)
-                    terms.append(alias)
-                if len(terms) >= 8:
-                    return terms
+        matched_lens = [len(term) for term in group if _term_matches_query(term, low)]
+        if matched_lens:
+            scored_groups.append((max(matched_lens), low in group, group))
+
+    scored_groups.sort(key=lambda item: (item[1], item[0]), reverse=True)
+
+    for _, _, group in scored_groups:
+        for alias in group:
+            if alias not in seen:
+                seen.add(alias)
+                terms.append(alias)
+            if len(terms) >= 10:
+                return terms
     return terms

@@ -189,7 +189,7 @@ def clean_job_title(raw_title: Optional[str]) -> str:
     # Strip trailing boilerplate clauses (all 25 Cambodia provinces + common cities)
     t = re.sub(r"\s+to\s+join\s+(?:us|our|its|their|the)\b.*$", "", t, flags=re.IGNORECASE)
     t = re.sub(
-        r"\s+(?:based\s+)?in\s+(?:Phnom\s+Penh|Siem\s+Reap|Cambodia|Battambang|Sihanoukville|Preah\s+Sihanouk|Kandal|Kampot|Poipet|Pailin|Kratie|Svay\s+Rieng|Kampong\s+Cham|Kampong\s+Speu|Kampong\s+Thom|Kampong\s+Chhnang|Takeo|Prey\s+Veng|Pursat|Koh\s+Kong|Preah\s+Vihear|Mondulkiri|Ratanakiri|Stung\s+Treng|Kep|Oddar\s+Meanchey|Banteay\s+Meanchey|Tbong\s+Khmum)\b.*$",
+        r"\s+(?:based\s+)?in\s+(?:Phnom\s+Penh|Siem\s+Reap|Cambodia|Battambang|Sihanoukville|Preah\s+Sihanouk|Kandal|Kampot|Poipet|Pailin|Kratie|Svay\s+Rieng|Kampong\s+Cham|Kampong\s+Speu|Kampong\s+Thom|Kampong\s+Chhnang|Takeo|Prey\s+Veng|Pursat|Koh\s+Kong|Preah\s+Vihear|Mondulkiri|Ratanakiri|Stung\s+Treng|Kep|Oddar\s+Meanchey|Banteay\s+Meanchey|Tbo?ung\s+Khmum)\b.*$",
         "",
         t,
         flags=re.IGNORECASE,

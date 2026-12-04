@@ -89,8 +89,9 @@ SAMPLE_DETAIL_HTML_2 = """
 
 
 @pytest.fixture(autouse=True)
-def cleanup_linkedin_test_records():
-    """Remove synthetic LinkedInTestCorp records before and after each test."""
+def cleanup_linkedin_test_records(monkeypatch):
+    """Remove synthetic LinkedInTestCorp records and disable live external website enrichment during unit tests."""
+    monkeypatch.setattr(scraper_service, "enrich_companies_safely", lambda *a, **kw: None)
     def _clean():
         db = SessionLocal()
         try:

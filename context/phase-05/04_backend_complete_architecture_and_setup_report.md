@@ -174,7 +174,7 @@ docker exec jobmatch_postgres psql -U jobmatch_user -d jobmatch_db -c \
   "TRUNCATE TABLE users, profiles, profile_skills, raw_scraped_jobs, job_listings, job_skills, saved_jobs, email_otps, companies, company_aliases, sources, skills RESTART IDENTITY CASCADE;"
 python seed.py
 
-# Run the complete automated test suite (328 tests):
+# Run the complete automated test suite (5,144 tests):
 PYTHONPATH=. tests/venv/bin/pytest tests/ -v
 ```
 

@@ -55,7 +55,7 @@ def normalize_phone_digits(phone: Optional[str]) -> str:
     translated = (phone or "").translate(_KHMER_DIGITS_TRANS)
     digits = re.sub(r"\D", "", translated)
     if digits.startswith("855") and len(digits) >= 10:
-        digits = "0" + digits[3:]
+        digits = "0" + digits[3:].lstrip("0")
     return digits
 
 
@@ -105,7 +105,7 @@ def normalize_text_for_matching(text: Optional[str]) -> str:
     # Strip emojis and punctuation noise
     s = re.sub(r'[\[\]\(\)‼️🔴🟢🟡⚡💼📢📣🔔⭐🌟✨🎯💡🚀!]', ' ', str(text))
     # Strip common recruitment prefix noise
-    s = re.sub(r'^\s*(?:urgent|hiring|immediate|announcement|we\s+are\s+looking\s+for|vacancy|hot\s*job)\s*[:\-–\s]*', '', s, flags=re.IGNORECASE)
+    s = re.sub(r'^\s*(?:urgent|hiring|immediate|announcement|we\s+are\s+(?:looking\s+for|hiring)|vacancy|hot\s*job)\s*[:\-–\s]*', '', s, flags=re.IGNORECASE)
     # Strip site name suffixes (e.g. " - BongThom", " | JobNet")
     s = re.sub(r'\s*[-|–]\s*(?:BongThom|JobNet|CamboJob|Khmer24|Telegram|Careers|Jobs).*$', '', s, flags=re.IGNORECASE)
     # Standardize common cross-industry job abbreviations

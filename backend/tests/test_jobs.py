@@ -204,3 +204,44 @@ def test_saved_jobs_auth_and_not_found_guards():
     headers = {"Authorization": f"Bearer {token}"}
     assert client.post("/api/v1/saved-jobs/99999999", headers=headers).status_code == 404
 
+
+@pytest.mark.parametrize(
+    "expected_skill",
+    [
+        "Python",
+        "Flutter",
+        "PostgreSQL",
+        "Accounting",
+        "Digital Marketing",
+        "B2B Sales",
+        "English Communication",
+    ],
+)
+def test_skills_catalog_contains_multi_industry_core_skills(expected_skill):
+    """Verify EP-06 master skill catalog covers IT, Finance, Marketing, Sales, and Languages."""
+    res = client.get("/api/v1/skills")
+    assert res.status_code == 200
+    names = {s["name"].lower() for s in res.json()}
+    assert expected_skill.lower() in names
+
+
+def test_jobs_invalid_id_returns_422_and_limit_bounds_enforced():
+    """Verify EP-07/EP-08 reject malformed job IDs and out-of-range pagination limits."""
+    assert client.get("/api/v1/jobs/not-an-integer").status_code == 422
+    assert client.get("/api/v1/jobs", params={"limit": 0}).status_code == 422
+    assert client.get("/api/v1/jobs", params={"skip": -1}).status_code == 422
+
+
+def test_jobs_source_filter_returns_200():
+    """Verify EP-07 source query parameter filters cleanly without error."""
+    res = client.get("/api/v1/jobs", params={"source": "JobNet", "limit": 5})
+    assert res.status_code == 200
+    assert isinstance(res.json()["jobs"], list)
+
+
+def test_jobs_salary_min_filter_returns_200():
+    """Verify EP-07 salary_min filter works cleanly without server error."""
+    res = client.get("/api/v1/jobs", params={"salary_min": 500, "limit": 5})
+    assert res.status_code == 200
+    assert isinstance(res.json()["jobs"], list)
+

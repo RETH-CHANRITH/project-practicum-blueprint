@@ -200,15 +200,15 @@ def canonicalize_experience_level(
 
 
 _IT_CATEGORY_RE = re.compile(
-    r'\b(?:developer|developper|développeur|software|programmer|flutter|dart|react|python|typescript|javascript|backend|back-end|frontend|front-end|full[\s\-]?stack|java|devops|sysadmin|cyber\s*security|cybersecurity|ui/ux|ux/ui|ux\s+designer|ui\s+designer|figma|database|datenbank|data\s+warehouse|etl\s+developer|bi\s+developer|data\s+engineer(?:ing)?|data\s+scientist|data\s+analyst|data\s+and\s+knowledge\s+management|mobile\s+application|system\s+development|digital\s+systems?|principal\s+engineer|staff\s+engineer|ios|android|it\s+(?:support|specialist|supervisor|manager|officer)|network\s+(?:engineer|admin|administrator|security|architect)|ccna|cisco|coder)\b|អ្នកសរសេរកម្មវិធី|ព័ត៌មានវិទ្យា|អភិវឌ្ឍន៍កម្មវិធី',
+    r'\b(?:(?<!curriculum\s)developer|developper|développeur|software|programmer|flutter|dart|react|python|typescript|javascript|backend|back-end|frontend|front-end|full[\s\-]?stack|java|devops|cloud|kubernetes|docker|ci/cd|sysadmin|system\s+admin(?:istrator)?|cyber\s*security|cybersecurity|soc\s+analyst|penetration\s+testing|infosec|ui/ux|ux/ui|ux\s+designer|ui\s+designer|figma|database|datenbank|data\s+warehouse|etl\s+developer|bi\s+(?:developer|analyst)|data\s+engineer(?:ing)?|data\s+scien(?:ce|tist)|machine\s+learning|deep\s+learning|data\s+analyst|data\s+and\s+knowledge\s+management|mobile\s+application|system\s+development|digital\s+systems?|principal\s+engineer|staff\s+engineer|ios|android|it\s+(?:support|specialist|supervisor|manager|officer)|helpdesk|computer\s+technician|hardware\s+support|network\s+(?:engineer|admin|administrator|security|architect)|ccna|cisco|coder)\b|អ្នកសរសេរកម្មវិធី|ព័ត៌មានវិទ្យា|អភិវឌ្ឍន៍កម្មវិធី',
     re.IGNORECASE,
 )
 
 _IT_SUBCATEGORY_RULES = [
     ("Full Stack Development", re.compile(r'\b(?:full[\s\-]?stack)\b', re.IGNORECASE)),
+    ("Mobile Development", re.compile(r'\b(?:flutter|dart|android|ios|react\s+native|swift|kotlin|mobile\s+(?:application|app|developer|engineer))\b', re.IGNORECASE)),
     ("Frontend Development", re.compile(r'\b(?:frontend|front-end|react|vue|angular|html|css|typescript|javascript)\b', re.IGNORECASE)),
     ("Backend Development", re.compile(r'\b(?:backend|back-end|node\.?js|django|fastapi|laravel|golang|spring\s*boot|java|switch\s+officer)\b', re.IGNORECASE)),
-    ("Mobile Development", re.compile(r'\b(?:flutter|dart|android|ios|react\s+native|swift|kotlin|mobile\s+(?:application|app|developer|engineer))\b', re.IGNORECASE)),
     ("UI/UX Design", re.compile(r'\b(?:ui/ux|ux/ui|ui\s+designer|ux\s+designer|ui/ux\s+designer|figma)\b', re.IGNORECASE)),
     ("DevOps", re.compile(r'\b(?:devops|docker|kubernetes|aws|cloud|ci/cd)\b', re.IGNORECASE)),
     ("Data Science", re.compile(r'\b(?:data\s+scien(?:ce|tist)|machine\s+learning|deep\s+learning)\b', re.IGNORECASE)),
@@ -223,7 +223,7 @@ _CATEGORY_RULES = [
     ("Information Technology", _IT_CATEGORY_RE),
     ("Healthcare", re.compile(r'\b(?:nurse|doctor|pharmacist|medical|clinic|hospital|patient\s+care|lab\s+technician|dentist|dental|orthodontic|public\s+health)\b|ពេទ្យ|ទន្តបណ្ឌិត|ធ្មេញ|វេជ្ជបណ្ឌិត|គិលានុបដ្ឋាយិកា|ឱសថការី|សុខាភិបាល|មន្ទីរពេទ្យ', re.IGNORECASE)),
     ("Education", re.compile(r'\b(?:teacher|teaching|lecturer|instructor|curriculum|academic|tutor|ielts)\b|គ្រូបង្រៀន|បង្រៀន|សាស្ត្រាចារ្យ|អប់រំ', re.IGNORECASE)),
-    ("Banking", re.compile(r'\b(?:bank|branch\s+manager|relationship\s+manager|deposit\s+(?:support|officer|manager|specialist)|teller|loan\s+officer|credit\s+(?:officer|evaluation|analyst)|mfi|microfinance|switch\s+officer)\b|ធនាគារ|ឥណទាន|មន្ត្រីឥណទាន|បេឡា|មីក្រូហិរញ្ញវត្ថុ', re.IGNORECASE)),
+    ("Banking", re.compile(r'\b(?:bank|branch\s+manager|relationship\s+manager|deposit\s+(?:support|officer|manager|specialist)|teller|loan\s+officer|credit\s+(?:officer|evaluation|analyst|risk)|mfi|microfinance|switch\s+officer)\b|ធនាគារ|ឥណទាន|មន្ត្រីឥណទាន|បេឡា|មីក្រូហិរញ្ញវត្ថុ', re.IGNORECASE)),
     ("Finance & Accounting", re.compile(r'\b(?:accountant|accounting|audit|auditor|tax(?:ation)?|bookkeeper|finance|financial|cost\s+and\s+planning)\b|គណនេយ្យ|គណនេយ្យករ|ហិរញ្ញវត្ថុ|សវនកម្ម|ពន្ធដារ', re.IGNORECASE)),
     ("Hospitality & Tourism", re.compile(r'\b(?:hotel|resort|front\s+desk|f&b|tourist|tourism|waiter|chef|barista|housekeeping|housekeeper|room\s+attendant|salon)\b|សណ្ឋាគារ|ទេសចរណ៍|ចុងភៅ|មេចុងភៅ|ភោជនីយដ្ឋាន|រត់តុ|អ្នកនៅតាមផ្ទះ|ថែរក្សាផ្ទះ', re.IGNORECASE)),
     ("Engineering", re.compile(r'\b(?:civil\s+engineer|electrical\s+engineer|mechanical|qs\s+engineer|quantity\s+surveyor|site\s+engineer|engineering|architect|autocad|construction|surveyor|maintenance\s+technician|hydropower|duty\s+operator|production\s+manager|manufacturing|factory\s+(?:manager|supervisor))\b|វិស្វករ|វិស្វកម្ម|ស្ថាបត្យករ|សំណង់|ជាងម៉ាស៊ីន', re.IGNORECASE)),

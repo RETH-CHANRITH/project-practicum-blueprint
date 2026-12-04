@@ -79,13 +79,24 @@ class TestAdminScrapeEP13:
         assert res.status_code == 401, res.text
 
     def test_admin_can_scrape_telegram_channel(self):
-        """Admin successfully scrapes a Telegram channel."""
+        """Admin successfully triggers EP-13 Telegram channel scrape (mocked network for fast deterministic CI)."""
+        from unittest.mock import patch
+
         token = _login(ADMIN_EMAIL, ADMIN_PASSWORD)
-        res = client.post(
-            "/api/v1/admin/scrape",
-            headers=_headers(token),
-            json={"source": "https://t.me/s/internshipscambodia"}
-        )
+        mocked_result = {
+            "status": "success",
+            "new_jobs_added": 2,
+            "duplicates_skipped": 3,
+            "total_jobs": 218,
+            "channel": "internshipscambodia",
+        }
+        with patch("app.api.admin.scrape_and_ingest_telegram", return_value=mocked_result) as mock_scrape:
+            res = client.post(
+                "/api/v1/admin/scrape",
+                headers=_headers(token),
+                json={"source": "https://t.me/s/internshipscambodia"}
+            )
+            mock_scrape.assert_called_once()
         assert res.status_code == 200, res.text
         data = res.json()
         assert data["status"] == "success"

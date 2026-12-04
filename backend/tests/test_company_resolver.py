@@ -157,3 +157,61 @@ def test_resolve_company_auto_create_false_returns_none(db_session):
     assert is_new is False
     assert db_session.query(Company).count() == 0
 
+
+@pytest.mark.parametrize(
+    "raw_a,raw_b",
+    [
+        ("ACLEDA Bank", "ACLEDA Bank Plc."),
+        ("Canadia Bank", "Canadia Bank (Cambodia) Plc"),
+        ("Chip Mong Group", "Chip Mong Group Co., Ltd."),
+        ("Cellcard", "Cellcard Cambodia Ltd."),
+        ("Metfone", "Metfone Co., Ltd"),
+        ("Wing Bank", "Wing Bank (Cambodia) Plc."),
+        ("KB PRASAC Bank", "KB PRASAC Bank Plc."),
+        ("Phillip Bank", "Phillip Bank Plc."),
+    ],
+)
+def test_resolve_company_legal_suffix_variants_merge_to_one_entity(db_session, raw_a, raw_b):
+    """Verify legal corporate suffix variations resolve to the exact same canonical company ID."""
+    c1, new1 = resolve_company(db=db_session, raw_company_name=raw_a)
+    db_session.commit()
+    assert new1 is True
+
+    c2, new2 = resolve_company(db=db_session, raw_company_name=raw_b)
+    assert new2 is False
+    assert c2.id == c1.id
+
+
+@pytest.mark.parametrize(
+    "name_a,name_b",
+    [
+        ("ABA Bank", "ACLEDA Bank"),
+        ("Smart Axiata", "Cellcard"),
+        ("Phillip Bank", "Wing Bank"),
+        ("Chip Mong Land", "Borey Peng Huoth"),
+    ],
+)
+def test_resolve_company_distinct_employers_never_falsely_merged(db_session, name_a, name_b):
+    """Verify distinct Cambodian employers stay separate canonical entities."""
+    c1, _ = resolve_company(db=db_session, raw_company_name=name_a)
+    db_session.commit()
+    c2, new2 = resolve_company(db=db_session, raw_company_name=name_b)
+    db_session.commit()
+    assert new2 is True
+    assert c1.id != c2.id
+
+
+@pytest.mark.parametrize(
+    "raw_name,expected_slug",
+    [
+        ("KB PRASAC Bank", "kb-prasac-bank"),
+        ("E-Money Payment Solutions", "e-money-payment-solutions"),
+        ("Sathapana Bank Plc.", "sathapana-bank-plc"),
+        ("   Spaces   Everywhere   ", "spaces-everywhere"),
+        ("!!!", "company"),
+    ],
+)
+def test_generate_company_slug_edge_cases(raw_name, expected_slug):
+    """Verify URL slug generation handles punctuation, hyphens, spaces, and symbol-only inputs."""
+    assert generate_company_slug(raw_name) == expected_slug
+
