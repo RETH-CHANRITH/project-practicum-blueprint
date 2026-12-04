@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 from main import app
 
@@ -54,4 +55,40 @@ def test_jobs_contain_source_id():
     assert len(jobs) > 0
     # Every job should have source_id key
     assert "source_id" in jobs[0]
+
+
+@pytest.mark.parametrize(
+    "expected_code",
+    ["internships_cambodia", "bongthom", "linkedin", "jobnet"],
+)
+def test_core_recruitment_sources_seeded(expected_code):
+    """Verify core Cambodian recruitment sources exist in the dynamic sources registry."""
+    res = client.get("/api/v1/sources")
+    assert res.status_code == 200
+    codes = {s["code"] for s in res.json()}
+    assert expected_code in codes
+
+
+def test_sources_active_filter_and_valid_urls():
+    """Verify active_only filter returns only active sources with valid http(s) URLs."""
+    res = client.get("/api/v1/sources", params={"is_active": True})
+    assert res.status_code == 200
+    items = res.json()
+    assert len(items) >= 5
+    for src in items:
+        assert src["is_active"] is True
+        assert src["url"].startswith(("http://", "https://"))
+
+
+def test_sources_unknown_platform_returns_empty_list():
+    """Verify filtering sources by a non-existent platform_type returns [] safely."""
+    res = client.get("/api/v1/sources", params={"platform_type": "nonexistent_platform"})
+    assert res.status_code == 200
+    assert res.json() == []
+
+
+def test_sources_invalid_id_type_returns_422():
+    """Verify non-integer source ID returns 422 validation error."""
+    res = client.get("/api/v1/sources/not-an-int")
+    assert res.status_code == 422
 

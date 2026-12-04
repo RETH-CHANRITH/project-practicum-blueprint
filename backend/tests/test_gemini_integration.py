@@ -1,4 +1,5 @@
 from unittest.mock import MagicMock, patch
+import pytest
 from fastapi.testclient import TestClient
 
 from main import app
@@ -140,3 +141,48 @@ def test_ep21_chat_auth_validation_online_and_offline_fallback():
         assert fb["source"] == "fallback"
         assert fb["used_job_id"] == sample_job_id
         assert "JobMatch" in fb["reply"]
+
+
+def test_gemini_client_disabled_when_env_flag_false_or_key_empty():
+    """Verify is_gemini_configured returns False safely when disabled or key missing."""
+    from app.core.config import settings
+    with patch.dict("os.environ", {"GEMINI_ENABLED": "false", "GEMINI_API_KEY": "some-key"}):
+        assert gemini_client.is_gemini_configured() is False
+    with patch.dict("os.environ", {"GEMINI_ENABLED": "true", "GEMINI_API_KEY": ""}), \
+         patch.object(settings, "GEMINI_API_KEY", ""):
+        assert gemini_client.is_gemini_configured() is False
+
+
+@pytest.mark.parametrize(
+    "teaser_line,expected",
+    [
+        ("to join our team", True),
+        ("We are hiring!", True),
+        ("Senior Python Backend Developer", False),
+        ("Branch Manager", False),
+    ],
+)
+def test_teaser_or_header_detection_cases(teaser_line, expected):
+    """Verify scraper distinguishes teaser headers from real job titles."""
+    assert _is_teaser_or_header(teaser_line) is expected
+
+
+@pytest.mark.parametrize(
+    "prompt_msg",
+    [
+        "What skills should I learn to get hired faster?",
+        "Which jobs in Phnom Penh match my profile?",
+        "តើខ្ញុំគួររៀនជំនាញអ្វីបន្ថែមដើម្បីរកការងារ?",
+        "How can I prepare for a Flutter developer interview?",
+    ],
+)
+def test_ep21_chat_bilingual_offline_fallback_prompts(prompt_msg):
+    """Verify EP-21 returns helpful bilingual responses offline via MiniLM fallback without crashing."""
+    token = _login_candidate()
+    headers = {"Authorization": f"Bearer {token}"}
+    with patch("app.services.chat_service.is_gemini_configured", return_value=False):
+        res = client.post("/api/v1/chat", headers=headers, json={"message": prompt_msg})
+        assert res.status_code == 200, res.text
+        body = res.json()
+        assert body["source"] == "fallback"
+        assert isinstance(body["reply"], str) and len(body["reply"]) > 20

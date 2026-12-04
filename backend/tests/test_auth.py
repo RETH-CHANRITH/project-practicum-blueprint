@@ -3,6 +3,7 @@ import hmac
 import time
 import uuid
 from types import SimpleNamespace
+import pytest
 from fastapi.testclient import TestClient
 from main import app
 from app.core.config import settings
@@ -478,3 +479,53 @@ def test_forgot_password_social_without_email():
     })
     assert res.status_code == 400
     assert "Telegram" in res.json()["detail"]["error"]["message"]
+
+
+@pytest.mark.parametrize(
+    "bad_payload",
+    [
+        {"email": "invalid-email", "password": "Password123!"},
+        {"email": "shortpass@example.com", "password": "123"},
+        {"email": "", "password": "Password123!"},
+    ],
+)
+def test_register_validation_rejects_bad_inputs(bad_payload):
+    """Verify EP-02 registration rejects invalid emails and weak/short passwords (422)."""
+    res = client.post("/api/v1/auth/register", json=bad_payload)
+    assert res.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "login_payload",
+    [
+        {"email": "dara@example.com", "password": "WrongPassword999!"},
+        {"email": "nobody_exists_999@example.com", "password": "Password123!"},
+        {"identifier": "+85512000000", "password": "Password123!"},
+    ],
+)
+def test_login_rejects_invalid_credentials_401(login_payload):
+    """Verify EP-03 login returns 401 Unauthorized for wrong password or unknown account."""
+    res = client.post("/api/v1/auth/login", json=login_payload)
+    assert res.status_code == 401
+
+
+def test_duplicate_email_registration_returns_409():
+    """Verify EP-02 rejects registering an already-existing email address."""
+    res = client.post("/api/v1/auth/register", json={
+        "email": "dara@example.com",
+        "password": "Password123!",
+    })
+    assert res.status_code in (400, 409)
+
+
+def test_profile_update_rejects_negative_salary_and_unauthenticated():
+    """Verify EP-05 enforces auth (401) and rejects negative expected_salary (422)."""
+    assert client.put("/api/v1/profile", json={"full_name": "Anon"}).status_code == 401
+
+    login = client.post("/api/v1/auth/login", json={
+        "email": "dara@example.com",
+        "password": "Password123!",
+    })
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    bad = client.put("/api/v1/profile", headers=headers, json={"expected_salary": -500})
+    assert bad.status_code == 422

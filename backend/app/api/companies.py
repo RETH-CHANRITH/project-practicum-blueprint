@@ -15,6 +15,7 @@ from app.schemas.schemas import (
     JobItemResponse
 )
 from app.services.company_resolver import resolve_company, normalize_company_name
+from app.services.job_cleaner import clean_company_name
 
 router = APIRouter(prefix="/companies", tags=["Companies"])
 
@@ -129,7 +130,7 @@ def resolve_company_name_endpoint(
 ):
     """Utility endpoint to test and execute 4-tier company entity resolution."""
     raw = (payload.raw_name or payload.company or payload.name or "ABA Bank (Cambodia) Plc.").strip()
-    norm = normalize_company_name(raw)
+    norm = normalize_company_name(clean_company_name(raw))
 
     comp, is_new = resolve_company(
         db=db,
@@ -143,7 +144,7 @@ def resolve_company_name_endpoint(
         comp_resp = CompanyResponse.model_validate(comp)
         return CompanyResolveResponse(
             raw_name=raw,
-            normalized_name=norm,
+            normalized_name=comp.normalized_name or norm,
             resolved=True,
             is_new=is_new,
             company=comp_resp

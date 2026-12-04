@@ -1,6 +1,12 @@
 import pytest
 from unittest.mock import patch, MagicMock
-from app.services.job_classifier import rule_based_classify, classify_job
+from app.services.job_classifier import (
+    rule_based_classify,
+    classify_job,
+    normalize_work_arrangement,
+    normalize_job_type,
+    canonicalize_experience_level,
+)
 from fastapi.testclient import TestClient
 from main import app
 
@@ -281,4 +287,108 @@ def test_classify_job_gemini_rescue_and_offline_safety():
             )
             assert offline_res["job_category"] == "Unknown"
             assert offline_res["classification_source"] == "rule"
+
+
+@pytest.mark.parametrize(
+    "title,description,company,expected_category",
+    [
+        ("Senior Python Backend Developer", "Build FastAPI REST APIs and PostgreSQL services.", "Tech KH", "Information Technology"),
+        ("Registered Nurse", "Provide hospital patient care and clinical support.", "Calmette Clinic", "Healthcare"),
+        ("IELTS English Teacher", "Teach academic English classes and prepare curriculum.", "ACE Cambodia", "Education"),
+        ("Branch Manager", "Lead commercial banking branch growth and loan portfolio.", "Phillip Bank", "Banking"),
+        ("Senior Deposit Support Officer", "Manage retail bank deposit operations and client accounts.", "KB PRASAC Bank", "Banking"),
+        ("Tax Accountant", "Prepare monthly tax filing, bookkeeping, and financial audit reports.", "KPMG Cambodia", "Finance & Accounting"),
+        ("Hotel Front Desk Receptionist", "Welcome hotel guests, manage resort check-ins and F&B coordination.", "Sokha Hotel", "Hospitality & Tourism"),
+        ("Civil Site Engineer", "Supervise building construction site and review AutoCAD drawings.", "Chip Mong", "Engineering"),
+        ("Production Manager", "Lead factory manufacturing line output and industrial QA.", "Cambodia Factory", "Engineering"),
+        ("Warehouse & Inventory Officer", "Coordinate shipping, freight logistics, and stock procurement.", "DHL Cambodia", "Logistics & Supply Chain"),
+        ("Digital Marketing Executive", "Manage Facebook ads, SEO content, and brand campaigns.", "Cellcard", "Marketing"),
+        ("Outdoor Sales Executive", "Drive B2B sales targets, lead generation, and client acquisitions.", "Smart Axiata", "Sales"),
+        ("HR Recruitment Officer", "Manage talent acquisition, interviews, and monthly payroll.", "Wing Bank", "Human Resources"),
+        ("Call Center Customer Support", "Handle customer service tickets and client care inquiries.", "Metfone", "Customer Service"),
+        ("Executive Administrative Assistant", "Manage office reception, document control, and executive calendar.", "UN Office", "Administration"),
+        ("អ្នកសរសេរកម្មវិធី", "អភិវឌ្ឍន៍កម្មវិធីទូរស័ព្ទ និងគេហទំព័រ", "ក្រុមហ៊ុនបច្ចេកវិទ្យា", "Information Technology"),
+        ("មន្ត្រីឥណទាន", "វាយតម្លៃឥណទាន និងប្រាក់កម្ចីនៅធនាគារ", "ធនាគារកម្ពុជា", "Banking"),
+        ("បុគ្គលិកលក់", "ជម្រុញការលក់ផលិតផល និងស្វែងរកអតិថិជនថ្មី", "ក្រុមហ៊ុនពាណិជ្ជកម្ម", "Sales"),
+    ],
+)
+def test_rule_based_all_industry_categories(title, description, company, expected_category):
+    """Verify high-precision title-first classification across all core English & Khmer categories."""
+    res = rule_based_classify(title=title, description=description, company=company)
+    assert res["job_category"] == expected_category
+    assert res["classification_source"] == "rule"
+    assert res["classification_confidence"] >= 0.70
+
+
+@pytest.mark.parametrize(
+    "title,description,expected_subcat",
+    [
+        ("Full Stack Web Developer", "Build React and Node.js apps.", "Full Stack Development"),
+        ("Frontend React Engineer", "TypeScript, HTML, CSS UI components.", "Frontend Development"),
+        ("Backend FastAPI Developer", "Python APIs, Django, and microservices.", "Backend Development"),
+        ("Flutter Mobile Developer", "Android and iOS apps in Dart and Flutter.", "Mobile Development"),
+        ("Senior UI/UX Designer", "Wireframing and prototyping in Figma.", "UI/UX Design"),
+        ("DevOps Cloud Engineer", "Manage Docker, Kubernetes, CI/CD, and AWS.", "DevOps"),
+        ("Machine Learning Data Scientist", "Train deep learning and predictive models.", "Data Science"),
+        ("Data Warehouse Administration Officer", "SQL analytics, Power BI, and ETL reporting.", "Data Analysis"),
+        ("Cybersecurity SOC Analyst", "Penetration testing and infosec audits.", "Cybersecurity"),
+        ("IT Support Technician", "Office hardware troubleshooting and helpdesk.", "IT Support"),
+        ("Network Administrator (CCNA)", "Configure Cisco routers, switches, and servers.", "Network Administration"),
+    ],
+)
+def test_rule_based_it_subcategories(title, description, expected_subcat):
+    """Verify all 11 IT subcategories are accurately resolved."""
+    res = rule_based_classify(title=title, description=description, company="Cambodia Tech")
+    assert res["job_category"] == "Information Technology"
+    assert res["job_subcategory"] == expected_subcat
+
+
+@pytest.mark.parametrize(
+    "raw_val,title,text,expected",
+    [
+        (None, "Backend Developer", "100% remote / work from home allowed.", "remote"),
+        (None, "Product Designer", "Hybrid schedule: 2 days home, 3 days office.", "hybrid"),
+        (None, "Accountant", "On-site at our Phnom Penh headquarters.", "on-site"),
+        (None, "Developer", "អាចធ្វើការពីផ្ទះបានពេញម៉ោង", "remote"),
+        (None, "Designer", "ធ្វើការបែបចម្រុះ", "hybrid"),
+        (None, "Staff", "ធ្វើការនៅការិយាល័យ", "on-site"),
+    ],
+)
+def test_normalize_work_arrangement_bilingual(raw_val, title, text, expected):
+    """Verify bilingual work arrangement detection (Remote/Hybrid/On-site)."""
+    assert normalize_work_arrangement(raw_val=raw_val, title=title, text=text) == expected
+
+
+@pytest.mark.parametrize(
+    "title,text,expected",
+    [
+        ("Software Engineer", "Full-time permanent role in Phnom Penh.", "full_time"),
+        ("Part-Time Barista", "Flexible part time weekend shift.", "part_time"),
+        ("Freelance Graphic Designer", "Project-based freelance branding work.", "freelance"),
+        ("Contract Civil Engineer", "6-month contract assignment.", "contract"),
+        ("Flutter Intern", "Paid student internship program.", "internship"),
+        ("Internal Audit Officer", "Conduct internal compliance checks for International Bank.", "full_time"),
+    ],
+)
+def test_normalize_job_type_and_false_intern_guard(title, text, expected):
+    """Verify snake_case job_type normalization without false 'internal'/'international' intern hits."""
+    assert normalize_job_type(title=title, text=text) == expected
+
+
+@pytest.mark.parametrize(
+    "level_raw,title,expected",
+    [
+        ("Internship", "IT Intern", "internship"),
+        ("Entry-level", "Fresh Graduate Accountant", "entry"),
+        ("Junior", "Junior QA Tester", "junior"),
+        ("Mid-level", "Mid-level Backend Developer", "mid"),
+        ("Senior", "Senior Solutions Architect", "senior"),
+        ("Manager", "Engineering Manager", "manager"),
+        ("Director", "Director of Finance", "manager"),
+        (None, "Assistant to the General Manager", "junior"),
+    ],
+)
+def test_canonicalize_experience_level_matrix(level_raw, title, expected):
+    """Verify canonical lowercase API filter tokens across all seniority levels."""
+    assert canonicalize_experience_level(level_raw=level_raw, title=title) == expected
 

@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 from main import app
 
@@ -131,4 +132,75 @@ def test_job_ingest_api_flow():
             db.commit()
         finally:
             db.close()
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["developer", "accountant", "bank", "sales", "គណនេយ្យ", "ភ្នំពេញ"],
+)
+def test_job_bilingual_search_queries_return_200(query):
+    """Verify EP-07 bilingual Khmer & English search returns valid paginated responses."""
+    res = client.get("/api/v1/jobs", params={"search": query, "limit": 5})
+    assert res.status_code == 200
+    body = res.json()
+    assert "total" in body and "jobs" in body
+    assert isinstance(body["jobs"], list)
+    assert len(body["jobs"]) <= 5
+
+
+@pytest.mark.parametrize(
+    "category",
+    [
+        "Information Technology",
+        "Banking",
+        "Finance & Accounting",
+        "Sales",
+        "Marketing",
+        "Engineering",
+        "Administration",
+    ],
+)
+def test_job_filter_by_category(category):
+    """Verify EP-07 job_category filter strictly returns matching category records."""
+    res = client.get("/api/v1/jobs", params={"job_category": category, "limit": 5})
+    assert res.status_code == 200
+    for job in res.json()["jobs"]:
+        assert job["job_category"] == category
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"location": "Phnom Penh", "limit": 5},
+        {"experience_level": "senior", "limit": 5},
+        {"experience_level": "junior", "limit": 5},
+        {"job_type": "full_time", "limit": 5},
+        {"work_arrangement": "on-site", "limit": 5},
+        {"limit": 3, "skip": 0},
+        {"limit": 3, "skip": 3},
+    ],
+)
+def test_job_discovery_filters_and_pagination(params):
+    """Verify EP-07 location, experience_level, job_type, work_arrangement, and pagination."""
+    res = client.get("/api/v1/jobs", params=params)
+    assert res.status_code == 200
+    body = res.json()
+    assert len(body["jobs"]) <= params["limit"]
+    for job in body["jobs"]:
+        assert job.get("duplicate_of") is None
+
+
+def test_saved_jobs_auth_and_not_found_guards():
+    """Verify bookmarking endpoints enforce authentication (401) and reject unknown job IDs (404)."""
+    assert client.get("/api/v1/saved-jobs").status_code == 401
+    assert client.post("/api/v1/saved-jobs/1").status_code == 401
+    assert client.delete("/api/v1/saved-jobs/1").status_code == 401
+
+    login_res = client.post("/api/v1/auth/login", json={
+        "email": "dara@example.com",
+        "password": "Password123!"
+    })
+    token = login_res.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    assert client.post("/api/v1/saved-jobs/99999999", headers=headers).status_code == 404
 

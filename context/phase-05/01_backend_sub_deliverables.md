@@ -48,7 +48,7 @@
 | Create tables & run seeds | `cd backend && python seed.py` |
 | Reset the database | `docker compose down -v && docker compose up -d db && cd backend && alembic upgrade head && python seed.py` |
 | Start the API on port 8000 | `cd backend && uvicorn main:app --reload --port 8000` |
-| Run the API test collection | `PYTHONPATH=. tests/venv/bin/pytest tests/ -v` (117 tests) |
+| Run the API test collection | `PYTHONPATH=. tests/venv/bin/pytest tests/ -v` (328 tests) |
 | Check health endpoint | `curl http://localhost:8000/api/v1/health` |
 
 ### Seeded Test Accounts (Local Testing Only):

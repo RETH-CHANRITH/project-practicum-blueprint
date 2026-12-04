@@ -1,6 +1,7 @@
 import pytest
 from app.services.scraper import _normalize_location, _parse_salary_from_text
 from app.services.job_classifier import rule_based_classify
+from app.services.job_cleaner import clean_job_title, clean_company_name, clean_location
 from app.services.matching_engine import normalize_skill
 from app.services.dedup_manager import normalize_text_for_matching, normalize_phone_digits
 
@@ -180,4 +181,100 @@ def test_cross_industry_job_title_normalization():
     assert "teacher" in normalize_text_for_matching("គ្រូបង្រៀនភាសាខ្មែរ")
     assert normalize_phone_digits("០១២ ៣៤៥ ៦៧៨") == "012345678"
     assert normalize_phone_digits("+៨៥៥ ៧១៧ ៨៣១ ៨០០") == "0717831800"
+
+
+@pytest.mark.parametrize(
+    "raw_loc,expected",
+    [
+        ("Phnom Penh", "Phnom Penh, Cambodia"),
+        ("រាជធានីភ្នំពេញ", "Phnom Penh, Cambodia"),
+        ("Kandal Province", "Kandal, Cambodia"),
+        ("ខេត្តកំពត", "Kampot, Cambodia"),
+        ("Kampong Speu industrial zone", "Kampong Speu, Cambodia"),
+        ("ខេត្តកំពង់ធំ", "Kampong Thom, Cambodia"),
+        ("Kampong Chhnang branch", "Kampong Chhnang, Cambodia"),
+        ("ខេត្តតាកែវ", "Takeo, Cambodia"),
+        ("Prey Veng office", "Prey Veng, Cambodia"),
+        ("ខេត្តពោធិ៍សាត់", "Pursat, Cambodia"),
+        ("Kratie regional branch", "Kratie, Cambodia"),
+        ("ខេត្តព្រះវិហារ", "Preah Vihear, Cambodia"),
+        ("Ratanakiri project site", "Ratanakiri, Cambodia"),
+        ("ខេត្តស្ទឹងត្រែង", "Stung Treng, Cambodia"),
+        ("Kep coastal resort", "Kep, Cambodia"),
+        ("Pailin border branch", "Pailin, Cambodia"),
+        ("Oddar Meanchey office", "Oddar Meanchey, Cambodia"),
+        ("Tboung Khmum branch", "Tboung Khmum, Cambodia"),
+    ],
+)
+def test_cambodia_provinces_bilingual_matrix(raw_loc, expected):
+    """Verify province-by-province bilingual normalization across Cambodia."""
+    assert _normalize_location(raw_loc) == expected
+
+
+@pytest.mark.parametrize(
+    "raw_text,exp_min,exp_max,exp_curr,exp_period,exp_neg",
+    [
+        ("Salary: $450 - $700 / month", 450.0, 700.0, "USD", "monthly", False),
+        ("Salary: $1,200 - $1,800 per month", 1200.0, 1800.0, "USD", "monthly", False),
+        ("Salary: $800/month", 800.0, 800.0, "USD", "monthly", False),
+        ("ប្រាក់ខែ ៥០០$ - ៨០០$ ក្នុងមួយខែ", 500.0, 800.0, "USD", "monthly", False),
+        ("ប្រាក់ខែ: ១,០០០,០០០ រៀល / ខែ", 1000000.0, 1000000.0, "KHR", "monthly", False),
+        ("Wage: $2.00 - $3.50 / hr", 2.0, 3.5, "USD", "hourly", False),
+        ("Daily allowance: $20 / day", 20.0, 20.0, "USD", "daily", False),
+        ("Salary: Negotiable (ចរចា)", None, None, "USD", "monthly", True),
+    ],
+)
+def test_salary_parsing_bilingual_matrix(raw_text, exp_min, exp_max, exp_curr, exp_period, exp_neg):
+    """Verify exact salary bounds, currency, period, and negotiability across formats."""
+    s_min, s_max, s_curr, s_period, is_neg = _parse_salary_from_text(raw_text)
+    assert s_min == exp_min
+    assert s_max == exp_max
+    assert s_curr == exp_curr
+    assert s_period == exp_period
+    assert is_neg is exp_neg
+
+
+@pytest.mark.parametrize(
+    "raw_title,expected",
+    [
+        ("URGENT! Senior Flutter Developer", "Senior Flutter Developer"),
+        ("[Phnom Penh] Backend Python Engineer", "Backend Python Engineer"),
+        ("IT Supervisor ( Urgent) in Kratie", "IT Supervisor"),
+        ("Production Manager in Svay Rieng", "Production Manager"),
+        ("Bid Manager (M/F)", "Bid Manager"),
+        ("1. Marketing Executive (2 positions)", "Marketing Executive"),
+        ("We are hiring: Accountant in Battambang", "Accountant"),
+    ],
+)
+def test_clean_job_title_noise_stripping(raw_title, expected):
+    """Verify title cleaner removes urgency banners, numbering, headcount, and province suffixes."""
+    assert clean_job_title(raw_title) == expected
+
+
+@pytest.mark.parametrize(
+    "raw_company,expected",
+    [
+        ("Phillip Bank, Doun Penh | Phnom Penh", "Phillip Bank"),
+        ("KB PRASAC Bank, Chamkar Mon | Phnom Penh", "KB PRASAC Bank"),
+        ("ABA Bank,\r\n ", "ABA Bank"),
+        ("K.P CEMENT INDUSTRY CO., LTD", "K.P CEMENT INDUSTRY CO., LTD"),
+        ("", "Cambodia Hiring Organization"),
+    ],
+)
+def test_clean_company_name_normalization(raw_company, expected):
+    """Verify employer name cleaner strips CR/LF, trailing punctuation, and JobNet location suffixes."""
+    assert clean_company_name(raw_company) == expected
+
+
+@pytest.mark.parametrize(
+    "raw_loc,expected",
+    [
+        ("Phnom Penh, Phnom Penh, Cambodia", "Phnom Penh, Cambodia"),
+        ("Siem Reap, Cambodia", "Siem Reap, Cambodia"),
+        ("", "Phnom Penh, Cambodia"),
+    ],
+)
+def test_clean_location_deduplication(raw_loc, expected):
+    """Verify clean_location deduplicates repeated city segments cleanly."""
+    assert clean_location(raw_loc) == expected
 

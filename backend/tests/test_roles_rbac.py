@@ -146,3 +146,55 @@ def test_no_employer_role_and_zero_employer_portal():
     finally:
         db.close()
 
+
+@pytest.mark.parametrize(
+    "method,path",
+    [
+        ("GET", "/api/v1/profile"),
+        ("GET", "/api/v1/recommendations"),
+        ("GET", "/api/v1/saved-jobs"),
+        ("GET", "/api/v1/admin/stats"),
+        ("POST", "/api/v1/admin/scrape"),
+        ("GET", "/api/v1/admin/raw-jobs"),
+        ("POST", "/api/v1/admin/raw-jobs/process"),
+    ],
+)
+def test_protected_endpoints_reject_unauthenticated_401(method, path):
+    """Verify all candidate-protected and admin-protected endpoints return 401 without JWT."""
+    res = client.request(method, path)
+    assert res.status_code == 401
+
+
+@pytest.mark.parametrize(
+    "method,path,payload",
+    [
+        ("GET", "/api/v1/admin/stats", None),
+        ("POST", "/api/v1/admin/scrape", {"source": "khmer24"}),
+        ("GET", "/api/v1/admin/raw-jobs", None),
+        ("POST", "/api/v1/admin/raw-jobs/process", {"limit": 5}),
+    ],
+)
+def test_candidate_blocked_from_all_admin_endpoints_403(method, path, payload):
+    """Verify a standard candidate JWT receives 403 Forbidden on every admin route."""
+    login = client.post("/api/v1/auth/login", json={
+        "email": "dara@example.com",
+        "password": "Password123!"
+    })
+    assert login.status_code == 200
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    res = client.request(method, path, headers=headers, json=payload)
+    assert res.status_code == 403
+
+
+def test_tampered_jwt_rejected_and_zero_employer_users_in_db():
+    """Verify invalid JWTs return 401 and DB enforces strictly two roles ('user', 'admin')."""
+    bad = client.get("/api/v1/profile", headers={"Authorization": "Bearer invalid.jwt.token"})
+    assert bad.status_code == 401
+
+    db = SessionLocal()
+    try:
+        invalid_roles = db.query(User).filter(~User.role.in_(["user", "admin"])).count()
+        assert invalid_roles == 0
+    finally:
+        db.close()
+

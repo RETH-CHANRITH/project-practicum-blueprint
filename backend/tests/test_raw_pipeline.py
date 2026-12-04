@@ -15,9 +15,21 @@ from main import app
 from app.core.database import SessionLocal
 from app.models.models import Company, JobListing, RawScrapedJob
 from app.services.job_classifier import classify_job
-from app.services.job_cleaner import clean_company_name, clean_job_title
+from app.services.job_cleaner import (
+    clean_company_name,
+    clean_job_title,
+    is_non_job_post,
+    recover_title_from_description,
+)
 from app.services.raw_processor import process_pending_raw_jobs
-from app.services.raw_staging import stage_raw_job
+from app.services.raw_staging import (
+    compute_raw_content_hash,
+    mark_raw_job_failed,
+    mark_raw_job_processed,
+    mark_raw_job_rejected,
+    normalize_source_platform,
+    stage_raw_job,
+)
 from app.services.scraper import scrape_and_ingest_web_url
 
 client = TestClient(app)
@@ -382,3 +394,269 @@ def test_stage1_only_web_scrape_decoupled_from_stage2():
         assert gold_job.job_subcategory == "Data Analysis"
     finally:
         db.close()
+
+
+@pytest.mark.parametrize(
+    "raw_platform,expected",
+    [
+        ("telegram", "telegram"),
+        ("Telegram Channel", "telegram"),
+        ("bongthom", "bongthom"),
+        ("BongThom.com", "bongthom"),
+        ("linkedin", "linkedin"),
+        ("JobNet.com.kh", "jobnet"),
+        ("khmer24", "khmer24"),
+        ("cambojob", "cambojob"),
+        ("custom_career_site", "web"),
+    ],
+)
+def test_normalize_source_platform_mapping(raw_platform, expected):
+    """Verify every platform label normalizes to one of the 7 DB-allowed enum values."""
+    assert normalize_source_platform(raw_platform) == expected
+
+
+def test_compute_raw_content_hash_determinism_and_whitespace_invariance():
+    """Verify SHA-256 content hash is 64 hex chars, deterministic, and trims outer whitespace."""
+    h1 = compute_raw_content_hash("telegram", "msg_1", "https://t.me/ch1/1", "  Hiring now in Phnom Penh  ")
+    h2 = compute_raw_content_hash("Telegram Channel", " msg_1 ", "https://t.me/ch1/1", "Hiring now in Phnom Penh")
+    h3 = compute_raw_content_hash("telegram", "msg_2", "https://t.me/ch1/2", "Hiring now in Phnom Penh")
+    assert len(h1) == 64
+    assert h1 == h2
+    assert h1 != h3
+
+
+def test_db_check_constraint_rejects_blank_raw_text_and_duplicate_hash():
+    """PostgreSQL must reject whitespace-only raw_text and duplicate content_hash rows."""
+    db = SessionLocal()
+    try:
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(RawScrapedJob(
+                    source_platform="telegram",
+                    source_name=f"blank_{TEST_MARKER}",
+                    raw_text="     ",
+                    content_hash=f"blank_txt_{TEST_MARKER}".ljust(64, "0")[:64],
+                    processing_status="pending",
+                ))
+                db.flush()
+
+        dup_hash = f"dup_hash_{TEST_MARKER}".ljust(64, "a")[:64]
+        db.add(RawScrapedJob(
+            source_platform="web",
+            source_name=f"dup1_{TEST_MARKER}",
+            raw_text="Valid first raw job body text for uniqueness check.",
+            content_hash=dup_hash,
+            processing_status="pending",
+        ))
+        db.flush()
+
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(RawScrapedJob(
+                    source_platform="web",
+                    source_name=f"dup2_{TEST_MARKER}",
+                    raw_text="Valid second raw job body text colliding on content_hash.",
+                    content_hash=dup_hash,
+                    processing_status="pending",
+                ))
+                db.flush()
+    finally:
+        db.rollback()
+        db.close()
+
+
+@pytest.mark.parametrize(
+    "title,company,description,should_reject",
+    [
+        ("Volunteer Event Coordinator", "Youth NGO", "Join as an unpaid volunteer.", True),
+        ("General Staff", "Local Firm", "Contact office for more details.", True),
+        ("Software Engineer", "Phnom", "Broken company fragment test.", True),
+        ("HR", "Valid Company", "Title shorter than 3 chars.", True),
+        ("Senior Python Developer", "Tech Cambodia", "Build FastAPI and PostgreSQL backend APIs in Phnom Penh.", False),
+    ],
+)
+def test_quality_gate_is_non_job_post_matrix(title, company, description, should_reject):
+    """Verify Stage 2 quality gate blocks volunteers, generic placeholders, broken companies, and tiny titles."""
+    flagged, reason = is_non_job_post(title, company, description)
+    assert flagged is should_reject
+    if should_reject:
+        assert reason != ""
+
+
+@pytest.mark.parametrize(
+    "description,expected_title",
+    [
+        ("Our law firm is currently recruiting: Legal Assistants to join our Phnom Penh team.", "Legal Assistant"),
+        ("Position: Senior Mobile Developer with Flutter and Dart skills.", "Senior Mobile Developer"),
+        ("We are currently hiring a Junior Accountant for our branch.", "Junior Accountant"),
+    ],
+)
+def test_recover_title_from_description_cases(description, expected_title):
+    """Verify Stage 2 recovers real roles from descriptions when raw title is generic."""
+    recovered = recover_title_from_description(description)
+    assert recovered is not None
+    assert expected_title.lower() in recovered.lower()
+
+
+def test_raw_staging_status_transitions_preserve_processed_and_audit_failures():
+    """Verify mark_raw_job_processed preserves 'processed' on rescrape of same job,
+    marks 'duplicate' on a second raw row, and records rejected/failed reasons cleanly."""
+    db = SessionLocal()
+    try:
+        job = JobListing(
+            title="Pipeline Transition Engineer",
+            company=f"{TEST_MARKER} Transitions Co",
+            location="Phnom Penh",
+            normalized_location="Phnom Penh, Cambodia",
+            description="Testing strict status transitions in raw_staging.",
+            source="Web",
+            source_url=f"https://example.com/jobs/{TEST_MARKER}-trans",
+        )
+        db.add(job)
+        db.flush()
+
+        raw_a, _ = stage_raw_job(
+            db,
+            source_platform="web",
+            source_name=f"Trans_{TEST_MARKER}",
+            raw_title="Pipeline Transition Engineer",
+            raw_text="Full description for transition test A.",
+        )
+        mark_raw_job_processed(db, raw_a, job_id=job.id, is_duplicate=False)
+        assert raw_a.processing_status == "processed"
+        assert raw_a.processed_job_id == job.id
+
+        # Rescraping the same canonical job must NOT downgrade 'processed' to 'duplicate'
+        mark_raw_job_processed(db, raw_a, job_id=job.id, is_duplicate=True)
+        assert raw_a.processing_status == "processed"
+
+        # A distinct raw row mapping to the same job becomes 'duplicate'
+        raw_b, _ = stage_raw_job(
+            db,
+            source_platform="telegram",
+            source_name=f"Trans_{TEST_MARKER}",
+            raw_title="Pipeline Transition Engineer Repost",
+            raw_text="Full description for transition test B repost.",
+        )
+        mark_raw_job_processed(db, raw_b, job_id=job.id, is_duplicate=True)
+        assert raw_b.processing_status == "duplicate"
+        assert raw_b.processed_job_id == job.id
+
+        # Rejected and failed helpers record reasons
+        raw_c, _ = stage_raw_job(
+            db,
+            source_platform="telegram",
+            source_name=f"Trans_{TEST_MARKER}",
+            raw_title="Volunteer",
+            raw_text="Volunteer event announcement.",
+        )
+        mark_raw_job_rejected(db, raw_c, reason="volunteer_title")
+        assert raw_c.processing_status == "rejected"
+        assert raw_c.rejection_reason == "volunteer_title"
+
+        raw_d, _ = stage_raw_job(
+            db,
+            source_platform="web",
+            source_name=f"Trans_{TEST_MARKER}",
+            raw_title="Error Case",
+            raw_text="Simulated transient parser failure.",
+        )
+        mark_raw_job_failed(db, raw_d, error="simulated_parse_error")
+        assert raw_d.processing_status == "failed"
+        assert "simulated_parse_error" in (raw_d.rejection_reason or "")
+    finally:
+        db.rollback()
+        db.close()
+
+
+def test_stage2_rejects_volunteer_and_generic_posts_without_polluting_gold():
+    """Verify Stage 2 blocks volunteer and generic-title raw posts from ever entering job_listings."""
+    db = SessionLocal()
+    try:
+        before_gold = db.query(JobListing).count()
+        raw_vol, _ = stage_raw_job(
+            db,
+            source_platform="telegram",
+            source_name=f"Vol_{TEST_MARKER}",
+            raw_title="Event Volunteer",
+            raw_company=f"{TEST_MARKER} Youth Org",
+            raw_text=(
+                "We are looking for enthusiastic volunteers to help organize our weekend community "
+                "charity event in Phnom Penh. Certificate and lunch provided."
+            ),
+        )
+        db.commit()
+
+        res = process_pending_raw_jobs(db, limit=25)
+        assert res["status"] == "completed"
+        assert res["rejected"] >= 1
+        assert db.query(JobListing).count() == before_gold
+
+        db.refresh(raw_vol)
+        assert raw_vol.processing_status == "rejected"
+        assert raw_vol.processed_job_id is None
+        assert raw_vol.rejection_reason is not None
+    finally:
+        db.close()
+
+
+def test_admin_raw_jobs_unauthenticated_and_filters():
+    """Verify EP-29 and EP-30 reject unauthenticated callers (401) and support status/platform filters."""
+    assert client.get("/api/v1/admin/raw-jobs").status_code == 401
+    assert client.post("/api/v1/admin/raw-jobs/process", json={"limit": 5}).status_code == 401
+
+    admin_token = _login(ADMIN_EMAIL, ADMIN_PASSWORD)
+    headers = {"Authorization": f"Bearer {admin_token}"}
+
+    r_proc = client.get("/api/v1/admin/raw-jobs?status=processed&limit=3&offset=0", headers=headers)
+    assert r_proc.status_code == 200
+    proc_body = r_proc.json()
+    assert len(proc_body["items"]) <= 3
+    for item in proc_body["items"]:
+        assert item["processing_status"] == "processed"
+        assert item["processed_job_id"] is not None
+
+    r_rej = client.get("/api/v1/admin/raw-jobs?status=rejected&limit=3", headers=headers)
+    assert r_rej.status_code == 200
+    for item in r_rej.json()["items"]:
+        assert item["processing_status"] == "rejected"
+        assert item["rejection_reason"] is not None
+
+    r_plat = client.get("/api/v1/admin/raw-jobs?source_platform=linkedin&limit=3", headers=headers)
+    assert r_plat.status_code == 200
+    for item in r_plat.json()["items"]:
+        assert item["source_platform"] == "linkedin"
+
+
+@pytest.mark.parametrize(
+    "status_filter",
+    ["pending", "processed", "duplicate", "rejected", "failed"],
+)
+def test_admin_raw_jobs_every_status_filter_valid(status_filter):
+    """Verify EP-29 supports filtering by every valid processing_status enum value."""
+    admin_token = _login(ADMIN_EMAIL, ADMIN_PASSWORD)
+    res = client.get(
+        f"/api/v1/admin/raw-jobs?status={status_filter}&limit=5",
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    for item in body["items"]:
+        assert item["processing_status"] == status_filter
+
+
+@pytest.mark.parametrize(
+    "platform_filter",
+    ["telegram", "bongthom", "linkedin", "jobnet", "web"],
+)
+def test_admin_raw_jobs_every_platform_filter_valid(platform_filter):
+    """Verify EP-29 supports filtering by every major source_platform value."""
+    admin_token = _login(ADMIN_EMAIL, ADMIN_PASSWORD)
+    res = client.get(
+        f"/api/v1/admin/raw-jobs?source_platform={platform_filter}&limit=5",
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    for item in body["items"]:
+        assert item["source_platform"] == platform_filter

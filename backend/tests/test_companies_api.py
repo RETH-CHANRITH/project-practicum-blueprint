@@ -54,3 +54,36 @@ def test_get_nonexistent_company_returns_404():
     data = response.json()
     assert data["detail"]["error"]["code"] == "COMPANY_NOT_FOUND"
 
+
+@pytest.mark.parametrize(
+    "raw_name,expected_norm",
+    [
+        ("ABA Bank (Cambodia) Plc.", "aba bank"),
+        ("Smart Axiata Co., Ltd.", "smart axiata"),
+        ("Wing Bank (Cambodia) Plc.", "wing bank"),
+        ("Phillip Bank, Doun Penh | Phnom Penh", "phillip bank"),
+        ("KB PRASAC Bank, Chamkar Mon | Phnom Penh", "kb prasac bank"),
+    ],
+)
+def test_resolve_major_cambodian_employers_api(raw_name, expected_norm):
+    """Verify EP-20 resolves major Cambodian employers consistently via API."""
+    res = client.post("/api/v1/companies/resolve", json={"raw_name": raw_name})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["resolved"] is True
+    assert body["normalized_name"] == expected_norm
+
+
+def test_companies_list_search_and_nonexistent_jobs_404():
+    """Verify EP-18 search/limit params and EP-19 404 on unknown company jobs."""
+    res = client.get("/api/v1/companies", params={"search": "Bank", "limit": 5})
+    assert res.status_code == 200
+    companies = res.json()
+    assert isinstance(companies, list)
+    assert len(companies) <= 5
+    for c in companies:
+        assert "id" in c and "name" in c and "slug" in c
+
+    missing_jobs = client.get("/api/v1/companies/99999999/jobs")
+    assert missing_jobs.status_code == 404
+

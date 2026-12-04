@@ -95,3 +95,65 @@ def test_save_job_with_dedup_links_company_id(db_session):
     assert canonical_comp is not None
     assert canonical_comp.normalized_name == "wing bank"
 
+
+@pytest.mark.parametrize(
+    "garbage_name",
+    [
+        "",
+        "   ",
+        "(function(){window.__cfRLUnblockHandlers=true;})()",
+        "<script>alert(1)</script>",
+        "a",
+    ],
+)
+def test_resolve_company_rejects_empty_short_and_script_garbage(db_session, garbage_name):
+    """Verify resolver refuses empty strings, 1-char noise, and injected JS/Cloudflare snippets."""
+    comp, is_new = resolve_company(db=db_session, raw_company_name=garbage_name)
+    assert comp is None
+    assert is_new is False
+
+
+@pytest.mark.parametrize(
+    "raw_name,expected_clean,expected_slug",
+    [
+        ("Phillip Bank, Doun Penh | Phnom Penh", "Phillip Bank", "phillip-bank"),
+        ("KB PRASAC Bank, Chamkar Mon | Phnom Penh", "KB PRASAC Bank", "kb-prasac-bank"),
+        ("ABA Bank,\r\n ", "ABA Bank", "aba-bank"),
+    ],
+)
+def test_resolve_company_strips_jobnet_location_suffixes(db_session, raw_name, expected_clean, expected_slug):
+    """Verify resolver cleans JobNet ', District | Province' suffixes before canonicalizing."""
+    comp, is_new = resolve_company(db=db_session, raw_company_name=raw_name)
+    db_session.commit()
+    assert is_new is True
+    assert comp is not None
+    assert comp.name == expected_clean
+    assert comp.slug == expected_slug
+
+
+def test_resolve_company_enriches_missing_logo_and_website(db_session):
+    """Verify subsequent resolutions enrich missing logo_url and website_url without duplicating company."""
+    c1, new1 = resolve_company(db=db_session, raw_company_name="Cellcard")
+    db_session.commit()
+    assert new1 is True
+    assert c1.logo_url is None
+
+    c2, new2 = resolve_company(
+        db=db_session,
+        raw_company_name="Cellcard",
+        logo_url="https://example.com/cellcard.png",
+        website_url="https://www.cellcard.com.kh",
+    )
+    assert new2 is False
+    assert c2.id == c1.id
+    assert c2.logo_url == "https://example.com/cellcard.png"
+    assert c2.website_url == "https://www.cellcard.com.kh"
+
+
+def test_resolve_company_auto_create_false_returns_none(db_session):
+    """Verify auto_create=False performs lookup-only without creating a DB row."""
+    comp, is_new = resolve_company(db=db_session, raw_company_name="Brand New Unseen Firm", auto_create=False)
+    assert comp is None
+    assert is_new is False
+    assert db_session.query(Company).count() == 0
+
