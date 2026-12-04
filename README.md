@@ -17,9 +17,9 @@ Update this section whenever you work on a phase. Your advisor reads it to follo
 
 | | |
 |---|---|
-| Now working on | Phase 6 — Flutter Client & Integration (Strict 2-stage Bronze→Gold `raw_scraped_jobs` → `job_listings` ETL pipeline with DB `CHECK` invariants & `EP-29`/`EP-30`; Multi-source scraping for Telegram, BongThom/Web & LinkedIn + job cleaning, company enrichment & bilingual Khmer↔English search; Redesigned Home Screen SCR-03 with Cambodia-time 16-expression orb, 4-direction Suggested Jobs deck & searchable `+ More` Filter Jobs; Explore Jobs Search tab; Job Detail SCR-04 with live OpenStreetMap location map, inline About Company & floating Apply Now CTA; 5-tab capsule Nav Bar; 4-step Profile Setup Wizard; 3-screen Forgot Password EP-26–EP-28; Social OAuth: Google ✅ Facebook ✅ Telegram 🔲) |
+| Now working on | Phase 6 — Flutter Client & Integration (Strict 2-stage Bronze→Gold `raw_scraped_jobs` → `job_listings` ETL pipeline with DB `CHECK` invariants & `EP-29`/`EP-30`; Multi-source scraping for Telegram, BongThom/Web & LinkedIn + modular Decodo Web Data API client `decodo_client.py` for allowlisted job portals + authorized LinkedIn client `linkedin_client.py`; 5,273 automated backend tests passing; Redesigned Home Screen SCR-03, Explore Jobs, Job Detail SCR-04, 5-tab capsule Nav Bar, 4-step Profile Wizard, Forgot Password EP-26–EP-28; Social OAuth: Google ✅ Facebook ✅ Telegram 🔲) |
 | Blockers | None |
-| Last updated | 2026-12-03 |
+| Last updated | 2026-12-05 |
 
 | Phase | Planned due | Status | Submitted on |
 |---|---|---|---|
@@ -63,8 +63,8 @@ alembic upgrade head
 # 4. Start the FastAPI backend server (port 8000)
 uvicorn main:app --reload --port 8000
 
-# 5. Run the complete test suite (117 automated tests)
-PYTHONPATH=. tests/venv/bin/pytest tests/ -v
+# 5. Run the complete test suite (5,273 automated tests)
+tests/venv/bin/python -m pytest -q tests/
 ```
 
 ## Repository Layout

@@ -4,9 +4,9 @@
 **Institution:** Royal University of Phnom Penh (RUPP)  
 **Author:** RETH CHAN RITH (Student E2)  
 **Academic Advisor:** Sopheak  
-**Document Version:** 1.0 (Production Release)  
-**Last Updated:** 2026-11-10  
-**Status:** Complete, Verified & Tested (88/88 Tests Passing)  
+**Document Version:** 1.1 (Production Release)  
+**Last Updated:** 2026-12-05  
+**Status:** Complete, Verified & Tested (5,273/5,273 Tests Passing)  
 
 ---
 
@@ -60,7 +60,7 @@ In Cambodia, job seekers (especially university students and fresh graduates) fa
 | **Email Verification** | `smtplib` + Gmail SMTP | Python StdLib | Secure passwordless login and account verification using 6-digit time-bound OTPs. |
 | **AI Matching Engine** | `sentence-transformers` | 2.2.0+ | Dense multilingual semantic embeddings (`paraphrase-multilingual-MiniLM-L12-v2`, 384 dimensions) supporting Khmer Unicode script and English. |
 | **Fuzzy Matching & Dedup** | `RapidFuzz` + `hashlib` | 3.6.0+ | C++ accelerated Levenshtein string distance calculation; SHA-256 cryptographic content fingerprinting. |
-| **Data Scraping** | `telethon` + `beautifulsoup4` | 1.34+ / 4.12+ | Asynchronous MTProto Telegram client for channel scraping; robust HTML parsing for web portals. |
+| **Data Scraping & Authorized Clients** | `telethon` + `beautifulsoup4` + `requests` (Decodo Web Data API) | 1.34+ / 4.12+ / 2.31+ | Asynchronous MTProto Telegram client, HTML parsing, modular Decodo Web Data API client (`decodo_client.py`, explicit domain allowlist, SSRF & LinkedIn hard-block), and authorized LinkedIn client (`linkedin_client.py`). |
 | **Testing Harness** | `pytest` + `httpx` (TestClient) | 8.3+ | Fast, automated integration and unit testing against live PostgreSQL database. |
 
 ---

@@ -2151,6 +2151,132 @@ def _ingest_single_linkedin_url(
     }
 
 
+def ingest_authorized_linkedin_jobs(
+    db: Session,
+    keywords: Optional[str] = None,
+    location: str = "Cambodia",
+    max_jobs: int = 25,
+    process_immediately: bool = True,
+) -> Dict[str, Any]:
+    """
+    Collect Cambodia-focused LinkedIn job listings via an approved LinkedIn
+    Partner API or explicitly authorized job feed and persist them through
+    the existing Bronze (raw_scraped_jobs) -> Gold (job_listings) ETL pipeline.
+    """
+    from app.services.linkedin_client import fetch_authorized_linkedin_jobs
+
+    fetch_res = fetch_authorized_linkedin_jobs(
+        keywords=keywords,
+        location=location,
+        limit=max_jobs,
+    )
+    if not fetch_res.ok:
+        return {
+            "status": fetch_res.status,
+            "source": "LinkedIn",
+            "source_mode": fetch_res.source_mode,
+            "new_jobs_added": 0,
+            "duplicates_skipped": 0,
+            "staged_pending": 0,
+            "filtered_non_cambodia": fetch_res.filtered_non_cambodia,
+            "rate_limited": fetch_res.status == "rate_limited",
+            "total_jobs": db.query(JobListing).count(),
+            "message": fetch_res.error or "Authorized LinkedIn fetch stopped safely.",
+        }
+
+    source_obj = _get_or_create_source(
+        db=db,
+        name="LinkedIn Cambodia",
+        code="linkedin",
+        platform_type="web_portal",
+        url="https://www.linkedin.com/jobs/search?location=Cambodia",
+        logo_url="assets/icons/linkedin.png",
+    )
+
+    new_jobs_count = 0
+    duplicates_skipped = 0
+    staged_pending = 0
+
+    for item in fetch_res.jobs[:max_jobs]:
+        title = clean_job_title(item["title"]) or item["title"]
+        company = _clean_linkedin_company(item["company"])
+        payload = _build_linkedin_job_payload(
+            source_id=source_obj.id,
+            job_id=item.get("job_id"),
+            title=title,
+            raw_title=item["raw_title"],
+            company=company,
+            raw_loc=item["location"],
+            description=item["description"],
+            source_url=item["source_url"],
+            posted_at=item["posted_at"],
+            emp_type=item.get("employment_type", ""),
+            seniority=item.get("seniority", ""),
+            company_url=item.get("company_url"),
+            company_logo_url=item.get("company_logo_url"),
+        )
+        # Preserve structured salary fields from the authorized feed if text parser found none
+        if payload.get("salary_min") is None and item.get("salary_min") is not None:
+            payload["salary_min"] = item["salary_min"]
+        if payload.get("salary_max") is None and item.get("salary_max") is not None:
+            payload["salary_max"] = item["salary_max"]
+        if item.get("salary_currency"):
+            payload["salary_currency"] = item["salary_currency"]
+        if item.get("salary_period"):
+            payload["salary_period"] = item["salary_period"]
+
+        if not process_immediately:
+            _record_raw_stage_lineage(
+                db,
+                platform="linkedin",
+                source_name="LinkedIn",
+                payload=payload,
+                raw_text=payload.get("description") or "",
+                target_job=None,
+                is_new=False,
+                dup_of=None,
+            )
+            staged_pending += 1
+            continue
+
+        target_job, is_new, dup_of = save_job_with_dedup(db, payload)
+        _record_raw_stage_lineage(
+            db,
+            platform="linkedin",
+            source_name="LinkedIn",
+            payload=payload,
+            raw_text=payload.get("description") or "",
+            target_job=target_job,
+            is_new=is_new,
+            dup_of=dup_of,
+        )
+        if is_new and dup_of is None:
+            new_jobs_count += 1
+        else:
+            duplicates_skipped += 1
+
+    source_obj.last_scraped_at = datetime.now(timezone.utc)
+    db.commit()
+    enrich_companies_safely(db)
+
+    return {
+        "status": "staged_pending" if (not process_immediately and staged_pending > 0) else "success",
+        "source": "LinkedIn",
+        "source_mode": fetch_res.source_mode,
+        "new_jobs_added": new_jobs_count,
+        "duplicates_skipped": duplicates_skipped,
+        "staged_pending": staged_pending,
+        "filtered_non_cambodia": fetch_res.filtered_non_cambodia,
+        "rate_limited": False,
+        "total_jobs": db.query(JobListing).count(),
+        "message": (
+            f"Authorized LinkedIn ingestion complete ({fetch_res.source_mode}): "
+            f"{new_jobs_count} added, {duplicates_skipped} duplicates, "
+            f"{staged_pending} staged pending, {fetch_res.filtered_non_cambodia} non-Cambodia filtered."
+        ),
+    }
+
+
 def scrape_and_ingest_web_url(
     db: Session,
     web_url: str,
@@ -2187,15 +2313,35 @@ def scrape_and_ingest_web_url(
             "message": "Strictly rejected: only public LinkedIn job search or job view URLs are permitted (profiles/feeds/authwalls are blocked).",
         }
 
-    headers = {
-        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        'Accept-Language': 'en-US,en;q=0.5'
-    }
+    from app.services.decodo_client import (
+        fetch_html_via_decodo,
+        is_decodo_enabled,
+        is_domain_authorized_for_decodo,
+    )
 
-    req = urllib.request.Request(clean_url, headers=headers)
-    with urllib.request.urlopen(req, timeout=15) as response:
-        html = response.read().decode('utf-8', errors='replace')
+    decodo_authorized, _ = is_domain_authorized_for_decodo(clean_url)
+    if is_decodo_enabled() and decodo_authorized:
+        decodo_res = fetch_html_via_decodo(clean_url)
+        if not decodo_res.ok or not decodo_res.html:
+            return {
+                "status": "rate_limited" if decodo_res.error == "rate_limited" else "error",
+                "source": _detect_source_name(clean_url),
+                "new_jobs_added": 0,
+                "duplicates_skipped": 0,
+                "total_jobs": db.query(JobListing).count(),
+                "message": f"Decodo fetch stopped safely ({decodo_res.error or 'empty_response'}).",
+            }
+        html = decodo_res.html
+    else:
+        headers = {
+            'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+            'Accept-Language': 'en-US,en;q=0.5'
+        }
+
+        req = urllib.request.Request(clean_url, headers=headers)
+        with urllib.request.urlopen(req, timeout=15) as response:
+            html = response.read().decode('utf-8', errors='replace')
 
     soup = BeautifulSoup(html, 'html.parser')
 

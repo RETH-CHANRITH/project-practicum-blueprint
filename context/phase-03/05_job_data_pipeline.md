@@ -2,7 +2,15 @@
 
 **Objective:** Document the end-to-end Extract, Transform, Load (ETL) data pipeline that ingests, cleans, standardizes, deduplicates, and stores Cambodian recruitment posts for the AI recommendation engine.
 
-**Status:** Submitted · **Last updated:** 2026-12-04
+**Status:** Submitted · **Last updated:** 2026-12-05
+
+> [!IMPORTANT]
+> **2026-12-05 Modular Authorized Ingestion Update (`decodo_client.py` + `linkedin_client.py`):**
+> - **Decodo Web Data API (`backend/app/services/decodo_client.py`):** Added reusable HTTP client (`POST https://data.decodo.com/v1/scrape`, Bearer token via `DECODO_API_KEY`) strictly for explicitly allowlisted authorized web job portals (`DECODO_ALLOWED_DOMAINS`, e.g. `camhr.com,bongthom.com`). Enforces SSRF IP/DNS blocking, credential redaction, immediate stop on HTTP `401`/`403`/`429`, Residential Proxy mode disabled, and hard-blocks `linkedin.com` and all subdomains.
+> - **Authorized LinkedIn Client (`backend/app/services/linkedin_client.py`):** Added modular client for approved LinkedIn Partner API or authorized JSON job feeds (`LINKEDIN_PARTNER_API_ENABLED=false` by default) with Cambodia location filtering, private profile URL rejection (`/in/`, `/pub/`), and immediate stop on `401`/`403`/`429`/`999`. Existing public guest LinkedIn safety checks in `scraper.py` remain untouched.
+> - **Unified Bronze → Gold Reuse:** All collected listings flow into `raw_scraped_jobs` → Quality Gate → `dedup_manager.py` → `job_listings` (verified by **5,273 passing backend tests**).
+
+---
 
 > [!IMPORTANT]
 > **2026-12-03 Bronze → Gold Consolidation Update (`j0e1f2a3b4c5` / `k1f2a3b4c5d6`):**  

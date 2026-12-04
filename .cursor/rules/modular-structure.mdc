@@ -27,4 +27,10 @@ Always keep responsibilities strictly separated into their dedicated folders and
 - `app/models/` — SQLAlchemy ORM tables.
 - `app/schemas/` — Pydantic request/response contracts.
 - `app/api/` — Route handlers only (thin HTTP layer).
-- `app/services/` — Business logic, scrapers, deduplication, classification, and AI matching.
+- `app/services/` — Business logic, scrapers, deduplication, classification, and AI matching (one focused service file per integration/client, e.g., `decodo_client.py`, `linkedin_client.py`).
+
+## Permanent Git & Safety Rules (NEVER Violate)
+- **NEVER run `git commit` or `git push` unless the user explicitly asks to commit or push.** Always wait for explicit approval and stage only the exact files/folders the user specifies.
+- **NEVER run `git reset --hard`, `git clean`, or delete existing files** without explicit user approval.
+- **NEVER expose, print, or commit `.env` secrets or API keys.** Real credentials stay in git-ignored `.env`; keep `.env.example` placeholder-only.
+- **NEVER edit anything inside `template/`.** It belongs to the advisor.

@@ -47,6 +47,25 @@ class Settings(BaseSettings):
     TELEGRAM_BOT_USERNAME: str = ""
     TELEGRAM_BOT_TOKEN: str = ""
 
+    # Optional Decodo (formerly Smartproxy) Integration — strictly for explicitly allowlisted authorized sources
+    DECODO_ENABLED: bool = False
+    DECODO_MODE: str = "web_api"  # "web_api" (POST https://data.decodo.com/v1/scrape) or "proxy" (gate.decodo.com:7000)
+    DECODO_API_URL: str = "https://data.decodo.com/v1/scrape"
+    DECODO_API_KEY: str = ""
+    DECODO_PROXY_HOST: str = "gate.decodo.com"
+    DECODO_PROXY_PORT: int = 7000
+    DECODO_PROXY_USERNAME: str = ""
+    DECODO_PROXY_PASSWORD: str = ""
+    DECODO_TIMEOUT_SECONDS: int = 20
+    DECODO_ALLOWED_DOMAINS: str = ""  # Comma-separated explicit allowlist (linkedin.com is always hard-blocked)
+
+    # Optional Authorized LinkedIn Partner API / Approved Job Feed Integration
+    LINKEDIN_PARTNER_API_ENABLED: bool = False
+    LINKEDIN_API_BASE_URL: str = ""
+    LINKEDIN_ACCESS_TOKEN: str = ""
+    LINKEDIN_AUTHORIZED_FEED_URL: str = ""
+    LINKEDIN_API_TIMEOUT_SECONDS: int = 15
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 settings = Settings()
