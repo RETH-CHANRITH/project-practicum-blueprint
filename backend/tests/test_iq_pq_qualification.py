@@ -30,7 +30,7 @@ from app.core.config import settings
 from app.core.database import SessionLocal
 from app.services.job_classifier import _get_minilm_model, rule_based_classify
 from app.services.job_cleaner import clean_company_name, clean_job_title
-from app.services.scraper import _normalize_location, _parse_salary_from_text
+from app.pipeline.tools.text_rules import _normalize_location, _parse_salary_from_text
 from main import app
 
 client = TestClient(app)
@@ -63,11 +63,11 @@ def test_iq_env_and_required_settings_loaded():
 
 
 def test_iq_postgresql_schema_alembic_head_and_check_constraints():
-    """IQ-03: Verify PostgreSQL Alembic head (`k1f2a3b4c5d6`), 13 clean tables, and 5 raw CHECK constraints."""
+    """IQ-03: Verify PostgreSQL Alembic head (`m3h4c5d6e7f8`), 13 clean tables, and CHECK constraints."""
     db = SessionLocal()
     try:
         head = db.execute(text("SELECT version_num FROM alembic_version")).scalar()
-        assert head == "k1f2a3b4c5d6"
+        assert head == "m3h4c5d6e7f8"
 
         tables = {
             r[0]

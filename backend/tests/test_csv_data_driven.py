@@ -29,7 +29,7 @@ from app.services.job_cleaner import (
     clean_job_title,
     is_non_job_post,
 )
-from app.services.scraper import _normalize_location, _parse_salary_from_text
+from app.pipeline.tools.text_rules import _normalize_location, _parse_salary_from_text
 
 CSV_DATASET_PATH = Path(__file__).parent / "data" / "jobmatch_eval_dataset.csv"
 

@@ -57,13 +57,17 @@ docker compose up -d db
 cd backend && pip install -r requirements.txt
 cp .env.example .env
 
-# 3. Run Alembic database migrations
+# 3. Build / upgrade database schema via Alembic (works from empty DB)
 alembic upgrade head
 
-# 4. Start the FastAPI backend server (port 8000)
+# 4. Start the FastAPI API server (port 8000 — serves app only, never scrapes)
 uvicorn main:app --reload --port 8000
 
-# 5. Run the complete test suite (5,273 automated tests)
+# 5. Run the standalone job worker (separate process — once for demo, or loop every 2h)
+python -m app.worker --once
+# python -m app.worker
+
+# 6. Run the complete test suite (5,273+ automated tests)
 tests/venv/bin/python -m pytest -q tests/
 ```
 

@@ -1,0 +1,269 @@
+"""
+backend/app/pipeline/run.py
+===========================
+Shared orchestrator for the 4-stage re-runnable pipeline:
+  1. `connect_all(db, sources)`      — calls each source's pure `fetch(since)`
+                                       and saves yielded `RawScrapedJob` rows.
+  2. `process_pending(db, sources)`  — dispatches each pending row to its
+                                       source's `parse(raw)`, then runs shared
+                                       `normalize` -> `link` -> `dedup` -> `save`.
+  3. `reset_to_pending(db)`          — resets rows back to `pending` so improved
+                                       rules can re-run without scraping again.
+
+Strict module rules:
+  - Source folders NEVER touch the DB; `run.py` handles all staging writes.
+  - `run.py` NEVER names any specific source — sources are passed in via `sources`.
+  - If one source fails or gets blocked, the remaining sources still run.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import inspect
+import logging
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Set
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from app.models.models import RawScrapedJob
+from app.pipeline.dedup import find_match
+from app.pipeline.link import link
+from app.pipeline.normalize import normalize
+from app.pipeline.parsed_post import NotAJob
+from app.pipeline.save import save_in_transaction
+
+logger = logging.getLogger("app.pipeline.run")
+
+
+def _persist_yielded_raw_row(db: Session, row: RawScrapedJob) -> str:
+    """
+    Save one unsaved `RawScrapedJob` yielded by a source's `fetch(since)`.
+
+    Immutable-raw rule: NEVER change `raw_text` on an existing row after it is saved.
+    - Exact same `content_hash` already exists -> touch `last_seen_at` only (`'unchanged'`).
+    - New post OR edited post (new `content_hash`) -> insert a new `pending` row so the
+      original `raw_text` stays untouched for audit/debugging while the edited version
+      updates the canonical `job_listings` row in Stage 4 (`'inserted'` or `'edited'`).
+    """
+    now = datetime.now(timezone.utc)
+    if row.content_hash:
+        same_hash = (
+            db.query(RawScrapedJob)
+            .filter(RawScrapedJob.content_hash == row.content_hash)
+            .first()
+        )
+        if same_hash is not None:
+            same_hash.last_seen_at = now
+            db.commit()
+            return "unchanged"
+
+    prior_same_post = (
+        db.query(RawScrapedJob)
+        .filter(
+            RawScrapedJob.source_platform == row.source_platform,
+            RawScrapedJob.external_id == row.external_id,
+        )
+        .first()
+    )
+    row.processing_status = "pending"
+    row.scraped_at = row.scraped_at or now
+    row.last_seen_at = now
+    db.add(row)
+    db.commit()
+    return "updated" if prior_same_post is not None else "inserted"
+
+
+def _last_seen_for_source(db: Session, source_name: str) -> Optional[datetime]:
+    return (
+        db.query(func.max(RawScrapedJob.scraped_at))
+        .filter(RawScrapedJob.source_platform == source_name)
+        .scalar()
+    )
+
+
+def _known_ids_for_source(db: Session, source_name: str) -> Set[str]:
+    rows = (
+        db.query(RawScrapedJob.external_id, RawScrapedJob.source_url, RawScrapedJob.content_hash)
+        .filter(RawScrapedJob.source_platform == source_name)
+        .all()
+    )
+    known: Set[str] = set()
+    for ext_id, url, c_hash in rows:
+        if ext_id:
+            known.add(str(ext_id))
+        if url:
+            known.add(str(url))
+        if c_hash:
+            known.add(str(c_hash))
+    return known
+
+
+def connect_source(
+    db: Session,
+    source: Any,
+    since: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    """Run Stage 1 (`source.fetch(since)`) for one source and persist yielded rows."""
+    name = getattr(source, "NAME", "unknown")
+    effective_since = since if since is not None else _last_seen_for_source(db, name)
+    inserted = 0
+    updated = 0
+    unchanged = 0
+    error: Optional[str] = None
+
+    try:
+        kwargs: Dict[str, Any] = {"since": effective_since}
+        sig = inspect.signature(source.fetch)
+        if "known_ids" in sig.parameters:
+            kwargs["known_ids"] = _known_ids_for_source(db, name)
+        for raw_row in source.fetch(**kwargs):
+            outcome = _persist_yielded_raw_row(db, raw_row)
+            if outcome == "inserted":
+                inserted += 1
+            elif outcome == "updated":
+                updated += 1
+            else:
+                unchanged += 1
+    except Exception as exc:
+        db.rollback()
+        error = str(exc)
+        logger.warning("Source '%s' failed during connect: %s", name, exc)
+
+    return {
+        "source": name,
+        "inserted": inserted,
+        "updated": updated,
+        "unchanged": unchanged,
+        "staged_pending": inserted + updated,
+        "error": error,
+    }
+
+
+def connect_all(
+    db: Session,
+    sources: Sequence[Any],
+    since: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    """Run Stage 1 across all given sources independently (one failure never stops others)."""
+    results: List[Dict[str, Any]] = []
+    total_staged = 0
+    for src in sources:
+        res = connect_source(db, src, since=since)
+        results.append(res)
+        total_staged += int(res["staged_pending"])
+    return {
+        "sources": results,
+        "total_staged_pending": total_staged,
+    }
+
+
+def reset_to_pending(
+    db: Session,
+    source_platform: Optional[str] = None,
+    include_rejected: bool = True,
+) -> int:
+    """
+    Reset existing `raw_scraped_jobs` rows back to `pending` so improved parse,
+    normalize, link, or dedup rules can be re-run without scraping again.
+    """
+    statuses = ["processed", "duplicate", "failed"]
+    if include_rejected:
+        statuses.append("rejected")
+
+    q = db.query(RawScrapedJob).filter(RawScrapedJob.processing_status.in_(statuses))
+    if source_platform:
+        q = q.filter(RawScrapedJob.source_platform == source_platform.strip().lower())
+
+    rows = q.all()
+    for r in rows:
+        r.processing_status = "pending"
+        r.rejection_reason = None
+        r.match_reason = None
+        r.processed_at = None
+    db.commit()
+    return len(rows)
+
+
+def process_pending(
+    db: Session,
+    sources: Iterable[Any],
+    limit: int = 200,
+    source_platform: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Run Stages 2, 3, and 4 on pending `raw_scraped_jobs` rows using the
+    provided `sources` plug-in list (zero hardcoded source names).
+    """
+    parser_by_name = {
+        getattr(src, "NAME", "").strip().lower(): src.parse
+        for src in sources
+        if getattr(src, "NAME", None)
+    }
+
+    q = db.query(RawScrapedJob).filter(RawScrapedJob.processing_status == "pending")
+    if source_platform:
+        q = q.filter(RawScrapedJob.source_platform == source_platform.strip().lower())
+
+    rows = q.order_by(RawScrapedJob.id.asc()).limit(max(1, int(limit))).all()
+
+    summary: Dict[str, Any] = {
+        "scanned": len(rows),
+        "processed": 0,
+        "duplicates": 0,
+        "rejected": 0,
+        "failed": 0,
+    }
+
+    for raw_row in rows:
+        platform = (raw_row.source_platform or "").strip().lower()
+        parser = parser_by_name.get(platform)
+        if parser is None:
+            raw_row.processing_status = "failed"
+            raw_row.rejection_reason = f"no_parser_registered_for_{platform or 'unknown'}"
+            raw_row.processed_at = datetime.now(timezone.utc)
+            db.commit()
+            summary["failed"] += 1
+            continue
+
+        try:
+            # Stage 2: Parse (in memory, source-specific, post's own words)
+            parsed = parser(raw_row)
+        except NotAJob as rej:
+            raw_row.processing_status = "rejected"
+            raw_row.rejection_reason = rej.reason[:500]
+            raw_row.processed_at = datetime.now(timezone.utc)
+            db.commit()
+            summary["rejected"] += 1
+            continue
+        except Exception as exc:
+            db.rollback()
+            raw_row.processing_status = "failed"
+            raw_row.rejection_reason = f"parse_error:{str(exc)[:450]}"
+            raw_row.processed_at = datetime.now(timezone.utc)
+            db.commit()
+            summary["failed"] += 1
+            continue
+
+        try:
+            # Stage 3a: Normalize (in memory, pure, zero DB)
+            values = normalize(parsed, raw_row)
+            # Stage 3b: Link (in memory, read-only DB lookups)
+            linked = link(db, values)
+            # Stage 4a: Dedup (read-only vacancy match)
+            match, match_reason = find_match(db, linked)
+            # Stage 4b: Save (one atomic transaction)
+            _, outcome, _ = save_in_transaction(db, raw_row, linked, match, match_reason)
+            if outcome == "duplicate":
+                summary["duplicates"] += 1
+            else:
+                summary["processed"] += 1
+        except Exception as exc:
+            db.rollback()
+            logger.exception("Pipeline failed on raw_scraped_jobs.id=%s: %s", raw_row.id, exc)
+            raw_row.processing_status = "failed"
+            raw_row.rejection_reason = f"pipeline_error:{str(exc)[:450]}"
+            raw_row.processed_at = datetime.now(timezone.utc)
+            db.commit()
+            summary["failed"] += 1
+
+    return summary

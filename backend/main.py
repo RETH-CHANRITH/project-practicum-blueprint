@@ -1,24 +1,16 @@
+from contextlib import asynccontextmanager
 from datetime import datetime
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
-from app.core.database import engine, Base
-import app.models # ensure all models are registered
+import app.models  # ensure all SQLAlchemy models are registered
 
-# Automatically create all tables in PostgreSQL if they don't exist
-Base.metadata.create_all(bind=engine)
-
-import asyncio
-from contextlib import asynccontextmanager
-from app.services.scheduler import auto_scrape_loop
+# NOTE: Database schema is managed exclusively through Alembic migrations
+# (`alembic upgrade head`). Background job scraping runs in the separate
+# worker process (`python -m app.worker`), never inside the API web server.
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Start auto-scraper in background on boot
-    task = None
-    if settings.AUTO_SCRAPER_ENABLED:
-        task = asyncio.create_task(auto_scrape_loop())
-
     if settings.WARM_EMBEDDINGS_ON_STARTUP:
         from app.core.database import SessionLocal
         from app.services.matching_engine import warm_job_embeddings
@@ -26,9 +18,6 @@ async def lifespan(app: FastAPI):
             warm_job_embeddings(db)
 
     yield
-    # Clean shutdown
-    if task:
-        task.cancel()
 
 app = FastAPI(
     title=settings.PROJECT_NAME,

@@ -18,7 +18,7 @@ from app.services.job_classifier import (
     normalize_job_type,
     normalize_work_arrangement,
 )
-from app.services.scraper import _normalize_location, _extract_location_hint
+from app.pipeline.tools.text_rules import _normalize_location, _extract_location_hint
 
 router = APIRouter(prefix="/jobs", tags=["Job Discovery"])
 

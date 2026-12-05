@@ -1,0 +1,10 @@
+We are hiring: Junior Python Backend Developer (2 positions)
+Company: Angkor FinTech Co., Ltd.
+Location: PP
+Salary: $400 - $650 / month
+Deadline: 30-Nov-2026
+Requirements:
+- Strong knowledge of Python, FastAPI, and PostgreSQL
+- Experience building REST APIs and writing automated tests
+How to apply:
+Send CV to careers@angkorfintech.com.kh or Telegram @angkor_hr or call 012 345 678.

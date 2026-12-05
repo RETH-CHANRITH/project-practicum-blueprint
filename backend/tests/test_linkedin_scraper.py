@@ -348,6 +348,10 @@ def test_strict_linkedin_guards_masked_foreign_and_non_job_urls(monkeypatch):
 def test_web_url_jsonld_schema_and_rejection_guards(monkeypatch):
     """Verify web URL scraper preserves JSON-LD KHR currency/unitText/company_url/WebJob sync and rejects non-job 404 pages."""
     import io
+    from app.core.config import settings
+
+    # Keep this unit test strictly offline even if local .env enables Decodo
+    monkeypatch.setattr(settings, "DECODO_ENABLED", False)
 
     jsonld_html = """
     <html><head><title>Senior Accountant | BongThom</title>

@@ -38,7 +38,7 @@ from app.services.raw_staging import (
     compute_raw_content_hash,
     normalize_source_platform,
 )
-from app.services.scraper import _normalize_location, _parse_salary_from_text
+from app.pipeline.tools.text_rules import _normalize_location, _parse_salary_from_text
 
 _KH_DIGITS = str.maketrans("0123456789", "០១២៣៤៥៦៧៨៩")
 

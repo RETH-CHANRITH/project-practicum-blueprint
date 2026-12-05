@@ -132,7 +132,7 @@ def process_single_raw_job(db: Session, raw_job: RawScrapedJob) -> str:
     (or strictly mark it `rejected`, `duplicate`, or `failed`).
     Returns the final `processing_status`.
     """
-    from app.services.scraper import _normalize_location, _parse_salary_from_text
+    from app.pipeline.tools.text_rules import _normalize_location, _parse_salary_from_text
 
     raw_text = (raw_job.raw_text or "").strip()
     raw_title = (raw_job.raw_title or "").strip()
@@ -211,6 +211,30 @@ def process_single_raw_job(db: Session, raw_job: RawScrapedJob) -> str:
             posted_at = _parse_iso_date(raw_job.raw_posted_at) or date.today()
             deadline = _parse_iso_date(raw_job.raw_deadline)
 
+            from app.services.job_classifier import (
+                canonicalize_experience_level,
+                normalize_job_type,
+                normalize_work_arrangement,
+            )
+
+            raw_wa = cls.get("work_arrangement") or raw_job.raw_work_arrangement or payload.get("work_arrangement")
+            canonical_wa = normalize_work_arrangement(
+                raw_val=None if str(raw_wa or "").strip().lower() == "unknown" else raw_wa,
+                title=cleaned_title,
+                text=raw_text,
+                default=None,
+            )
+            canonical_jt = normalize_job_type(
+                job_type_raw=cls.get("job_type") or raw_job.raw_job_type or payload.get("job_type"),
+                title=cleaned_title,
+                text=raw_text,
+            )
+            canonical_exp = canonicalize_experience_level(
+                level_raw=cls.get("experience_level") or raw_job.raw_experience_level or job_level,
+                title=cleaned_title,
+                fallback="internship" if canonical_jt == "internship" else "entry",
+            )
+
             job_data: Dict[str, Any] = {
                 "title": cleaned_title,
                 "raw_title": raw_title or cleaned_title,
@@ -231,9 +255,9 @@ def process_single_raw_job(db: Session, raw_job: RawScrapedJob) -> str:
                 "salary_currency": s_curr or "USD",
                 "salary_period": s_period or "monthly",
                 "is_negotiable": bool(is_neg),
-                "job_type": cls.get("job_type") or raw_job.raw_job_type or payload.get("job_type") or "full_time",
-                "work_arrangement": cls.get("work_arrangement") or raw_job.raw_work_arrangement or payload.get("work_arrangement") or "on-site",
-                "experience_level": cls.get("experience_level") or raw_job.raw_experience_level or "entry",
+                "job_type": canonical_jt,
+                "work_arrangement": canonical_wa,
+                "experience_level": canonical_exp,
                 "job_category": job_category,
                 "job_subcategory": job_subcategory,
                 "job_level": job_level,

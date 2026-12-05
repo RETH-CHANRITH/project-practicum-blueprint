@@ -1,0 +1,155 @@
+"""
+backend/app/pipeline/sources/telegram/fetch.py
+==============================================
+Pure Stage 1 (Connect) for public Telegram channels (`https://t.me/s/<channel>`).
+
+Strict module rules:
+  - Knows ONLY Telegram URLs, selectors, and polite delay.
+  - NEVER touches the database and NEVER cleans/normalizes values.
+  - Yields unsaved `RawScrapedJob` rows; `run.py` handles persistence.
+  - Raw payload shape:
+      {"format": "text", "post": "<channel>/<id>", "posted": "<iso>", "views": "1.5K"}
+  - Image-only posters are staged with `has_image: True` so `parse.py` rejects
+    them with the explicit reason `"image only"`.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+import re
+from typing import Iterable, Iterator, Optional, Set
+
+from app.core.config import settings
+from app.models.models import RawScrapedJob
+from app.pipeline.tools.html import parse_html
+from app.pipeline.tools.http import HttpClient
+from app.pipeline.tools.text_rules import detect_language
+from app.services.raw_staging import compute_raw_content_hash
+
+DEFAULT_CHANNELS = (
+    "internshipscambodia",
+    "CBjobopportunity",
+    "CamJobFinder",
+)
+
+client = HttpClient(delay=3.0, proxy=False)
+
+_IMAGE_WRAP_RE = re.compile(r"tgme_widget_message_(?:photo|document|media)")
+
+
+def _clean_handle(channel: str) -> str:
+    clean = (channel or "").strip().rstrip("/")
+    if "t.me/" in clean:
+        clean = clean.split("t.me/")[-1]
+    if clean.startswith("s/"):
+        clean = clean[2:]
+    return clean.lstrip("@").split("/")[0].strip()
+
+
+def _configured_channels() -> list[str]:
+    env_raw = (getattr(settings, "TELEGRAM_CHANNELS", "") or "").strip()
+    if env_raw:
+        parsed = [c.strip() for c in env_raw.split(",") if c.strip()]
+        if parsed:
+            return parsed
+    return list(DEFAULT_CHANNELS)
+
+
+def fetch(
+    since: Optional[datetime] = None,
+    *,
+    channels: Optional[Iterable[str]] = None,
+    known_external_ids: Optional[Set[str]] = None,
+    known_ids: Optional[Set[str]] = None,
+    http_client: Optional[HttpClient] = None,
+    max_posts_per_channel: int = 30,
+) -> Iterator[RawScrapedJob]:
+    """Yield one new, unsaved `RawScrapedJob` per Telegram post."""
+    active_client = http_client or client
+    seen_ids = set(known_external_ids or ()) | set(known_ids or ())
+    target_channels = list(channels) if channels is not None else _configured_channels()
+
+    for raw_channel in target_channels:
+        handle = _clean_handle(raw_channel)
+        if not handle:
+            continue
+        url = f"https://t.me/s/{handle}"
+        resp = active_client.get(url)
+        if not resp.ok or not resp.text:
+            if resp.stopped_by_rate_limit:
+                return
+            continue
+
+        soup = parse_html(resp.text)
+        wraps = soup.find_all("div", class_="tgme_widget_message_wrap")
+        if not wraps:
+            # Support single-message HTML fragments (`<div class="tgme_widget_message">`)
+            wraps = soup.find_all("div", class_="tgme_widget_message")
+
+        for wrap in reversed(wraps[-max_posts_per_channel:]):
+            msg_div = (
+                wrap
+                if "tgme_widget_message" in (wrap.get("class") or [])
+                and "tgme_widget_message_wrap" not in (wrap.get("class") or [])
+                else wrap.find("div", class_="tgme_widget_message")
+            )
+            data_post = msg_div.get("data-post", "") if msg_div else ""
+            post_id = data_post.split("/")[-1].strip() if "/" in data_post else data_post.strip()
+
+            text_el = wrap.find("div", class_="tgme_widget_message_text")
+            raw_text = text_el.get_text(separator="\n", strip=True) if text_el else ""
+            has_image = bool(wrap.find(class_=_IMAGE_WRAP_RE) or wrap.find("img"))
+
+            if not raw_text or len(raw_text.strip()) < 15:
+                if has_image:
+                    # Keep image-only posters so Stage 2 explicitly rejects with "image only"
+                    raw_text = raw_text.strip() or "[image only]"
+                else:
+                    continue
+
+            time_el = wrap.find("time")
+            raw_posted_at = time_el.get("datetime") if time_el and time_el.get("datetime") else None
+
+            views_el = wrap.find("span", class_="tgme_widget_message_views")
+            views_text = views_el.get_text(strip=True) if views_el else None
+
+            if since is not None and raw_posted_at:
+                try:
+                    post_dt = datetime.fromisoformat(raw_posted_at.replace("Z", "+00:00"))
+                    if post_dt.tzinfo is not None and since.tzinfo is None:
+                        post_dt = post_dt.replace(tzinfo=None)
+                    if post_dt < since:
+                        break
+                except ValueError:
+                    pass
+
+            post_url = f"https://t.me/{handle}/{post_id}" if post_id else url
+            ext_id = post_id or post_url
+            content_hash = compute_raw_content_hash("telegram", ext_id, post_url, raw_text)
+            if ext_id in seen_ids and content_hash in seen_ids:
+                break  # "Ask less": stop at first unchanged already-known post
+
+            payload = {
+                "format": "text",
+                "post": data_post or f"{handle}/{post_id}",
+                "posted": raw_posted_at,
+                "views": views_text,
+                "channel": f"@{handle}",
+                "post_id": post_id or None,
+                "post_url": post_url,
+            }
+            if has_image:
+                payload["has_image"] = True
+
+            yield RawScrapedJob(
+                source_platform="telegram",
+                source_name=f"@{handle}",
+                external_id=ext_id,
+                source_url=post_url,
+                raw_text=raw_text,
+                raw_posted_at=raw_posted_at,
+                raw_language=detect_language(raw_text),
+                raw_payload=payload,
+                content_hash=content_hash,
+                processing_status="pending",
+            )

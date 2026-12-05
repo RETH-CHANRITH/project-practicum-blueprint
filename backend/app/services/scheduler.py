@@ -15,7 +15,6 @@ from typing import Optional, Dict, Any, List
 
 from app.core.config import settings
 from app.core.database import SessionLocal
-from app.services.scraper import scrape_and_ingest_telegram
 
 logger = logging.getLogger(__name__)
 
@@ -67,40 +66,19 @@ async def auto_scrape_loop():
 
 
 def _execute_scrape_sync() -> Dict[str, Any]:
-    """
-    Strict 2-stage Bronze -> Gold ETL cycle — runs on every scheduler tick.
-    1. Stage 1 (Scraper ONLY): scrapes all active sources into `raw_scraped_jobs` (`status='pending'`, 0 writes to `job_listings`)
-    2. Stage 2 (Classify + Normalize): `raw_processor.py` cleans, classifies, deduplicates, and promotes valid rows -> `job_listings`
-    """
-    from app.services.raw_processor import process_pending_raw_jobs
-    from app.services.scraper import scrape_all_active_sources
+    """Delegate scheduled sync cycles to the standalone 4-stage pipeline worker."""
+    from app.worker import run_worker_cycle
 
-    db = SessionLocal()
-    try:
-        # Stage 1: Fetch raw data ONLY -> raw_scraped_jobs (status='pending')
-        all_res = scrape_all_active_sources(db, process_immediately=False)
-        sources_scraped: List[str] = []
-        for item in all_res.get("results", []):
-            src_label = item.get("name") or item.get("code") or "unknown"
-            staged = item.get("staged_pending", 0)
-            st = item.get("status", "ok")
-            sources_scraped.append(f"{src_label} (staged={staged}, {st})")
-
-        # Stage 2: Classify + Normalize pending rows -> Master Clean `job_listings`
-        proc_res = process_pending_raw_jobs(db, limit=200)
-        total_new_added = int(proc_res.get("processed", 0))
-        if proc_res.get("scanned", 0) > 0:
-            sources_scraped.append(
-                f"raw_processor (+{proc_res['processed']}, dup={proc_res['duplicates']}, rej={proc_res['rejected']})"
-            )
-
-        return {
-            "status": "success",
-            "sources_scraped": sources_scraped,
-            "total_new_added": total_new_added,
-        }
-    finally:
-        db.close()
+    summary = run_worker_cycle(process_limit=200, skip_scrape=False)
+    sources_scraped: List[str] = [
+        f"{item.get('source', 'unknown')} (staged={item.get('staged_pending', 0)})"
+        for item in summary.get("sources", [])
+    ]
+    return {
+        "status": "success",
+        "total_new_added": int(summary.get("processed", 0)),
+        "sources_scraped": sources_scraped,
+    }
 
 
 def get_scheduler_status() -> Dict[str, Any]:

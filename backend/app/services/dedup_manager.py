@@ -493,6 +493,8 @@ def save_job_with_dedup(
         # Match found: link this new record as a duplicate of main_match
         duplicate_of_id = main_match.id
         merge_into_main_job(db=db, main_job=main_match, incoming=job_data)
+        db.flush()
+        return main_match, False, main_match.id
 
     # 3.5 Resolve canonical company entity (3NF)
     company_id = job_data.get("company_id")

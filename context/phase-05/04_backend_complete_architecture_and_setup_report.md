@@ -60,7 +60,7 @@ In Cambodia, job seekers (especially university students and fresh graduates) fa
 | **Email Verification** | `smtplib` + Gmail SMTP | Python StdLib | Secure passwordless login and account verification using 6-digit time-bound OTPs. |
 | **AI Matching Engine** | `sentence-transformers` | 2.2.0+ | Dense multilingual semantic embeddings (`paraphrase-multilingual-MiniLM-L12-v2`, 384 dimensions) supporting Khmer Unicode script and English. |
 | **Fuzzy Matching & Dedup** | `RapidFuzz` + `hashlib` | 3.6.0+ | C++ accelerated Levenshtein string distance calculation; SHA-256 cryptographic content fingerprinting. |
-| **Data Scraping & Authorized Clients** | `telethon` + `beautifulsoup4` + `requests` (Decodo Web Data API) | 1.34+ / 4.12+ / 2.31+ | Asynchronous MTProto Telegram client, HTML parsing, modular Decodo Web Data API client (`decodo_client.py`, explicit domain allowlist, SSRF & LinkedIn hard-block), and authorized LinkedIn client (`linkedin_client.py`). |
+| **Data Scraping & Authorized Clients** | `urllib` + `beautifulsoup4` + `requests` (`python -m app.worker`) | StdLib / 4.12+ / 2.31+ | Public `https://t.me/s/<channel>` Telegram web scraping & Cambodian web portal parsing running in a standalone worker process (`python -m app.worker`), plus optional Decodo Web Data API (`decodo_client.py`) and authorized LinkedIn client (`linkedin_client.py`) kept OFF by default. |
 | **Testing Harness** | `pytest` + `httpx` (TestClient) | 8.3+ | Fast, automated integration and unit testing against live PostgreSQL database. |
 
 ---
@@ -74,8 +74,9 @@ In Cambodia, job seekers (especially university students and fresh graduates) fa
               └───────────────────┬──────────────────┘
                                   ▼
                     ┌───────────────────────────┐
-                    │    Job Scraping Engine    │
-                    │ (Telethon + BeautifulSoup)│
+                    │  Standalone Worker Process│
+                    │  (python -m app.worker)   │
+                    │ (t.me/s + BeautifulSoup)  │
                     └─────────────┬─────────────┘
                                   ▼
                     ┌───────────────────────────┐

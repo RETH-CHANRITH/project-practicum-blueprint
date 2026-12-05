@@ -17,15 +17,15 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440  # 24 hours
     
-    # Scraper & Background Scheduler
-    SCRAPER_INTERVAL_MINUTES: int = 120  # default: scrape every 2 hours
-    AUTO_SCRAPER_ENABLED: bool = True
+    # Standalone Worker Schedule (run via `python -m app.worker`; never inside uvicorn API server)
+    SCRAPER_INTERVAL_MINUTES: int = 120  # default: run worker cycle every 2 hours
+    AUTO_SCRAPER_ENABLED: bool = False   # kept False: API server never scrapes in-process
 
     # Recommendation Engine
     WARM_EMBEDDINGS_ON_STARTUP: bool = False
 
-    # Optional Google Gemini API (F-04 Smart Scraper/Classifier + F-14 Career Chat)
-    GEMINI_ENABLED: bool = True
+    # Optional Google Gemini API (OFF by default so demos run cleanly without external AI keys)
+    GEMINI_ENABLED: bool = False
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-3-flash-preview"
 
@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     FACEBOOK_APP_SECRET: str = ""
     TELEGRAM_BOT_USERNAME: str = ""
     TELEGRAM_BOT_TOKEN: str = ""
+    # Optional dynamic comma-separated Telegram channels for the telegram source plug-in
+    TELEGRAM_CHANNELS: str = ""
 
     # Optional Decodo (formerly Smartproxy) Integration — strictly for explicitly allowlisted authorized sources
     DECODO_ENABLED: bool = False

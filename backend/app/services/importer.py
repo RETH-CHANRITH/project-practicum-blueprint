@@ -34,7 +34,7 @@ from app.services.job_classifier import (
     normalize_work_arrangement as _shared_normalize_work_arrangement,
 )
 from app.services.dedup_manager import compute_dedup_hash, save_job_with_dedup
-from app.services.scraper import _normalize_location as _shared_normalize_province, _parse_salary_from_text
+from app.pipeline.tools.text_rules import _normalize_location as _shared_normalize_province, _parse_salary_from_text
 
 logger = logging.getLogger(__name__)
 

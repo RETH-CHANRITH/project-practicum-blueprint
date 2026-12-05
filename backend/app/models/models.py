@@ -146,9 +146,9 @@ class JobListing(Base):
     company_id = Column(Integer, ForeignKey("companies.id", ondelete="SET NULL"), nullable=True, index=True)
     title = Column(String(200), nullable=False, index=True)
     company = Column(String(255), nullable=False, index=True)
-    location = Column(String(255), default="Phnom Penh", nullable=False)
+    location = Column(String(255), default="", nullable=False)
     experience_level = Column(String(50), default="entry", nullable=False)
-    job_type = Column(String(50), default="full-time", nullable=False)
+    job_type = Column(String(50), default="full_time", nullable=False)
     salary_min = Column(Numeric(10, 2), nullable=True)
     salary_max = Column(Numeric(10, 2), nullable=True)
     salary_currency = Column(String(10), default="USD", nullable=False)
@@ -191,6 +191,26 @@ class JobListing(Base):
 
     __table_args__ = (
         UniqueConstraint("source", "source_post_id", name="uq_job_listings_source_post_id"),
+        CheckConstraint(
+            "experience_level IN ('internship', 'entry', 'junior', 'mid', 'senior', 'lead', 'manager', 'executive')",
+            name="ck_job_listings_experience_level",
+        ),
+        CheckConstraint(
+            "job_type IN ('full_time', 'part_time', 'internship', 'contract', 'freelance')",
+            name="ck_job_listings_job_type",
+        ),
+        CheckConstraint(
+            "work_arrangement IS NULL OR work_arrangement IN ('on-site', 'hybrid', 'remote')",
+            name="ck_job_listings_work_arrangement",
+        ),
+        CheckConstraint(
+            "status IN ('active', 'expired', 'closed')",
+            name="ck_job_listings_status",
+        ),
+        CheckConstraint(
+            "duplicate_of IS NULL",
+            name="ck_job_listings_no_duplicate_rows",
+        ),
     )
 
 
@@ -255,7 +275,7 @@ class RawScrapedJob(Base):
             name="ck_raw_scraped_jobs_nonempty_text",
         ),
         CheckConstraint(
-            "processing_status <> 'processed' OR processed_job_id IS NOT NULL",
+            "processing_status NOT IN ('processed', 'duplicate') OR processed_job_id IS NOT NULL",
             name="ck_raw_scraped_jobs_processed_lineage",
         ),
         CheckConstraint(
@@ -296,6 +316,7 @@ class RawScrapedJob(Base):
     content_hash = Column(String(64), unique=True, nullable=False)
     processing_status = Column(String(20), default="pending", server_default="pending", nullable=False, index=True)
     processed_job_id = Column(Integer, ForeignKey("job_listings.id", ondelete="SET NULL"), nullable=True, index=True)
+    match_reason = Column(String(100), nullable=True)
     rejection_reason = Column(Text, nullable=True)
 
     scraped_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)

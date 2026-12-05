@@ -61,7 +61,7 @@ Recruitment opportunities in Cambodia are published across fragmented channels w
 1. **Telegram Public Channels (`@internshipscambodia`, `@camhr_jobs`, etc.):**
    - **Type:** Unstructured free-form text.
    - **Characteristics:** Written in mixed Khmer and English, containing decorative emojis (`🔥`, `⚡`, `📢`), unformatted salary strings, and inline contact handles without schema.
-   - **Provenance:** Aggregator / Get Source only. Captured via MTProto.
+   - **Provenance:** Aggregator / Get Source only. Captured from public `https://t.me/s/<channel>` HTML pages via `urllib`/`BeautifulSoup4` (no Telegram user session or Telethon required).
 2. **Web Job Portals (CamHR, BongThom, JobNet, etc.):**
    - **Type:** Semi-structured HTML DOM.
    - **Characteristics:** Job cards organized with CSS class selectors across paginated listing pages, containing job title, company name, salary range, and deadline.
@@ -74,10 +74,9 @@ Recruitment opportunities in Cambodia are published across fragmented channels w
 
 ### Stage 2: Scraping Engine [Data Extraction]
 Handles automated data collection from the two external sources:
-1. **Telegram Scraper Engine (`backend/app/services/scraper.py`):**
-   - Built on `Telethon` (MTProto client protocol).
-   - Listens to incoming messages in real time from public Cambodian job channels.
-   - Extracts raw message text, timestamp, channel ID, and media links.
+1. **Telegram Public Web Scraper (`backend/app/services/scraper.py` + `python -m app.worker`):**
+   - Fetches public `https://t.me/s/<channel>` web preview pages with `urllib` + `BeautifulSoup4` (no Telegram API hash or MTProto session needed).
+   - Extracts raw message text, timestamp, post ID, and links directly into `raw_scraped_jobs` (`processing_status='pending'`).
 2. **Web Crawler Engine (`requests` + `BeautifulSoup4`):**
    - Sends automated HTTP requests to Cambodian job boards.
    - Traverses pagination links and parses target HTML DOM tags with CSS selectors.
@@ -134,8 +133,8 @@ Delivers processed data to the end user:
 1. **PostgreSQL Relational Database:**
    - Persists clean records in relational tables: `job_listings`, `job_skills`, and `companies`.
 2. **AI Recommendation Engine (`matching_engine.py`):**
-   - Loads student profile skills and job listing skills.
-   - Applies **TF-IDF Vectorization** (scikit-learn `TfidfVectorizer`) and **Cosine Similarity**.
+   - Loads student profile skills/bio and canonical `job_listings`.
+   - Combines **70% exact/alias Skill Coverage** + **30% Multilingual Semantic Cosine Similarity** using `sentence-transformers` (`paraphrase-multilingual-MiniLM-L12-v2`, supporting Khmer and English).
    - Calculates personalized `match_score` ($0\% - 100\%$) for each active job.
 3. **Flutter Mobile Client:**
    - Queries `GET /api/v1/recommendations`.
@@ -530,4 +529,4 @@ Apply CV to: @aba_recruitment or hr@ababank.com
 | **5. Skill Standardization** | Master catalog lookup & alias resolution | `backend/app/services/dedup_manager.py` (`standardize_skills`) |
 | **6. Deduplication Engine** | 3-tier matching (SHA-256, Contact, RapidFuzz) | `backend/app/services/dedup_manager.py` (`find_matching_main_job`) |
 | **7. Smart Data Merging** | Canonical election, field enrichment, soft linking | `backend/app/services/dedup_manager.py` (`merge_into_main_job`) |
-| **8. Storage & Recommender** | Relational persistence & TF-IDF Cosine Scoring | `backend/app/models/models.py`, `backend/app/services/matching_engine.py` |
+| **8. Storage & Recommender** | Relational persistence & Hybrid Skill (70%) + MiniLM Semantic (30%) Scoring | `backend/app/models/models.py`, `backend/app/services/matching_engine.py` |

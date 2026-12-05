@@ -17,7 +17,6 @@ from app.schemas.schemas import (
 )
 from app.services.raw_processor import process_pending_raw_jobs
 from app.services.raw_staging import ALLOWED_STATUSES, normalize_source_platform
-from app.services.scraper import scrape_and_ingest_telegram
 
 router = APIRouter(prefix="/admin", tags=["Admin & Data Scraping"])
 
@@ -98,32 +97,40 @@ def trigger_scrape(
         os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "data")),
     )
 
-    # 0. Multi-source orchestrator: 'all' runs every active source (Telegram + Web Portals + LinkedIn)
-    if src_lower == "all":
-        all_res = scrape_all_active_sources(db, process_immediately=request.process_immediately)
-        return ScrapeResponse(
-            status=all_res.get("status", "success"),
-            source="All Active Sources",
-            new_jobs_added=all_res.get("new_jobs_added", 0),
-            duplicates_skipped=all_res.get("duplicates_skipped", 0),
-            total_jobs=all_res.get("total_jobs", db.query(JobListing).count()),
-            channel=None,
-            message=all_res.get("message"),
-        )
+    # 0. Unified 4-stage pipeline route (same path as `python -m app.worker`):
+    #    fetch -> save raw row -> parse -> normalize & link -> dedup & save.
+    if src_lower in {"all", "telegram", "bongthom", "jobnet"}:
+        from app.pipeline.run import connect_all, process_pending
+        from app.worker import SOURCES
 
-    # 0b. Live BongThom portal crawl
-    if src_lower == "bongthom":
-        bt_res = scrape_and_ingest_bongthom(db, process_immediately=request.process_immediately)
+        selected = (
+            list(SOURCES)
+            if src_lower == "all"
+            else [s for s in SOURCES if getattr(s, "NAME", "").lower() == src_lower]
+        )
+        conn_res = connect_all(db, selected)
+        proc_res = (
+            process_pending(
+                db,
+                sources=selected,
+                limit=200,
+                source_platform=None if src_lower == "all" else src_lower,
+            )
+            if request.process_immediately
+            else {"processed": 0, "duplicates": 0, "rejected": 0, "failed": 0}
+        )
+        label = "All Active Sources" if src_lower == "all" else src_clean.title()
         return ScrapeResponse(
-            status=bt_res.get("status", "success"),
-            source="BongThom",
-            new_jobs_added=bt_res.get("new_jobs_added", 0),
-            duplicates_skipped=bt_res.get("duplicates_skipped", 0),
-            total_jobs=bt_res.get("total_jobs", db.query(JobListing).count()),
+            status="success",
+            source=label,
+            new_jobs_added=int(proc_res.get("processed", 0)),
+            duplicates_skipped=int(proc_res.get("duplicates", 0)),
+            total_jobs=db.query(JobListing).count(),
             channel=None,
             message=(
-                f"BongThom live crawl: {bt_res.get('new_jobs_added', 0)} added, {bt_res.get('duplicates_skipped', 0)} skipped, "
-                f"{bt_res.get('staged_pending', 0)} staged pending in raw_scraped_jobs."
+                f"{label} 4-stage pipeline: {conn_res.get('total_staged_pending', 0)} staged, "
+                f"{proc_res.get('processed', 0)} processed, {proc_res.get('duplicates', 0)} duplicates, "
+                f"{proc_res.get('rejected', 0)} rejected."
             ),
         )
 

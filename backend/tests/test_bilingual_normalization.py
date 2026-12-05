@@ -1,5 +1,5 @@
 import pytest
-from app.services.scraper import _normalize_location, _parse_salary_from_text
+from app.pipeline.tools.text_rules import _normalize_location, _parse_salary_from_text
 from app.services.job_classifier import rule_based_classify
 from app.services.job_cleaner import clean_job_title, clean_company_name, clean_location
 from app.services.matching_engine import normalize_skill

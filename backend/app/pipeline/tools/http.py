@@ -1,0 +1,181 @@
+"""
+backend/app/pipeline/tools/http.py
+==================================
+Shared polite HTTP client used by all source connectors (`sources/<name>/fetch.py`).
+
+Enforces:
+  - Polite delay between requests (one request at a time).
+  - App-identifying User-Agent (`JobMatchCambodia/1.0`).
+  - Cached `robots.txt` check per origin.
+  - Immediate stop on HTTP 429 or 503.
+  - Optional `proxy=True` delegating to `tools/proxy.py` (OFF by default).
+  - Strictly source-agnostic (never names any source).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import logging
+import time
+from typing import Dict, Optional
+import urllib.parse
+import urllib.robotparser
+
+import requests
+
+from app.pipeline.tools.proxy import fetch_via_proxy
+
+logger = logging.getLogger(__name__)
+
+APP_USER_AGENT = "JobMatchCambodia/1.0 (+https://github.com/RETH-CHANRITH/project-practicum-blueprint)"
+
+
+@dataclass
+class HttpResponse:
+    ok: bool
+    status_code: Optional[int] = None
+    text: Optional[str] = None
+    final_url: str = ""
+    error: Optional[str] = None
+    stopped_by_rate_limit: bool = False
+
+
+class HttpClient:
+    """Shared polite HTTP client (`HttpClient(delay=3, proxy=False)`)."""
+
+    def __init__(
+        self,
+        delay: float = 1.5,
+        timeout: int = 15,
+        max_retries: int = 1,
+        proxy: bool = False,
+        respect_robots: bool = True,
+        user_agent: str = APP_USER_AGENT,
+    ) -> None:
+        self.delay = max(0.0, float(delay))
+        self.timeout = max(1, int(timeout))
+        self.max_retries = max(0, int(max_retries))
+        self.proxy = bool(proxy)
+        self.respect_robots = bool(respect_robots)
+        self.user_agent = user_agent
+        self.headers: Dict[str, str] = {
+            "User-Agent": user_agent,
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.8,km;q=0.6",
+        }
+        self._last_request_ts: Optional[float] = None
+        self._robots_cache: Dict[str, Optional[urllib.robotparser.RobotFileParser]] = {}
+
+    def is_allowed_by_robots(self, url: str) -> bool:
+        if not self.respect_robots:
+            return True
+        parsed = urllib.parse.urlparse(url)
+        if not parsed.scheme or not parsed.netloc:
+            return True
+        origin = f"{parsed.scheme}://{parsed.netloc}"
+        if origin not in self._robots_cache:
+            robots_url = f"{origin}/robots.txt"
+            rp = urllib.robotparser.RobotFileParser()
+            rp.set_url(robots_url)
+            try:
+                r = requests.get(
+                    robots_url,
+                    headers={"User-Agent": self.user_agent},
+                    timeout=min(5, self.timeout),
+                )
+                if r.status_code == 200 and r.text:
+                    rp.parse(r.text.splitlines())
+                    self._robots_cache[origin] = rp
+                else:
+                    self._robots_cache[origin] = None
+            except requests.RequestException:
+                self._robots_cache[origin] = None
+        rp = self._robots_cache.get(origin)
+        return True if rp is None else rp.can_fetch(self.user_agent, url)
+
+    def _sleep_politely(self) -> None:
+        if self._last_request_ts is not None and self.delay > 0:
+            remaining = self.delay - (time.monotonic() - self._last_request_ts)
+            if remaining > 0:
+                time.sleep(remaining)
+        self._last_request_ts = time.monotonic()
+
+    def get(self, url: str) -> HttpResponse:
+        if not self.is_allowed_by_robots(url):
+            logger.info("Polite skip: %s disallowed by robots.txt", url)
+            return HttpResponse(ok=False, final_url=url, error="disallowed_by_robots_txt")
+
+        self._sleep_politely()
+
+        if self.proxy:
+            res = fetch_via_proxy(url, timeout=self.timeout)
+            return HttpResponse(
+                ok=res.ok,
+                status_code=res.status_code,
+                text=res.text,
+                final_url=url,
+                error=res.error,
+                stopped_by_rate_limit=res.stopped_by_rate_limit,
+            )
+
+        attempts = self.max_retries + 1
+        last_err: Optional[str] = None
+        for attempt in range(attempts):
+            try:
+                resp = requests.get(url, headers=self.headers, timeout=self.timeout)
+            except requests.Timeout:
+                last_err = "timeout"
+                if attempt + 1 < attempts:
+                    time.sleep(min(2.0, self.delay or 1.0))
+                    continue
+                return HttpResponse(ok=False, final_url=url, error=last_err)
+            except requests.RequestException as exc:
+                last_err = f"network_error: {exc}"
+                if attempt + 1 < attempts:
+                    time.sleep(min(2.0, self.delay or 1.0))
+                    continue
+                return HttpResponse(ok=False, final_url=url, error=last_err)
+
+            if resp.status_code in (429, 503):
+                logger.warning("Polite stop: %s returned HTTP %s", url, resp.status_code)
+                return HttpResponse(
+                    ok=False,
+                    status_code=resp.status_code,
+                    final_url=str(resp.url or url),
+                    error=f"http_{resp.status_code}_stopped",
+                    stopped_by_rate_limit=True,
+                )
+            if resp.status_code == 403:
+                return HttpResponse(
+                    ok=False,
+                    status_code=403,
+                    final_url=str(resp.url or url),
+                    error="http_403_blocked",
+                )
+            if resp.status_code >= 500:
+                last_err = f"http_{resp.status_code}"
+                if attempt + 1 < attempts:
+                    time.sleep(min(2.0, self.delay or 1.0))
+                    continue
+                return HttpResponse(
+                    ok=False,
+                    status_code=resp.status_code,
+                    final_url=str(resp.url or url),
+                    error=last_err,
+                )
+            if resp.status_code >= 400:
+                return HttpResponse(
+                    ok=False,
+                    status_code=resp.status_code,
+                    final_url=str(resp.url or url),
+                    error=f"http_{resp.status_code}",
+                )
+
+            return HttpResponse(
+                ok=True,
+                status_code=resp.status_code,
+                text=resp.text,
+                final_url=str(resp.url or url),
+            )
+
+        return HttpResponse(ok=False, final_url=url, error=last_err or "unknown_error")

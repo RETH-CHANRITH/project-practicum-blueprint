@@ -1,3 +1,19 @@
+"""
+LEGACY / DEPRECATED MODULE — DO NOT USE FOR NEW FEATURES
+========================================================
+Superseded by the modular 4-stage pipeline in `app/pipeline/` and the standalone
+worker in `app/worker.py` (`python -m app.worker`), following the advisor's
+JobMatch Architecture Review:
+  - Sources:  app/pipeline/sources/{telegram,bongthom,jobnet}/{fetch,parse}.py
+  - Tools:    app/pipeline/tools/{http,proxy,html,jsonld,text_rules}.py
+  - Stages:   app/pipeline/{parsed_post,normalize,link,dedup,save,run}.py
+
+Retained temporarily (not deleted) for side-by-side advisor comparison and
+legacy unit tests (`test_linkedin_scraper.py`, `test_decodo_client.py`,
+`test_raw_pipeline.py`). The active worker and 4-stage pipeline do NOT import
+from this file.
+"""
+
 import urllib.request
 import urllib.parse
 import urllib.error
