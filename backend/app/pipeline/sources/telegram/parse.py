@@ -51,6 +51,10 @@ _NON_JOB_RE = re.compile(
     r"\b(?:unpaid\s+volunteer|happy\s+khmer\s+new\s+year|merry\s+christmas|giveaway|scholarship\s+announcement)\b",
     re.IGNORECASE,
 )
+_VOLUNTEERING_ONLY_RE = re.compile(
+    r"(?:\[\s*volunteering\s+opportunity\s*\]|\bvolunteering\s+opportunity\b|\bvolunteer\s+opportunity\b|\bunpaid\s+volunteer\b)",
+    re.IGNORECASE,
+)
 
 
 def parse(raw: RawScrapedJob) -> ParsedPost:
@@ -91,6 +95,9 @@ def parse(raw: RawScrapedJob) -> ParsedPost:
             company = m_at.group(1).strip()
 
     contacts = extract_contacts_list(text)
+    header_slice = "\n".join(lines[:3])
+    if _VOLUNTEERING_ONLY_RE.search(header_slice) and not re.search(r"\bintern(?:ship)?\b", header_slice, re.IGNORECASE):
+        raise NotAJob("volunteering_not_a_job")
     if _NON_JOB_RE.search(text) and not contacts:
         raise NotAJob("non_job_announcement")
     if not contacts and not company and not _HIRING_SIGNAL_RE.search(text):

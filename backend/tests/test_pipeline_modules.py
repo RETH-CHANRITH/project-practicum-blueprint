@@ -768,3 +768,63 @@ def test_tab6_plan_conftest_fresh_db_and_canonical_check_constraints(test_db, te
     with pytest.raises(IntegrityError):
         test_db.commit()
     test_db.rollback()
+
+
+def test_telegram_rejects_volunteering_only_and_cleans_multiline_emoji_location():
+    # 1. Volunteering-only post with contact email must still be rejected
+    vol_raw = RawScrapedJob(
+        source_platform="telegram",
+        source_name="@internshipscambodia",
+        external_id="vol-1",
+        source_url="https://t.me/internshipscambodia/vol-1",
+        raw_text="[Volunteering Opportunity]\nJoin our youth event!\n📍\nLocation:\nApply: hello@youthngo.org",
+        raw_payload={"format": "text"},
+        content_hash="vol-hash-1",
+        processing_status="pending",
+    )
+    with pytest.raises(NotAJob) as exc_info:
+        telegram.parse(vol_raw)
+    assert exc_info.value.reason == "volunteering_not_a_job"
+
+    # 2. Multi-line emoji location header ("📍\nLocation:\nSiem Reap") extracts cleanly
+    loc_raw = RawScrapedJob(
+        source_platform="telegram",
+        source_name="@internshipscambodia",
+        external_id="loc-1",
+        source_url="https://t.me/internshipscambodia/loc-1",
+        raw_text=(
+            "Position: Junior Accountant\n"
+            "Company: Angkor Microfinance\n"
+            "📍\n"
+            "Location:\n"
+            "Siem Reap\n"
+            "Salary: $350 - $450 / month\n"
+            "Apply: hr@angkormfi.com.kh"
+        ),
+        raw_payload={"format": "text"},
+        content_hash="loc-hash-1",
+        processing_status="pending",
+    )
+    parsed = telegram.parse(loc_raw)
+    assert parsed.location == "Siem Reap"
+
+    # 3. Bare emoji/label with no place value ("📍\nLocation:\nSalary: $400") stays None
+    bare_raw = RawScrapedJob(
+        source_platform="telegram",
+        source_name="@internshipscambodia",
+        external_id="loc-2",
+        source_url="https://t.me/internshipscambodia/loc-2",
+        raw_text=(
+            "Position: Junior Designer\n"
+            "Company: Studio Khmer\n"
+            "📍\n"
+            "Location:\n"
+            "Salary: $400 / month\n"
+            "Apply: jobs@studiokhmer.com"
+        ),
+        raw_payload={"format": "text"},
+        content_hash="loc-hash-2",
+        processing_status="pending",
+    )
+    parsed_bare = telegram.parse(bare_raw)
+    assert parsed_bare.location is None

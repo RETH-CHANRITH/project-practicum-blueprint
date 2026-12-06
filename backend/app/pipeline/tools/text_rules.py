@@ -357,9 +357,42 @@ def extract_raw_deadline_hint(text: str) -> Optional[str]:
     return m.group(1).strip() if m else None
 
 
+_LOC_LABEL_PREFIX_RE = re.compile(
+    r"^(?:📍|\s|location|work\s*location|address|place|province|ទីតាំង|អាសយដ្ឋាន)+[:\-–]?\s*",
+    re.IGNORECASE,
+)
+
+
 def extract_location_hint(text: str) -> Optional[str]:
-    hint = _extract_location_hint(text or "")
-    return hint.strip() if hint and hint.strip() else None
+    """
+    Extract a clean location string from explicit location/address lines.
+    Handles multi-line emoji headers like:
+        📍
+        Location:
+        Phnom Penh
+    Returns `None` if only bare labels/emojis exist (unknown stays empty).
+    """
+    lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
+    for idx, line in enumerate(lines):
+        low = line.lower()
+        is_loc_marker = (
+            "📍" in line
+            or any(k in low for k in ("location:", "work location:", "address:", "ទីតាំង", "អាសយដ្ឋាន"))
+        )
+        if not is_loc_marker:
+            continue
+        cleaned = _LOC_LABEL_PREFIX_RE.sub("", line).strip(" :-–•\t")
+        if cleaned and re.search(r"[A-Za-z\u1780-\u17ff]", cleaned):
+            return cleaned
+        # Label-only line (e.g. "📍" or "Location:"): check the next 1-2 lines for the place value
+        for lookahead in lines[idx + 1 : idx + 3]:
+            la_cleaned = _LOC_LABEL_PREFIX_RE.sub("", lookahead).strip(" :-–•\t")
+            if la_cleaned and re.search(r"[A-Za-z\u1780-\u17ff]", la_cleaned):
+                # Stop if lookahead is another field header like "Salary: ..."
+                if re.match(r"^(?:salary|deadline|requirements?|apply|company|position|ប្រាក់ខែ|ផុតកំណត់)\s*[:\-–]", la_cleaned, re.IGNORECASE):
+                    break
+                return la_cleaned
+    return None
 
 
 def extract_urls(text: str, fallback_url: Optional[str]) -> Tuple[Optional[str], Optional[str]]:
