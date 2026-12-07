@@ -24,6 +24,9 @@ class AuthProvider extends ChangeNotifier {
   ProfileModel? get currentProfile => _currentProfile;
   List<String> get availableSkills => _availableSkills;
   bool get isAuthenticated => _currentUser != null;
+  bool get needsProfileSetup =>
+      isAuthenticated &&
+      (_currentProfile == null || _currentProfile!.skills.isEmpty);
   bool get isLoading => _isLoading;
   bool get isInitialized => _isInitialized;
   String? get errorMessage => _errorMessage;

@@ -5,6 +5,7 @@ import '../core/theme/app_theme.dart';
 import '../features/auth/providers/auth_provider.dart';
 import '../features/bookmarks/providers/bookmarks_provider.dart';
 import '../features/home/providers/jobs_provider.dart';
+import '../features/home/providers/location_provider.dart';
 import '../features/matching/providers/matching_provider.dart';
 import 'app_router.dart';
 
@@ -18,6 +19,7 @@ class JobMatchApp extends StatelessWidget {
       providers: [
         ChangeNotifierProvider(create: (_) => AuthProvider()),
         ChangeNotifierProvider(create: (_) => JobsProvider()),
+        ChangeNotifierProvider(create: (_) => LocationProvider()),
         ChangeNotifierProvider(create: (_) => MatchingProvider()),
         ChangeNotifierProvider(create: (_) => BookmarksProvider()),
       ],

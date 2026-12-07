@@ -2,11 +2,14 @@
 class JobModel {
   final int id;
   final int? sourceId;
+  final int? companyId;
   final String title;
   final String company;
   final String location;
+  final String? normalizedLocation;
   final String experienceLevel;
   final String jobType;
+  final int openings;
   final double? salaryMin;
   final double? salaryMax;
   final String salaryCurrency;
@@ -15,10 +18,14 @@ class JobModel {
   final String? workArrangement;
   final String? jobCategory;
   final String? jobSubcategory;
+  final String? jobLevel;
   final String status;
   final String? applicationUrl;
   final String? companyUrl;
   final String? companyLogoUrl;
+  final String? applyEmail;
+  final String? applyPhone;
+  final String? applyTelegram;
   final String source;
   final String sourceUrl;
   final String? postedAt;
@@ -30,11 +37,14 @@ class JobModel {
   JobModel({
     required this.id,
     this.sourceId,
+    this.companyId,
     required this.title,
     required this.company,
     required this.location,
+    this.normalizedLocation,
     required this.experienceLevel,
     required this.jobType,
+    this.openings = 1,
     this.salaryMin,
     this.salaryMax,
     this.salaryCurrency = 'USD',
@@ -43,10 +53,14 @@ class JobModel {
     this.workArrangement,
     this.jobCategory,
     this.jobSubcategory,
+    this.jobLevel,
     this.status = 'active',
     this.applicationUrl,
     this.companyUrl,
     this.companyLogoUrl,
+    this.applyEmail,
+    this.applyPhone,
+    this.applyTelegram,
     required this.source,
     required this.sourceUrl,
     this.postedAt,
@@ -60,11 +74,14 @@ class JobModel {
     return JobModel(
       id: json['id'] as int? ?? 0,
       sourceId: json['source_id'] as int?,
+      companyId: json['company_id'] as int?,
       title: json['title'] as String? ?? 'Untitled Position',
       company: json['company'] as String? ?? 'Confidential',
       location: json['location'] as String? ?? 'Phnom Penh',
+      normalizedLocation: json['normalized_location'] as String?,
       experienceLevel: json['experience_level'] as String? ?? 'Any',
       jobType: json['job_type'] as String? ?? 'Full-time',
+      openings: (json['openings'] as num?)?.toInt() ?? 1,
       salaryMin: (json['salary_min'] as num?)?.toDouble(),
       salaryMax: (json['salary_max'] as num?)?.toDouble(),
       salaryCurrency: json['salary_currency'] as String? ?? 'USD',
@@ -73,10 +90,14 @@ class JobModel {
       workArrangement: json['work_arrangement'] as String?,
       jobCategory: json['job_category'] as String?,
       jobSubcategory: json['job_subcategory'] as String?,
+      jobLevel: json['job_level'] as String?,
       status: json['status'] as String? ?? 'active',
       applicationUrl: json['application_url'] as String?,
       companyUrl: json['company_url'] as String?,
       companyLogoUrl: json['company_logo_url'] as String?,
+      applyEmail: json['apply_email'] as String?,
+      applyPhone: json['apply_phone'] as String?,
+      applyTelegram: json['apply_telegram'] as String?,
       source: json['source'] as String? ?? 'JobMatch',
       sourceUrl: json['source_url'] as String? ?? '',
       postedAt: json['posted_at']?.toString(),

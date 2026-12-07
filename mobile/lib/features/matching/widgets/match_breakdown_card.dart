@@ -75,7 +75,9 @@ class MatchBreakdownCard extends StatelessWidget {
                   if (onBookmarkToggle != null)
                     IconButton(
                       icon: Icon(
-                        isBookmarked ? Icons.bookmark : Icons.bookmark_border,
+                        isBookmarked
+                            ? Icons.favorite_rounded
+                            : Icons.favorite_border_rounded,
                         color: isBookmarked ? AppColors.primary : AppColors.textMuted,
                       ),
                       onPressed: onBookmarkToggle,

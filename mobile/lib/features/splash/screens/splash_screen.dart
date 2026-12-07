@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../app/app_router.dart';
+import '../../../core/theme/app_text_styles.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../widgets/cosmic_backdrop.dart';
 import '../widgets/earth_to_cambodia_hero.dart';
@@ -24,6 +25,7 @@ class _SplashScreenState extends State<SplashScreen>
   late final AnimationController _controller;
   late final AnimationController _pulseController;
   Timer? _minDelayTimer;
+  bool _precached = false;
 
   @override
   void initState() {
@@ -50,7 +52,22 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    precacheImage(const AssetImage('assets/images/splash_earth.png'), context);
+    if (_precached) return;
+    _precached = true;
+
+    precacheImage(
+      ResizeImage(const AssetImage('assets/images/splash_earth.png'), width: 640),
+      context,
+    );
+    for (final path in const [
+      'assets/images/onboarding_jobs.png',
+      'assets/images/onboarding_matching.png',
+      'assets/images/onboarding_apply.png',
+      'assets/images/auth_welcome.png',
+    ]) {
+      precacheImage(AssetImage(path), context);
+    }
+    unawaited(AppTextStyles.warmUp());
   }
 
   @override

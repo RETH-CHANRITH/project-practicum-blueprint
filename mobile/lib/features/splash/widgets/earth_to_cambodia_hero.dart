@@ -107,9 +107,13 @@ class EarthToCambodiaHero extends StatelessWidget {
               ],
             );
           },
-          child: Image.asset(
-            'assets/images/splash_earth.png',
-            fit: BoxFit.cover,
+          child: RepaintBoundary(
+            child: Image.asset(
+              'assets/images/splash_earth.png',
+              fit: BoxFit.cover,
+              cacheWidth: 640,
+              gaplessPlayback: true,
+            ),
           ),
         ),
       ),

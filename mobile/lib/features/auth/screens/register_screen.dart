@@ -46,6 +46,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
   }
 
+  void _navigateAfterAuth() {
+    final needsSetup = context.read<AuthProvider>().needsProfileSetup;
+    Navigator.pushNamedAndRemoveUntil(
+      context,
+      needsSetup ? AppRouter.profileSetup : AppRouter.mainNav,
+      (route) => false,
+    );
+  }
+
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -58,11 +67,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     if (!mounted) return;
     if (success) {
-      Navigator.pushNamedAndRemoveUntil(
-        context,
-        AppRouter.mainNav,
-        (route) => false,
-      );
+      _navigateAfterAuth();
     } else if (authProvider.errorMessage != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -94,11 +99,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       ),
       socialSection: SocialAuthSection(
         label: 'Sign up with',
-        onAuthenticated: () => Navigator.pushNamedAndRemoveUntil(
-          context,
-          AppRouter.mainNav,
-          (route) => false,
-        ),
+        onAuthenticated: _navigateAfterAuth,
       ),
       formContent: Form(
         key: _formKey,

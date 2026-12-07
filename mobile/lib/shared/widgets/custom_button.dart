@@ -41,7 +41,14 @@ class CustomButton extends StatelessWidget {
                 Icon(icon, size: 18),
                 const SizedBox(width: 8),
               ],
-              Text(text, style: AppTextStyles.button),
+              Flexible(
+                child: Text(
+                  text,
+                  style: AppTextStyles.button,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ],
           );
 

@@ -1,11 +1,17 @@
 import 'package:flutter/material.dart';
-import '../../../core/theme/app_colors.dart';
+import 'package:flutter/rendering.dart';
+import 'package:provider/provider.dart';
+import '../../bookmarks/providers/bookmarks_provider.dart';
 import '../../bookmarks/screens/bookmarks_screen.dart';
 import '../../home/screens/home_screen.dart';
 import '../../matching/screens/matching_screen.dart';
 import '../../profile/screens/profile_screen.dart';
+import '../../search/screens/search_screen.dart';
+import '../widgets/animated_nav_bar_shell.dart';
+import '../widgets/keep_alive_tab.dart';
+import '../widgets/nav_bar_visibility_scope.dart';
 
-/// SCR-09: Four-tab bottom navigation shell.
+/// Main bottom navigation shell hosting Home, Search, Matches, Saved, and Profile.
 class MainNavigationScreen extends StatefulWidget {
   final int initialIndex;
 
@@ -17,85 +23,163 @@ class MainNavigationScreen extends StatefulWidget {
 
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
   late int _currentIndex;
-  late int _previousIndex;
+  late double _pagePosition;
+  late final PageController _pageController;
+  late final List<Widget> _screens;
+  bool _isNavBarVisible = true;
+  double _accumulatedScrollDelta = 0.0;
 
-  final List<Widget> _screens = const [
-    HomeScreen(),
-    MatchingScreen(),
-    BookmarksScreen(),
-    ProfileScreen(),
-  ];
+  static const double _toggleThreshold = 14.0;
 
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
-    _previousIndex = widget.initialIndex;
+    _pagePosition = widget.initialIndex.toDouble();
+    _pageController = PageController(initialPage: widget.initialIndex)
+      ..addListener(_onPageScroll);
+    _screens = [
+      KeepAliveTab(child: HomeScreen(onSeeAllMatches: () => _selectTab(2))),
+      const KeepAliveTab(child: SearchScreen()),
+      const KeepAliveTab(child: MatchingScreen()),
+      const KeepAliveTab(child: BookmarksScreen()),
+      const KeepAliveTab(child: ProfileScreen()),
+    ];
+  }
+
+  @override
+  void dispose() {
+    _pageController.removeListener(_onPageScroll);
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  void _onPageScroll() {
+    if (!_pageController.hasClients) return;
+    final p = _pageController.page;
+    if (p != null && (p - _pagePosition).abs() > 0.001) {
+      setState(() => _pagePosition = p);
+    }
+  }
+
+  void _selectTab(int index) {
+    if (!_isNavBarVisible) {
+      setState(() {
+        _isNavBarVisible = true;
+        _accumulatedScrollDelta = 0.0;
+      });
+    }
+    if (index == _currentIndex) return;
+    setState(() => _currentIndex = index);
+    if (_pageController.hasClients) {
+      _pageController.animateToPage(
+        index,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  bool _handleScrollNotification(ScrollNotification notification) {
+    // Only react to primary vertical scrolling (ignore horizontal chip/deck/PageView swipes)
+    if (notification.metrics.axis != Axis.vertical) return false;
+
+    final pixels = notification.metrics.pixels;
+    final maxExtent = notification.metrics.maxScrollExtent;
+
+    // Always reveal nav bar near the very top of the feed
+    if (pixels <= 24) {
+      _accumulatedScrollDelta = 0.0;
+      if (!_isNavBarVisible) {
+        setState(() => _isNavBarVisible = true);
+      }
+      return false;
+    }
+
+    // Ignore iOS rubber-band overscroll bounce at top or bottom
+    if (pixels < 0 || pixels > maxExtent) return false;
+
+    // Immediate response to user finger direction (UserScrollNotification)
+    if (notification is UserScrollNotification) {
+      if (notification.direction == ScrollDirection.reverse &&
+          _isNavBarVisible) {
+        _accumulatedScrollDelta = 0.0;
+        setState(() => _isNavBarVisible = false);
+      } else if (notification.direction == ScrollDirection.forward &&
+          !_isNavBarVisible) {
+        _accumulatedScrollDelta = 0.0;
+        setState(() => _isNavBarVisible = true);
+      }
+      return false;
+    }
+
+    // Fallback for programmatic scrolls (e.g. Scroll-to-Top button)
+    if (notification is ScrollUpdateNotification) {
+      final delta = notification.scrollDelta ?? 0.0;
+      if ((delta > 0 && _accumulatedScrollDelta < 0) ||
+          (delta < 0 && _accumulatedScrollDelta > 0)) {
+        _accumulatedScrollDelta = 0.0;
+      }
+      _accumulatedScrollDelta += delta;
+
+      if (_accumulatedScrollDelta > _toggleThreshold && _isNavBarVisible) {
+        _accumulatedScrollDelta = 0.0;
+        setState(() => _isNavBarVisible = false);
+      } else if (_accumulatedScrollDelta < -_toggleThreshold &&
+          !_isNavBarVisible) {
+        _accumulatedScrollDelta = 0.0;
+        setState(() => _isNavBarVisible = true);
+      }
+    }
+    return false;
+  }
+
+  int _savedCount(BuildContext context) {
+    try {
+      return context.watch<BookmarksProvider>().bookmarks.length;
+    } catch (_) {
+      return 0;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final movingForward = _currentIndex >= _previousIndex;
-
-    return Scaffold(
-      body: Stack(
-        fit: StackFit.expand,
-        children: List.generate(_screens.length, (i) {
-          final isActive = i == _currentIndex;
-          return IgnorePointer(
-            ignoring: !isActive,
-            child: TickerMode(
-              enabled: isActive,
-              child: AnimatedOpacity(
-                duration: const Duration(milliseconds: 300),
-                curve: const Cubic(0.19, 1.0, 0.22, 1.0),
-                opacity: isActive ? 1.0 : 0.0,
-                child: AnimatedSlide(
-                  duration: const Duration(milliseconds: 300),
-                  curve: const Cubic(0.19, 1.0, 0.22, 1.0),
-                  offset: isActive
-                      ? Offset.zero
-                      : Offset(movingForward ? 0.08 : -0.08, 0.0),
-                  child: _screens[i],
-                ),
+    return NavBarVisibilityScope(
+      isVisible: _isNavBarVisible,
+      child: Scaffold(
+        extendBody: true,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            NotificationListener<ScrollNotification>(
+              onNotification: _handleScrollNotification,
+              child: PageView(
+                controller: _pageController,
+                physics: const BouncingScrollPhysics(),
+                onPageChanged: (index) {
+                  setState(() {
+                    _currentIndex = index;
+                    _isNavBarVisible = true;
+                    _accumulatedScrollDelta = 0.0;
+                  });
+                },
+                children: _screens,
               ),
             ),
-          );
-        }),
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _currentIndex,
-        onDestinationSelected: (index) {
-          if (index == _currentIndex) return;
-          setState(() {
-            _previousIndex = _currentIndex;
-            _currentIndex = index;
-          });
-        },
-        backgroundColor: AppColors.surface,
-        indicatorColor: AppColors.primaryLight,
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.work_outline),
-            selectedIcon: Icon(Icons.work, color: AppColors.primary),
-            label: 'Jobs',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.auto_awesome_outlined),
-            selectedIcon: Icon(Icons.auto_awesome, color: AppColors.primary),
-            label: 'Matches',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.bookmark_outline),
-            selectedIcon: Icon(Icons.bookmark, color: AppColors.primary),
-            label: 'Saved',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person, color: AppColors.primary),
-            label: 'Profile',
-          ),
-        ],
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: AnimatedNavBarShell(
+                isVisible: _isNavBarVisible,
+                currentIndex: _currentIndex,
+                pagePosition: _pagePosition,
+                onSelect: _selectTab,
+                savedCount: _savedCount(context),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

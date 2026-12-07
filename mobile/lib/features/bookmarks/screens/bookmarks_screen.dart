@@ -4,6 +4,7 @@ import '../../../app/app_router.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../shared/widgets/empty_state_view.dart';
 import '../../../shared/widgets/job_card.dart';
+import '../../../shared/widgets/scroll_to_top_button.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../providers/bookmarks_provider.dart';
 
@@ -16,6 +17,8 @@ class BookmarksScreen extends StatefulWidget {
 }
 
 class _BookmarksScreenState extends State<BookmarksScreen> {
+  final _scrollController = ScrollController();
+
   @override
   void initState() {
     super.initState();
@@ -28,6 +31,12 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
   }
 
   @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final bookmarks = context.watch<BookmarksProvider>();
@@ -36,7 +45,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       return Scaffold(
         appBar: AppBar(title: const Text('Saved Jobs')),
         body: EmptyStateView(
-          icon: Icons.bookmark_border,
+          icon: Icons.favorite_border_rounded,
           title: 'Sign In to Save Jobs',
           message: 'Saved jobs will be synchronized with your account across devices.',
           actionText: 'Sign In',
@@ -53,7 +62,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
           ? const Center(child: CircularProgressIndicator())
           : bookmarks.bookmarks.isEmpty
               ? EmptyStateView(
-                  icon: Icons.bookmark_outline,
+                  icon: Icons.favorite_border_rounded,
                   title: 'No Saved Jobs',
                   message: 'When you find jobs you are interested in, bookmark them to view here.',
                   actionText: 'Browse Jobs',
@@ -61,29 +70,35 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                     // Navigate to Home tab
                   },
                 )
-              : RefreshIndicator(
-                  onRefresh: () => bookmarks.fetchBookmarks(),
-                  child: ListView.builder(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: bookmarks.bookmarks.length,
-                    itemBuilder: (context, index) {
-                      final job = bookmarks.bookmarks[index];
-                      return JobCard(
-                        job: job,
-                        isBookmarked: true,
-                        onTap: () {
-                          Navigator.pushNamed(
-                            context,
-                            AppRouter.jobDetail,
-                            arguments: job,
+              : Stack(
+                  children: [
+                    RefreshIndicator(
+                      onRefresh: () => bookmarks.fetchBookmarks(),
+                      child: ListView.builder(
+                        controller: _scrollController,
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 108),
+                        itemCount: bookmarks.bookmarks.length,
+                        itemBuilder: (context, index) {
+                          final job = bookmarks.bookmarks[index];
+                          return JobCard(
+                            job: job,
+                            isBookmarked: true,
+                            onTap: () {
+                              Navigator.pushNamed(
+                                context,
+                                AppRouter.jobDetail,
+                                arguments: job,
+                              );
+                            },
+                            onBookmarkToggle: () {
+                              bookmarks.toggleBookmark(job);
+                            },
                           );
                         },
-                        onBookmarkToggle: () {
-                          bookmarks.toggleBookmark(job);
-                        },
-                      );
-                    },
-                  ),
+                      ),
+                    ),
+                    ScrollToTopButton(controller: _scrollController),
+                  ],
                 ),
     );
   }

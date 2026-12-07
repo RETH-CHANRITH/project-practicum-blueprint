@@ -7,9 +7,11 @@ import '../features/auth/screens/login_screen.dart';
 import '../features/auth/screens/register_screen.dart';
 import '../features/auth/screens/reset_password_screen.dart';
 import '../features/auth/screens/verify_reset_otp_screen.dart';
+import '../features/companies/screens/company_profile_screen.dart';
 import '../features/jobs/screens/job_detail_screen.dart';
 import '../features/navigation/screens/main_navigation_screen.dart';
 import '../features/onboarding/screens/onboarding_screen.dart';
+import '../features/profile/screens/profile_setup_screen.dart';
 import '../features/splash/screens/splash_screen.dart';
 import 'app_page_routes.dart';
 
@@ -23,8 +25,10 @@ class AppRouter {
   static const String forgotPassword = '/forgot-password';
   static const String verifyResetOtp = '/verify-reset-otp';
   static const String resetPassword = '/reset-password';
+  static const String profileSetup = '/profile-setup';
   static const String mainNav = '/main';
   static const String jobDetail = '/job-detail';
+  static const String companyProfile = '/company-profile';
 
   static Route<dynamic> generateRoute(RouteSettings settings) {
     switch (settings.name) {
@@ -34,10 +38,9 @@ class AppRouter {
           settings: settings,
         );
       case onboarding:
-        return AppPageRoutes.slideRightToLeft(
+        return AppPageRoutes.fadeScale(
           page: const OnboardingScreen(),
           settings: settings,
-          duration: const Duration(milliseconds: 700),
         );
       case authWelcome:
         return AppPageRoutes.slideRightToLeft(
@@ -72,6 +75,11 @@ class AppRouter {
           page: ResetPasswordScreen(args: args),
           settings: settings,
         );
+      case profileSetup:
+        return AppPageRoutes.slideRightToLeft(
+          page: const ProfileSetupScreen(),
+          settings: settings,
+        );
       case mainNav:
         final initialIndex = settings.arguments as int? ?? 0;
         return AppPageRoutes.slideRightToLeft(
@@ -83,7 +91,12 @@ class AppRouter {
         return AppPageRoutes.slideRightToLeft(
           page: JobDetailScreen(job: job),
           settings: settings,
-          duration: const Duration(milliseconds: 500),
+        );
+      case companyProfile:
+        final args = settings.arguments as CompanyProfileArgs;
+        return AppPageRoutes.slideRightToLeft(
+          page: CompanyProfileScreen(args: args),
+          settings: settings,
         );
       default:
         return AppPageRoutes.slideRightToLeft(

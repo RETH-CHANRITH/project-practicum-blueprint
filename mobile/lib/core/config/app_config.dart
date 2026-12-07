@@ -3,7 +3,7 @@ import 'dart:io' show Platform;
 
 /// Global application configuration and environment settings.
 class AppConfig {
-  static const String appName = 'JobMatch Cambodia';
+  static const String appName = 'JobMatch';
   static const String appVersion = '1.0.0';
 
   static const String _envApiBaseUrl = String.fromEnvironment('API_BASE_URL');

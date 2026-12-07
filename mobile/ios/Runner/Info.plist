@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Jobmatch App</string>
+	<string>JobMatch</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -42,6 +42,12 @@
 	<string>8698f2e22a1e4de7b3f077501c8980e9</string>
 	<key>FacebookDisplayName</key>
 	<string>JobMatch Cambodia</string>
+	<key>FacebookAutoLogAppEventsEnabled</key>
+	<false/>
+	<key>FacebookAdvertiserIDCollectionEnabled</key>
+	<false/>
+	<key>FacebookCodelessDebugLogEnabled</key>
+	<false/>
 	<key>GIDClientID</key>
 	<string>214150574448-6kgpp0uvah0v8sstn2ekokn5819si81j.apps.googleusercontent.com</string>
 	<key>GIDServerClientID</key>
@@ -61,6 +67,8 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>JobMatch Cambodia uses your live location to show your current province (e.g., Phnom Penh or Battambang) and nearby job opportunities.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
