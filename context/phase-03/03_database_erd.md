@@ -450,7 +450,7 @@ Stores clean, normalized job vacancies aggregated from external sources.
 | deadline | date | | Yes | Application deadline |
 | scraped_at | timestamptz | | Yes | Timestamp when listing was scraped or updated |
 | last_seen_at | timestamptz | | Yes | Most recent scrape confirmation timestamp |
-| duplicate_of | integer | FK → job_listings.id, INDEX | Yes | ID of canonical primary job if this is a cross-source duplicate |
+| duplicate_of | integer | FK → job_listings.id, CHECK (duplicate_of IS NULL) | Yes | Legacy column retained as NULL-only (`m3h4c5d6e7f8`); cross-source duplicates are tracked on `raw_scraped_jobs` (`processing_status='duplicate'`, `processed_job_id`, `match_reason`) |
 | apply_email | varchar(255) | | Yes | Contact email address extracted from original posting |
 | apply_phone | varchar(100) | | Yes | Contact phone number extracted from original posting |
 | apply_telegram | varchar(100) | | Yes | Telegram contact handle/username extracted from post |

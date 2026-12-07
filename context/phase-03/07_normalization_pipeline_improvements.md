@@ -2,7 +2,7 @@
 
 **Document Type:** Formal Capstone Engineering Review & Enhancement Record  
 **Project:** JobMatch Cambodia — AI-Assisted Multi-Source Job Aggregator  
-**Status:** Implemented & Verified · **Last Updated:** 2026-12-04  
+**Status:** Implemented & Verified · **Last Updated:** 2026-12-07  
 
 ---
 
@@ -18,39 +18,29 @@ JobMatch Cambodia is an **external job vacancy aggregator and AI recommendation 
 External Websites / Telegram Channels
                   │
                   ▼
-          Job Scraping Engine
-      (urllib + BeautifulSoup t.me/s/)
+          Standalone Worker (app/worker.py)
+      app/pipeline/sources/{telegram,bongthom,jobnet}/fetch.py
                   │
                   ▼
           Raw Staging Layer (Bronze)
-    (raw_scraped_jobs — 34 cols, 5 CHECK)
+     (raw_scraped_jobs — immutable raw_text)
                   │
                   ▼
-       Stage 2 Processor (raw_processor.py)
-          Data Sanitization & Quality Gate
-    (Emoji removal, regex cleanup,
-      Khmer digit translation ០-៩)
+     Stage 2 Parse (sources/<source>/parse.py)
+       ParsedPost or NotAJob (image only / non-job)
                   │
                   ▼
-          Data Normalization
-    (25-province bilingual mapping,
-    USD/KHR currencies, hourly/daily/monthly)
+      Stage 3a Normalize (app/pipeline/normalize.py)
+     (25-province bilingual mapping, USD/KHR,
+      unknown date/location kept empty)
                   │
                   ▼
-       4-Tier Company Resolution
-    (Canonical 3NF Entity + Aliases)
+      Stage 3b Link (app/pipeline/link.py, read-only)
+     (Company/Alias + Skill Match + job_classifier.py)
                   │
                   ▼
-        Master Skill Mapping
-    (Multi-industry bilingual catalog)
-                  │
-                  ▼
-      Hybrid Job Classification
-    (Rules -> Local MiniLM -> Gemini)
-                  │
-                  ▼
-       3-Tier Deduplication Engine
-     (SHA-256 + Contact + RapidFuzz)
+    Stage 4 Dedup & Atomic Save (dedup.py + save.py)
+     (1 db.begin_nested tx, 0 dup rows in job_listings)
                   │
                   ▼
          PostgreSQL Database
@@ -68,7 +58,7 @@ External Websites / Telegram Channels
 
 ## 2. Implemented Normalization Enhancements
 
-### 2.1 Salary Normalization (`backend/app/services/scraper.py`)
+### 2.1 Salary Normalization (`backend/app/pipeline/tools/text_rules.py` & `normalize.py`)
 - **Khmer Numeral Translation:** Full translation table `str.maketrans("០១២៣៤៥៦៧៨៩", "0123456789")` with comma stripping (`១,២០០,០០០` $\rightarrow$ `1200000`).
 - **Dual-Currency Support:** Detects both **USD** (`$`, `usd`, `ដុល្លារ`) and **Cambodian Riel** (`៛`, `រៀល`, `khr`).
 - **Payment Period Detection:** Identifies `hourly` (`/hr`, `/hour`, `ក្នុងមួយម៉ោង`, `ម៉ោង`), `daily` (`/day`, `ក្នុងមួយថ្ងៃ`, `ថ្ងៃ`), `monthly` (`/month`, `ក្នុងមួយខែ`), and `yearly`.
@@ -105,10 +95,10 @@ External Websites / Telegram Channels
   - **Education:** Teaching, Lesson Planning, Curriculum Development, Classroom Management.
   - **Khmer Skill Aliases:** `គណនេយ្យ` $\rightarrow$ `accounting`, `ភាសាអង់គ្លេស` $\rightarrow$ `english communication`, `សរសេរកូដ` $\rightarrow$ `software engineering`, `បង្រៀន` $\rightarrow$ `teaching`.
 
-### 2.5 Ingestion Pipeline Unification (`scraper.py` & `dedup_manager.py`)
-- Connected `classify_job()` into both `scrape_and_ingest_telegram` and `scrape_and_ingest_web_url`.
-- Scraped jobs are classified automatically before passing to `save_job_with_dedup`.
-- `save_job_with_dedup` and `merge_into_main_job` explicitly persist `job_category`, `job_subcategory`, `job_level`, `classification_confidence`, `salary_currency`, and `salary_period`.
+### 2.5 Ingestion Pipeline Unification (`app/pipeline/run.py`, `dedup.py` & `save.py`)
+- All active sources (`telegram`, `bongthom`, `jobnet`) run through the single modular 4-stage pipeline in `backend/app/pipeline/` invoked by `python -m app.worker`.
+- `link.py` runs `classify_job()`, `Company`/`CompanyAlias` resolution, and canonical skill matching read-only before `dedup.py` + `save.py` commit `companies`, `job_listings`, `job_skills`, and `raw_scraped_jobs` in one atomic transaction.
+- Duplicate posts are never inserted into `job_listings` (`duplicate_of IS NULL` enforced by migration `m3h4c5d6e7f8`); instead, missing fields are merged non-destructively into the canonical job and the raw row is marked `processing_status='duplicate'` with `processed_job_id` and `match_reason`.
 
 ---
 
@@ -123,5 +113,5 @@ Automated test suites: [`backend/tests/test_bilingual_normalization.py`](file://
 * **`test_multi_industry_skills_normalization`:** PASSED (Verified Healthcare, Hospitality, Construction, Khmer aliases).
 * **`test_cross_industry_job_title_normalization`:** PASSED (Verified title abbreviations across industries and Khmer titles).
 
-**Full Backend Test Suite:** **108 passed out of 108 (100%).**
+**Core Pipeline, Contract & Normalization Test Suite:** **155 passed out of 155 (100%)** (including `test_bilingual_normalization.py`, `test_pipeline_modules.py`, `test_four_stage_pipeline.py`, `test_worker.py`, `test_api_contracts.py`, and `test_labelling_sheet.py`).
 

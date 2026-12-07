@@ -2,7 +2,17 @@
 
 **Objective:** Document the end-to-end Extract, Transform, Load (ETL) data pipeline that ingests, cleans, standardizes, deduplicates, and stores Cambodian recruitment posts for the AI recommendation engine.
 
-**Status:** Submitted · **Last updated:** 2026-12-05
+**Status:** Submitted · **Last updated:** 2026-12-07
+
+> [!IMPORTANT]
+> **2026-12-06 Modular 4-Stage Pipeline & Schema Hardening Update (`000000000001` → `m3h4c5d6e7f8`):**
+> Following the advisor architecture review, scraping has been decoupled from FastAPI into a standalone worker (`python -m app.worker`) executing a single re-runnable 4-stage modular pipeline under `backend/app/pipeline/`:
+> - **Plug-in Sources (`app/pipeline/sources/{telegram,bongthom,jobnet}/{fetch,parse}.py`):** Each source folder knows one site only, never cleans values, and never touches the database. `fetch(since)` yields unsaved `RawScrapedJob` rows; `parse(raw)` returns an in-memory `ParsedPost` (or raises `NotAJob("reason")`, including `"image only"` for Telegram posters and `"volunteering_not_a_job"` for unpaid volunteering).
+> - **Shared Tools (`app/pipeline/tools/{http,proxy,html,jsonld,text_rules}.py`):** Polite `HttpClient` (`robots.txt`, app `User-Agent`, delay, immediate stop on `429`/`503`, `proxy=False` by default wrapping `decodo_client.py`), `<article>` block stripping (no `<nav>`/`<script>`), JSON-LD first + CSS selectors fallback, and bilingual Khmer/English text rules.
+> - **Shared Stages (`normalize.py`, `link.py`, `dedup.py`, `save.py`, `run.py`):** Unknown dates/locations stay empty (no fake today, no default Phnom Penh); `raw_text` is immutable once saved; `save.py` writes `companies`, `job_listings`, `job_skills`, and `raw_scraped_jobs` (`processed`|`duplicate` + `match_reason`) in one atomic transaction with **zero duplicate rows in `job_listings`**.
+> - **Alembic & Verification:** Baseline `000000000001` → `m3h4c5d6e7f8` builds all 13 tables from an empty PostgreSQL DB and enforces 5 canonical `CHECK` rules on `job_listings` (`experience_level`, `job_type`, `work_arrangement`, `status`, `duplicate_of IS NULL`). Verified with `tests/conftest.py`, offline fixtures in `tests/samples/<source>/`, `test_api_contracts.py`, and `scripts/labelling_sheet.py` (**155 core + 5,302 total tests**).
+
+---
 
 > [!IMPORTANT]
 > **2026-12-05 Modular Authorized Ingestion Update (`decodo_client.py` + `linkedin_client.py`):**
@@ -73,17 +83,15 @@ Recruitment opportunities in Cambodia are published across fragmented channels w
 ---
 
 ### Stage 2: Scraping Engine [Data Extraction]
-Handles automated data collection from the two external sources:
-1. **Telegram Public Web Scraper (`backend/app/services/scraper.py` + `python -m app.worker`):**
-   - Fetches public `https://t.me/s/<channel>` web preview pages with `urllib` + `BeautifulSoup4` (no Telegram API hash or MTProto session needed).
-   - Extracts raw message text, timestamp, post ID, and links directly into `raw_scraped_jobs` (`processing_status='pending'`).
-2. **Web Crawler Engine (`requests` + `BeautifulSoup4`):**
-   - Sends automated HTTP requests to Cambodian job boards.
-   - Traverses pagination links and parses target HTML DOM tags with CSS selectors.
-   - Applies rate-limiting and exponential backoff retry mechanisms to respect web policies.
-3. **Raw Payload Storage Layer (All Scraped Sources Converge Here):**
-   - Both scraped incoming streams converge into a raw staging table before any destructive processing.
-   - Preserves `raw_payload`, `source_type` (`telegram` | `web_portal`), and `source_url` for full auditability and traceability.
+Handles automated data collection via the standalone worker (`python -m app.worker`) and plug-in source folders:
+1. **Telegram Plug-in (`backend/app/pipeline/sources/telegram/{fetch,parse}.py`):**
+   - Fetches public `https://t.me/s/<channel>` web preview pages via shared `HttpClient(delay=3.0, proxy=False)` (no Telegram API hash or MTProto session needed; channels configurable via `TELEGRAM_CHANNELS`).
+   - Yields unsaved `RawScrapedJob` rows with `raw_payload = {"format": "text", "post": ..., "posted": ..., "views": ...}` saved by `run.py` as `processing_status='pending'`. Image-only posters are rejected in `parse.py` with `"image only"`.
+2. **Web Job Site Plug-ins (`backend/app/pipeline/sources/{bongthom,jobnet}/{fetch,parse}.py`):**
+   - Uses shared `HttpClient` (`robots.txt`, app `User-Agent`, polite delay, immediate stop on `429`/`503`, "Ask less" stop at known posts).
+   - Stores only the `<article>` job block (stripping `<nav>` menus and `<script>` tags) plus extracted `json_ld` in `raw_payload`. `parse.py` reads JSON-LD first, then CSS selectors (`h1`, `<dl>`, `.description`) for whatever JSON-LD leaves out.
+3. **Immutable Raw Staging Layer (`raw_scraped_jobs`):**
+   - All sources converge into `raw_scraped_jobs` (`raw_text` is never mutated after save), enabling safe rule re-runs via `python -m app.worker --rerun` without scraping twice.
 
 ---
 
@@ -522,11 +530,11 @@ Apply CV to: @aba_recruitment or hr@ababank.com
 
 | Pipeline Stage | Function / Responsibility | Key Code Files |
 |---|---|---|
-| **1. Input Ingestion** | Two-channel scraped collection (Telegram & Web Portals) | `backend/app/services/scraper.py` |
-| **2. Text Normalization** | Regex sanitization, corporate suffix stripping | `backend/app/services/dedup_manager.py` (`normalize_text_for_matching`) |
-| **3. Deterministic Parsing** | Salary ranges, canonical cities, ISO deadlines | `backend/app/services/scraper.py` (`_parse_salary_from_text`) |
-| **4. AI Classification** | Categorization & seniority level prediction | `backend/app/services/job_classifier.py` (`classify_job_fields`) |
-| **5. Skill Standardization** | Master catalog lookup & alias resolution | `backend/app/services/dedup_manager.py` (`standardize_skills`) |
-| **6. Deduplication Engine** | 3-tier matching (SHA-256, Contact, RapidFuzz) | `backend/app/services/dedup_manager.py` (`find_matching_main_job`) |
-| **7. Smart Data Merging** | Canonical election, field enrichment, soft linking | `backend/app/services/dedup_manager.py` (`merge_into_main_job`) |
-| **8. Storage & Recommender** | Relational persistence & Hybrid Skill (70%) + MiniLM Semantic (30%) Scoring | `backend/app/models/models.py`, `backend/app/services/matching_engine.py` |
+| **1. Connect (Per Source)** | Polite HTTP fetching (`robots.txt`, delay, `429`/`503` stop, `known_ids`) | `backend/app/pipeline/sources/{telegram,bongthom,jobnet}/fetch.py`, `app/pipeline/tools/{http,proxy}.py` |
+| **2. Parse (Per Source)** | Raw field extraction (`ParsedPost`) & non-job / `"image only"` rejection (`NotAJob`) | `backend/app/pipeline/sources/{telegram,bongthom,jobnet}/parse.py`, `app/pipeline/tools/{html,jsonld,text_rules}.py` |
+| **3. Normalize (Shared)** | Bilingual salary/location/date standardization (unknown stays empty) | `backend/app/pipeline/normalize.py`, `backend/app/services/job_cleaner.py` |
+| **4. Link (Shared, Read-Only)** | Company/alias resolution, skill matching, and category/level classification | `backend/app/pipeline/link.py`, `backend/app/services/job_classifier.py` |
+| **5. Dedup & Save (Shared, 1 Tx)** | Single-vacancy matching, atomic writes, `duplicate` + `match_reason` lineage | `backend/app/pipeline/dedup.py`, `backend/app/pipeline/save.py`, `backend/app/pipeline/run.py` |
+| **6. Standalone Worker** | 2-hour loop, manual `--once`, and `--rerun` without re-scraping | `backend/app/worker.py` (`SOURCES = [telegram, bongthom, jobnet]`) |
+| **7. Evaluation & Contracts** | Offline parser samples, fresh-DB API contract tests, 100-row accuracy sheet | `backend/tests/{conftest,test_pipeline_modules,test_api_contracts}.py`, `backend/scripts/labelling_sheet.py` |
+| **8. Storage & Recommender** | Relational persistence (`m3h4c5d6e7f8`) & Hybrid Skill (70%) + MiniLM Semantic (30%) | `backend/app/models/models.py`, `backend/app/services/matching_engine.py` |

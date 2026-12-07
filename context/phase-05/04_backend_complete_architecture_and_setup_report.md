@@ -55,13 +55,13 @@ In Cambodia, job seekers (especially university students and fresh graduates) fa
 | **Web Framework** | FastAPI | 0.115+ | High-performance asynchronous ASGI framework; automatic OpenAPI/Swagger documentation generation; native Pydantic V2 data validation. |
 | **Database Engine** | PostgreSQL | 16 Alpine | Enterprise-grade ACID-compliant relational database; robust indexing (B-Tree, GIN); full-text search capabilities; strict foreign key constraints. |
 | **Containerization** | Docker & Docker Compose | Latest | Consistent containerized deployment across development and defense environments; isolates PostgreSQL and n8n services. |
-| **ORM & Migrations** | SQLAlchemy & Alembic | 2.0+ / 1.14+ | Declarative 3NF relational models; reproducible database migration version control. |
+| **ORM & Migrations** | SQLAlchemy & Alembic | 2.0+ / 1.14+ | Declarative 3NF relational models; reproducible Alembic-only migrations (`000000000001` baseline → `m3h4c5d6e7f8` head, no `create_all`, 5 canonical `CHECK` rules on `job_listings` & zero duplicate rows). |
 | **Authentication & Crypto** | `passlib[bcrypt]` + `python-jose` | 1.7.4 / 3.3.0 | Adaptive salting and hashing using bcrypt; stateless JWT tokens signed with HMAC-SHA256. |
 | **Email Verification** | `smtplib` + Gmail SMTP | Python StdLib | Secure passwordless login and account verification using 6-digit time-bound OTPs. |
 | **AI Matching Engine** | `sentence-transformers` | 2.2.0+ | Dense multilingual semantic embeddings (`paraphrase-multilingual-MiniLM-L12-v2`, 384 dimensions) supporting Khmer Unicode script and English. |
 | **Fuzzy Matching & Dedup** | `RapidFuzz` + `hashlib` | 3.6.0+ | C++ accelerated Levenshtein string distance calculation; SHA-256 cryptographic content fingerprinting. |
-| **Data Scraping & Authorized Clients** | `urllib` + `beautifulsoup4` + `requests` (`python -m app.worker`) | StdLib / 4.12+ / 2.31+ | Public `https://t.me/s/<channel>` Telegram web scraping & Cambodian web portal parsing running in a standalone worker process (`python -m app.worker`), plus optional Decodo Web Data API (`decodo_client.py`) and authorized LinkedIn client (`linkedin_client.py`) kept OFF by default. |
-| **Testing Harness** | `pytest` + `httpx` (TestClient) | 8.3+ | Fast, automated integration and unit testing against live PostgreSQL database. |
+| **Modular 4-Stage Pipeline** | `app/pipeline/` + `python -m app.worker` | StdLib / 4.12+ / 2.31+ | Plug-in source folders (`telegram`, `bongthom`, `jobnet`), shared polite HTTP/HTML/JSON-LD/text tools, immutable `raw_text`, single-transaction save, plus optional Decodo proxy (`proxy=False` by default) and LinkedIn partner client kept OFF by default. |
+| **Testing & Accuracy Harness** | `pytest` + `httpx` + `scripts/labelling_sheet.py` | 8.3+ | Isolated fresh-DB tests (`tests/conftest.py`), offline sample parser tests (`tests/samples/<source>/`), AST rule enforcement, API contract tests (`test_api_contracts.py`), and 100-row real-post accuracy scoring. |
 
 ---
 
@@ -301,8 +301,8 @@ When a recruiter posts the same vacancy across Telegram, BongThom, and JobNet:
 2. **Tier 2 (Direct Contact Matching):** Identical HR email, Telegram contact handle, or phone number within a 14-day posting window.
 3. **Tier 3 (Fuzzy Title/Company Match):** RapidFuzz score $\ge 90\%$ combined with matching location.
 
-### Anti-Phishing Protection:
-Duplicate jobs are linked via the self-referencing foreign key `duplicate_of`. To prevent malicious actors from submitting a duplicate posting to hijack candidate applications, **contacts from secondary posts are NEVER copied into the primary job record**. Secondary duplicate posts are hidden from candidate search results.
+### Anti-Phishing & Zero-Duplicate Protection (`m3h4c5d6e7f8`):
+Duplicate posts are **never inserted into `job_listings`** (enforced at the PostgreSQL layer by the `duplicate_of IS NULL` `CHECK` constraint). Instead, `app/pipeline/save.py` fills only missing non-contact gaps on the canonical job and marks the secondary staging row in `raw_scraped_jobs` with `processing_status = 'duplicate'`, `processed_job_id`, and `match_reason`. To prevent malicious actors from hijacking candidate applications, **contacts from secondary posts are NEVER copied into the primary job record**.
 
 ---
 

@@ -32,69 +32,69 @@
 <polyline class="edge" data-from="STG" data-to="RAW" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="312.87775,365.40000000000003 312.87775,413.40000000000003" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
 <polyline class="edge" data-from="RAW" data-to="PROC" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="312.87775,498.1 312.87775,546.1" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
 <polyline class="edge" data-from="PROC" data-to="GATE" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="312.87775,599.9000000000001 312.87775,647.9000000000001" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
-<polyline class="edge" data-from="GATE" data-to="REJ" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Non-job / Bid / Stub (&lt;60 chars)" points="284.84308333333337,788.0733333333335 284.84308333333337,896.4079999999999 149.154,896.4079999999999 149.154,1296.1079999999997" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
-<polyline class="edge" data-from="GATE" data-to="NORM" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Valid Job" points="340.9124166666667,788.0733333333334 340.9124166666667,828.108 476.6015,828.108 476.6015,908.4079999999999" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="GATE" data-to="REJ" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="NotAJob (image only / volunteering / non-job)" points="284.84308333333337,788.0733333333335 284.84308333333337,896.4079999999999 149.154,896.4079999999999 149.154,1296.1079999999997" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="GATE" data-to="NORM" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="ParsedPost" points="340.9124166666667,788.0733333333334 340.9124166666667,828.108 476.6015,828.108 476.6015,908.4079999999999" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
 <polyline class="edge" data-from="NORM" data-to="CLS" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="476.6015,962.2079999999999 476.6015,1010.2079999999999" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
 <polyline class="edge" data-from="CLS" data-to="COMP" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="476.6015,1064.0079999999998 476.6015,1112.0079999999998" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
 <polyline class="edge" data-from="COMP" data-to="DEDUP" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="476.6015,1165.8079999999998 476.6015,1213.8079999999998" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
-<polyline class="edge" data-from="DEDUP" data-to="DUP" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Duplicate / Repost" points="417.9868333333334,1267.6079999999997 417.9868333333334,1334.5079999999998 344.74075000000005,1334.5079999999998 344.74075000000005,1414.8079999999998" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
-<polyline class="edge" data-from="DEDUP" data-to="GOLD" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Clean Unique Job" points="535.2161666666667,1267.6079999999997 535.2161666666667,1303.6079999999997 608.4622499999999,1303.6079999999997 608.46225,1383.9079999999997" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="DEDUP" data-to="DUP" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Duplicate / Cross-Source" points="417.9868333333334,1267.6079999999997 417.9868333333334,1334.5079999999998 344.74075000000005,1334.5079999999998 344.74075000000005,1414.8079999999998" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="DEDUP" data-to="GOLD" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Canonical Job" points="535.2161666666667,1267.6079999999997 535.2161666666667,1303.6079999999997 608.4622499999999,1303.6079999999997 608.46225,1383.9079999999997" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
 <polyline class="edge" data-from="GOLD" data-to="LIN" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="608.46225,1468.6079999999997 608.46225,1492.6079999999997 436.5875,1492.6079999999997 436.5875,1516.6079999999997" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
 <polyline class="edge" data-from="GOLD" data-to="AI" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="608.46225,1468.6079999999997 608.46225,1492.6079999999997 780.337,1492.6079999999997 780.337,1516.6079999999997" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
 <polyline class="edge" data-from="AI" data-to="APP" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="780.337,1604.2079999999996 780.337,1652.2079999999996" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
-<g class="edge-label" data-from="GATE" data-to="REJ" data-label="Non-job / Bid / Stub (&lt;60 chars)">
-  <rect x="69.15400000000001" y="1222.8079999999998" width="159.61600000000007" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
-  <text x="148.96200000000005" y="1237.9579999999999" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Non-job / Bid / Stub (&lt;60 chars)</text>
+<g class="edge-label" data-from="GATE" data-to="REJ" data-label="NotAJob (image only / volunteering / non-job)">
+  <rect x="29.154" y="1222.8079999999998" width="240" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="149.154" y="1237.9579999999999" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">NotAJob (image only / volunteering / non-job)</text>
 </g>
-<g class="edge-label" data-from="GATE" data-to="NORM" data-label="Valid Job">
-  <rect x="445.1015" y="835.108" width="62.2" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
-  <text x="476.2015" y="850.2579999999999" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Valid Job</text>
+<g class="edge-label" data-from="GATE" data-to="NORM" data-label="ParsedPost">
+  <rect x="437.6015" y="835.108" width="78" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="476.6015" y="850.2579999999999" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">ParsedPost</text>
 </g>
-<g class="edge-label" data-from="DEDUP" data-to="DUP" data-label="Duplicate / Repost">
-  <rect x="293.74075000000005" y="1341.5079999999998" width="101.40400000000001" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
-  <text x="344.44275000000005" y="1356.658" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Duplicate / Repost</text>
+<g class="edge-label" data-from="DEDUP" data-to="DUP" data-label="Duplicate / Cross-Source">
+  <rect x="274.74075000000005" y="1341.5079999999998" width="140" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="344.74075000000005" y="1356.658" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Duplicate / Cross-Source</text>
 </g>
-<g class="edge-label" data-from="DEDUP" data-to="GOLD" data-label="Clean Unique Job">
-  <rect x="557.9622499999999" y="1310.6079999999997" width="100.81000000000002" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
-  <text x="608.3672499999999" y="1325.7579999999998" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Clean Unique Job</text>
+<g class="edge-label" data-from="DEDUP" data-to="GOLD" data-label="Canonical Job">
+  <rect x="561.46225" y="1310.6079999999997" width="94" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="608.46225" y="1325.7579999999998" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Canonical Job</text>
 </g>
-<g class="node" data-id="S" data-label="0. Sources Registry — PostgreSQL: sources (11 active)" data-shape="rectangle">
-  <rect x="135.92225000000008" y="40" width="353.9109999999999" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
-  <text x="312.87775" y="58.45" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">0. Sources Registry — PostgreSQL: sources (11 active)</text>
+<g class="node" data-id="S" data-label="0. Sources Registry — PostgreSQL: sources (active channels &amp; boards)" data-shape="rectangle">
+  <rect x="92.87775" y="40" width="440" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="312.87775" y="58.45" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">0. Sources Registry — PostgreSQL: sources (active channels &amp; boards)</text>
 </g>
-<g class="node" data-id="SCH" data-label="Auto-Scheduler (scheduler.py — every 2 hours) or Admin EP-13" data-shape="rectangle">
-  <rect x="114.80375000000001" y="124.9" width="396.148" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
-  <text x="312.87775" y="143.35000000000002" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Auto-Scheduler (scheduler.py — every 2 hours) or Admin EP-13</text>
+<g class="node" data-id="SCH" data-label="Standalone Worker (python -m app.worker: --once | --rerun | 2h) or Admin EP-13" data-shape="rectangle">
+  <rect x="52.87775" y="124.9" width="520" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="312.87775" y="143.35000000000002" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Standalone Worker (python -m app.worker: --once | --rerun | 2h) or Admin EP-13</text>
 </g>
-<g class="node" data-id="SCR" data-label="Stage 1: Multi-Source Scraper (scraper.py)
-Telegram + BongThom/Web + LinkedIn" data-shape="rectangle">
-  <rect x="167.41475" y="209.8" width="290.92600000000004" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
-  <text x="312.87775" y="236.70000000000002" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="312.87775" dy="-3.9000000000000012">Stage 1: Multi-Source Scraper (scraper.py)</tspan><tspan x="312.87775" dy="16.900000000000002">Telegram + BongThom/Web + LinkedIn</tspan></text>
+<g class="node" data-id="SCR" data-label="Stage 1: Fetch — app/pipeline/sources/{telegram,bongthom,jobnet}/fetch.py
+Polite HttpClient (robots.txt, delay, 429/503 stop, known_ids, proxy=False)" data-shape="rectangle">
+  <rect x="62.87775" y="209.8" width="500" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="312.87775" y="236.70000000000002" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="312.87775" dy="-3.9000000000000012">Stage 1: Fetch — app/pipeline/sources/{telegram,bongthom,jobnet}/fetch.py</tspan><tspan x="312.87775" dy="16.900000000000002">Polite HttpClient (robots.txt, delay, 429/503 stop, known_ids, proxy=False)</tspan></text>
 </g>
-<g class="node" data-id="STG" data-label="raw_staging.py (stage_raw_job)
-SHA-256 content_hash + immutable raw fields" data-shape="rectangle">
-  <rect x="161.48675000000006" y="311.6" width="302.7819999999999" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
-  <text x="312.87775" y="338.5" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="312.87775" dy="-3.9000000000000012">raw_staging.py (stage_raw_job)</tspan><tspan x="312.87775" dy="16.900000000000002">SHA-256 content_hash + immutable raw fields</tspan></text>
+<g class="node" data-id="STG" data-label="Stage 1 Save — app/pipeline/run.py (connect_source)
+SHA-256 content_hash + immutable raw_text (edits insert new row)" data-shape="rectangle">
+  <rect x="92.87775" y="311.6" width="440" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="312.87775" y="338.5" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="312.87775" dy="-3.9000000000000012">Stage 1 Save — app/pipeline/run.py (connect_source)</tspan><tspan x="312.87775" dy="16.900000000000002">SHA-256 content_hash + immutable raw_text (edits insert new row)</tspan></text>
 </g>
 <g class="node" data-id="RAW" data-label="Bronze Raw Table
-raw_scraped_jobs (34 cols, 5 CHECK invariants)
-status = pending" data-shape="cylinder">
-  <rect x="149.2602500000001" y="420.40000000000003" width="327.23499999999984" height="70.7" fill="var(--_node-fill)" stroke="none" />
-  <line x1="149.2602500000001" y1="420.40000000000003" x2="149.2602500000001" y2="491.1" stroke="var(--_node-stroke)" stroke-width="0.75" />
-  <line x1="476.49524999999994" y1="420.40000000000003" x2="476.49524999999994" y2="491.1" stroke="var(--_node-stroke)" stroke-width="0.75" />
-  <ellipse cx="312.87775" cy="491.1" rx="163.61749999999992" ry="7" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
-  <ellipse cx="312.87775" cy="420.40000000000003" rx="163.61749999999992" ry="7" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
-  <text x="312.87775" y="455.75000000000006" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="312.87775" dy="-12.350000000000001">Bronze Raw Table</tspan><tspan x="312.87775" dy="16.900000000000002">raw_scraped_jobs (34 cols, 5 CHECK invariants)</tspan><tspan x="312.87775" dy="16.900000000000002">status = pending</tspan></text>
+raw_scraped_jobs (immutable raw_text + raw_payload)
+processing_status = pending" data-shape="cylinder">
+  <rect x="127.87775" y="420.40000000000003" width="370" height="70.7" fill="var(--_node-fill)" stroke="none" />
+  <line x1="127.87775" y1="420.40000000000003" x2="127.87775" y2="491.1" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <line x1="497.87775" y1="420.40000000000003" x2="497.87775" y2="491.1" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <ellipse cx="312.87775" cy="491.1" rx="185" ry="7" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <ellipse cx="312.87775" cy="420.40000000000003" rx="185" ry="7" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="312.87775" y="455.75000000000006" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="312.87775" dy="-12.350000000000001">Bronze Raw Table</tspan><tspan x="312.87775" dy="16.900000000000002">raw_scraped_jobs (immutable raw_text + raw_payload)</tspan><tspan x="312.87775" dy="16.900000000000002">processing_status = pending</tspan></text>
 </g>
-<g class="node" data-id="PROC" data-label="Stage 2: ETL Processor (raw_processor.py / EP-30)
-Row-level savepoints (db.begin_nested)" data-shape="rectangle">
-  <rect x="137.77475" y="546.1" width="350.206" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
-  <text x="312.87775" y="573" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="312.87775" dy="-3.9000000000000012">Stage 2: ETL Processor (raw_processor.py / EP-30)</tspan><tspan x="312.87775" dy="16.900000000000002">Row-level savepoints (db.begin_nested)</tspan></text>
+<g class="node" data-id="PROC" data-label="Stage 2: Parse — sources/{telegram,bongthom,jobnet}/parse.py
+JSON-LD first + CSS selectors + text_rules.py -&gt; ParsedPost" data-shape="rectangle">
+  <rect x="102.87775" y="546.1" width="420" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="312.87775" y="573" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="312.87775" dy="-3.9000000000000012">Stage 2: Parse — sources/{telegram,bongthom,jobnet}/parse.py</tspan><tspan x="312.87775" dy="16.900000000000002">JSON-LD first + CSS selectors + text_rules.py -&gt; ParsedPost</tspan></text>
 </g>
-<g class="node" data-id="GATE" data-label="Strict Quality Gate
-(job_cleaner.py)" data-shape="diamond">
-  <polygon points="312.87775,647.9000000000001 396.98175,732.0040000000001 312.87775,816.1080000000002 228.77375,732.0040000000001" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
-  <text x="312.87775" y="732.0040000000001" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="312.87775" dy="-3.9000000000000012">Strict Quality Gate</tspan><tspan x="312.87775" dy="16.900000000000002">(job_cleaner.py)</tspan></text>
+<g class="node" data-id="GATE" data-label="Parse Gate
+(ParsedPost / NotAJob)" data-shape="diamond">
+  <polygon points="312.87775,647.9000000000001 404.87775,732.0040000000001 312.87775,816.1080000000002 220.87775,732.0040000000001" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="312.87775" y="732.0040000000001" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="312.87775" dy="-3.9000000000000012">Parse Gate</tspan><tspan x="312.87775" dy="16.900000000000002">(ParsedPost / NotAJob)</tspan></text>
 </g>
 <g class="node" data-id="REJ" data-label="Mark status = rejected
 + mandatory rejection_reason
@@ -102,52 +102,52 @@ Row-level savepoints (db.begin_nested)" data-shape="rectangle">
   <rect x="40" y="1296.1079999999997" width="218.308" height="70.7" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
   <text x="149.154" y="1331.4579999999996" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="149.154" dy="-12.350000000000001">Mark status = rejected</tspan><tspan x="149.154" dy="16.900000000000002">+ mandatory rejection_reason</tspan><tspan x="149.154" dy="16.900000000000002">(NEVER enters job_listings)</tspan></text>
 </g>
-<g class="node" data-id="NORM" data-label="Clean &amp; Normalize
-Title, Location (25 provinces), Salary (USD/KHR), Contacts" data-shape="rectangle">
-  <rect x="286.308" y="908.4079999999999" width="380.58700000000005" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
-  <text x="476.6015" y="935.3079999999999" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="476.6015" dy="-3.9000000000000012">Clean &amp; Normalize</tspan><tspan x="476.6015" dy="16.900000000000002">Title, Location (25 provinces), Salary (USD/KHR), Contacts</tspan></text>
+<g class="node" data-id="NORM" data-label="Stage 3a: Normalize — app/pipeline/normalize.py (pure, no DB)
+Bilingual salary/location/date (unknown stays empty, no fake today)" data-shape="rectangle">
+  <rect x="256.6015" y="908.4079999999999" width="440" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="476.6015" y="935.3079999999999" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="476.6015" dy="-3.9000000000000012">Stage 3a: Normalize — app/pipeline/normalize.py (pure, no DB)</tspan><tspan x="476.6015" dy="16.900000000000002">Bilingual salary/location/date (unknown stays empty, no fake today)</tspan></text>
 </g>
-<g class="node" data-id="CLS" data-label="4-Tier Hybrid Classifier (job_classifier.py)
-Rule-based -&gt; Local MiniLM -&gt; Optional Gemini" data-shape="rectangle">
-  <rect x="321.87600000000003" y="1010.2079999999999" width="309.45099999999996" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
-  <text x="476.6015" y="1037.108" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="476.6015" dy="-3.9000000000000012">4-Tier Hybrid Classifier (job_classifier.py)</tspan><tspan x="476.6015" dy="16.900000000000002">Rule-based -&gt; Local MiniLM -&gt; Optional Gemini</tspan></text>
+<g class="node" data-id="CLS" data-label="Stage 3b: Link — app/pipeline/link.py (read-only lookup)
+Company/Alias resolution + Skill matching + job_classifier.py" data-shape="rectangle">
+  <rect x="266.6015" y="1010.2079999999999" width="420" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="476.6015" y="1037.108" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="476.6015" dy="-3.9000000000000012">Stage 3b: Link — app/pipeline/link.py (read-only lookup)</tspan><tspan x="476.6015" dy="16.900000000000002">Company/Alias resolution + Skill matching + job_classifier.py</tspan></text>
 </g>
-<g class="node" data-id="COMP" data-label="Company Resolution &amp; Enrichment
-company_resolver.py + company_enricher.py -&gt; companies" data-shape="rectangle">
-  <rect x="279.63900000000007" y="1112.0079999999998" width="393.9249999999999" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
-  <text x="476.6015" y="1138.908" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="476.6015" dy="-3.9000000000000012">Company Resolution &amp; Enrichment</tspan><tspan x="476.6015" dy="16.900000000000002">company_resolver.py + company_enricher.py -&gt; companies</tspan></text>
+<g class="node" data-id="COMP" data-label="Stage 4a: Dedup — app/pipeline/dedup.py (find_match)
+URL / source_post_id / content_hash / cross-source fuzzy match" data-shape="rectangle">
+  <rect x="266.6015" y="1112.0079999999998" width="420" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="476.6015" y="1138.908" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="476.6015" dy="-3.9000000000000012">Stage 4a: Dedup — app/pipeline/dedup.py (find_match)</tspan><tspan x="476.6015" dy="16.900000000000002">URL / source_post_id / content_hash / cross-source fuzzy match</tspan></text>
 </g>
-<g class="node" data-id="DEDUP" data-label="Cross-Source Dedup &amp; Skills
-dedup_manager.py + extract_canonical_skill_names" data-shape="rectangle">
-  <rect x="300.75750000000005" y="1213.8079999999998" width="351.68799999999993" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
-  <text x="476.6015" y="1240.7079999999999" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="476.6015" dy="-3.9000000000000012">Cross-Source Dedup &amp; Skills</tspan><tspan x="476.6015" dy="16.900000000000002">dedup_manager.py + extract_canonical_skill_names</tspan></text>
+<g class="node" data-id="DEDUP" data-label="Stage 4b: Atomic Save — app/pipeline/save.py (1 db.begin_nested)
+Write companies, job_listings, job_skills &amp; raw_scraped_jobs" data-shape="rectangle">
+  <rect x="256.6015" y="1213.8079999999998" width="440" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="476.6015" y="1240.7079999999999" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="476.6015" dy="-3.9000000000000012">Stage 4b: Atomic Save — app/pipeline/save.py (1 db.begin_nested)</tspan><tspan x="476.6015" dy="16.900000000000002">Write companies, job_listings, job_skills &amp; raw_scraped_jobs</tspan></text>
 </g>
-<g class="node" data-id="DUP" data-label="Mark status = duplicate
-+ processed_job_id -&gt; canonical job" data-shape="rectangle">
-  <rect x="218.17325000000008" y="1414.8079999999998" width="253.13499999999993" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
-  <text x="344.74075000000005" y="1441.7079999999999" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="344.74075000000005" dy="-3.9000000000000012">Mark status = duplicate</tspan><tspan x="344.74075000000005" dy="16.900000000000002">+ processed_job_id -&gt; canonical job</tspan></text>
+<g class="node" data-id="DUP" data-label="Mark status = duplicate + match_reason
+Fill gaps on canonical job (0 dup rows)" data-shape="rectangle">
+  <rect x="214.74075000000005" y="1414.8079999999998" width="260" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="344.74075000000005" y="1441.7079999999999" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="344.74075000000005" dy="-3.9000000000000012">Mark status = duplicate + match_reason</tspan><tspan x="344.74075000000005" dy="16.900000000000002">Fill gaps on canonical job (0 dup rows)</tspan></text>
 </g>
-<g class="node" data-id="GOLD" data-label="Gold Clean Table
-job_listings + job_skills
-(Clean, Normalized, Classified)" data-shape="cylinder">
-  <rect x="499.30825000000004" y="1390.9079999999997" width="218.30799999999996" height="70.7" fill="var(--_node-fill)" stroke="none" />
-  <line x1="499.30825000000004" y1="1390.9079999999997" x2="499.30825000000004" y2="1461.6079999999997" stroke="var(--_node-stroke)" stroke-width="0.75" />
-  <line x1="717.61625" y1="1390.9079999999997" x2="717.61625" y2="1461.6079999999997" stroke="var(--_node-stroke)" stroke-width="0.75" />
-  <ellipse cx="608.46225" cy="1461.6079999999997" rx="109.15399999999998" ry="7" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
-  <ellipse cx="608.46225" cy="1390.9079999999997" rx="109.15399999999998" ry="7" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
-  <text x="608.46225" y="1426.2579999999996" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="608.46225" dy="-12.350000000000001">Gold Clean Table</tspan><tspan x="608.46225" dy="16.900000000000002">job_listings + job_skills</tspan><tspan x="608.46225" dy="16.900000000000002">(Clean, Normalized, Classified)</tspan></text>
+<g class="node" data-id="GOLD" data-label="Gold Clean Table (m3h4c5d6e7f8)
+job_listings + job_skills (5 CHECKs)
+(0 duplicate rows, canonical enums)" data-shape="cylinder">
+  <rect x="490.46225" y="1390.9079999999997" width="236" height="70.7" fill="var(--_node-fill)" stroke="none" />
+  <line x1="490.46225" y1="1390.9079999999997" x2="490.46225" y2="1461.6079999999997" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <line x1="726.46225" y1="1390.9079999999997" x2="726.46225" y2="1461.6079999999997" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <ellipse cx="608.46225" cy="1461.6079999999997" rx="118" ry="7" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <ellipse cx="608.46225" cy="1390.9079999999997" rx="118" ry="7" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="608.46225" y="1426.2579999999996" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="608.46225" dy="-12.350000000000001">Gold Clean Table (m3h4c5d6e7f8)</tspan><tspan x="608.46225" dy="16.900000000000002">job_listings + job_skills (5 CHECKs)</tspan><tspan x="608.46225" dy="16.900000000000002">(0 duplicate rows, canonical enums)</tspan></text>
 </g>
 <g class="node" data-id="LIN" data-label="Update raw_scraped_jobs
 status = processed + processed_job_id" data-shape="rectangle">
   <rect x="299.2755" y="1516.6079999999997" width="274.62399999999997" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
   <text x="436.5875" y="1543.5079999999998" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="436.5875" dy="-3.9000000000000012">Update raw_scraped_jobs</tspan><tspan x="436.5875" dy="16.900000000000002">status = processed + processed_job_id</tspan></text>
 </g>
-<g class="node" data-id="AI" data-label="Stage 3: AI Matching &amp; API
+<g class="node" data-id="AI" data-label="FastAPI API Server (main.py — API only)
 matching_engine.py (70% Skills + 30% MiniLM 384-dim)
 bilingual_search.py (Khmer &lt;-&gt; English)
-chat_service.py (EP-21 Gemini + MiniLM fallback)" data-shape="rectangle">
+chat_service.py (EP-21 optional Gemini + MiniLM)" data-shape="rectangle">
   <rect x="601.8995" y="1516.6079999999997" width="356.87499999999994" height="87.60000000000001" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
-  <text x="780.337" y="1560.4079999999997" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="780.337" dy="-20.8">Stage 3: AI Matching &amp; API</tspan><tspan x="780.337" dy="16.900000000000002">matching_engine.py (70% Skills + 30% MiniLM 384-dim)</tspan><tspan x="780.337" dy="16.900000000000002">bilingual_search.py (Khmer &lt;-&gt; English)</tspan><tspan x="780.337" dy="16.900000000000002">chat_service.py (EP-21 Gemini + MiniLM fallback)</tspan></text>
+  <text x="780.337" y="1560.4079999999997" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="780.337" dy="-20.8">FastAPI API Server (main.py — API only)</tspan><tspan x="780.337" dy="16.900000000000002">matching_engine.py (70% Skills + 30% MiniLM 384-dim)</tspan><tspan x="780.337" dy="16.900000000000002">bilingual_search.py (Khmer &lt;-&gt; English)</tspan><tspan x="780.337" dy="16.900000000000002">chat_service.py (EP-21 optional Gemini + MiniLM)</tspan></text>
 </g>
 <g class="node" data-id="APP" data-label="Flutter Mobile App (iPhone / Android)
 GET /jobs, /recommendations, /companies, POST /chat" data-shape="rectangle">

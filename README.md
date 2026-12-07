@@ -57,18 +57,23 @@ docker compose up -d db
 cd backend && pip install -r requirements.txt
 cp .env.example .env
 
-# 3. Build / upgrade database schema via Alembic (works from empty DB)
+# 3. Build / upgrade database schema via Alembic (works from empty DB -> m3h4c5d6e7f8)
 alembic upgrade head
 
 # 4. Start the FastAPI API server (port 8000 — serves app only, never scrapes)
 uvicorn main:app --reload --port 8000
 
-# 5. Run the standalone job worker (separate process — once for demo, or loop every 2h)
+# 5. Run the standalone 4-stage job worker (separate process — once for demo, --rerun for rules, or loop every 2h)
 python -m app.worker --once
+# python -m app.worker --rerun
 # python -m app.worker
 
-# 6. Run the complete test suite (5,273+ automated tests)
-tests/venv/bin/python -m pytest -q tests/
+# 6. Run automated tests (fresh DB via tests/conftest.py + offline samples in tests/samples/)
+tests/venv/bin/python -m pytest -q tests/test_pipeline_modules.py tests/test_four_stage_pipeline.py tests/test_worker.py tests/test_api_contracts.py tests/test_labelling_sheet.py
+
+# 7. Export / score 100-row real-post accuracy labelling sheet
+python scripts/labelling_sheet.py export --limit 100 --out labelling_sheet.csv
+# python scripts/labelling_sheet.py score --csv labelling_sheet.csv
 ```
 
 ## Repository Layout
