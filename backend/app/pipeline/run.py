@@ -19,6 +19,7 @@ Strict module rules:
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import hashlib
 import inspect
 import logging
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set
@@ -46,6 +47,9 @@ def _persist_yielded_raw_row(db: Session, row: RawScrapedJob) -> str:
       updates the canonical `job_listings` row in Stage 4 (`'inserted'` or `'edited'`).
     """
     now = datetime.now(timezone.utc)
+    if row.external_id and len(row.external_id) > 120:
+        digest = hashlib.sha256(row.external_id.encode("utf-8")).hexdigest()[:48]
+        row.external_id = f"sha256:{digest}"
     if row.content_hash:
         same_hash = (
             db.query(RawScrapedJob)
