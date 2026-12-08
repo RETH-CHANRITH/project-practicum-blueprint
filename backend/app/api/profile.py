@@ -1,11 +1,27 @@
+import base64
+import time
+from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.api.deps import get_current_user
 from app.models.models import User, Profile, Skill, ProfileSkill
-from app.schemas.schemas import ProfileResponse, ProfileUpdateRequest
+from app.schemas.schemas import (
+    ProfileAvatarUploadRequest,
+    ProfileResponse,
+    ProfileUpdateRequest,
+)
 
 router = APIRouter(prefix="/profile", tags=["Candidate Profile"])
+
+_AVATAR_DIR = Path(__file__).resolve().parents[2] / "uploads" / "avatars"
+_ALLOWED_MIME_EXT = {
+    "image/jpeg": "jpg",
+    "image/jpg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+}
+_MAX_AVATAR_BYTES = 3 * 1024 * 1024  # 3 MB
 
 def build_profile_response(profile: Profile, db: Session) -> ProfileResponse:
     # Query attached skills
@@ -26,6 +42,7 @@ def build_profile_response(profile: Profile, db: Session) -> ProfileResponse:
         preferred_role=profile.preferred_role,
         preferred_location=profile.preferred_location,
         expected_salary=float(profile.expected_salary) if profile.expected_salary is not None else None,
+        avatar_url=profile.avatar_url,
         skills=skill_names,
         created_at=profile.created_at,
         updated_at=profile.updated_at
@@ -66,18 +83,21 @@ def update_profile(
         db.flush()
 
     # Update basic fields
-    profile.full_name = data.full_name
-    profile.education = data.education
-    profile.experience_level = data.experience_level
-    profile.preferred_role = data.preferred_role
-    profile.preferred_location = data.preferred_location
+    profile.full_name = data.full_name.strip()
+    profile.education = data.education.strip() if data.education else None
+    profile.experience_level = (data.experience_level or "entry").strip().lower()
+    profile.preferred_role = data.preferred_role.strip()
+    profile.preferred_location = (data.preferred_location or "Phnom Penh").strip()
     profile.expected_salary = data.expected_salary
+    if data.avatar_url is not None:
+        cleaned_avatar = data.avatar_url.strip()
+        profile.avatar_url = cleaned_avatar or None
 
-    # Update skills
-    # 1. Remove existing skill associations
+    # Update skills safely (flush delete first + deduplicate skill IDs)
     db.query(ProfileSkill).filter(ProfileSkill.profile_id == profile.id).delete()
+    db.flush()
 
-    # 2. Add selected skills (creating them in catalog if new)
+    seen_skill_ids = set()
     for skill_name in data.skills:
         clean_name = skill_name.strip()
         if not clean_name:
@@ -88,9 +108,114 @@ def update_profile(
             db.add(skill)
             db.flush()
 
+        if skill.id in seen_skill_ids:
+            continue
+        seen_skill_ids.add(skill.id)
         db.add(ProfileSkill(profile_id=profile.id, skill_id=skill.id))
 
     db.commit()
     db.refresh(profile)
 
+    return build_profile_response(profile, db)
+
+
+@router.post("/avatar", response_model=ProfileResponse)
+def upload_profile_avatar(
+    data: ProfileAvatarUploadRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Upload/replace candidate profile avatar image in real time."""
+    mime = (data.content_type or "image/jpeg").strip().lower()
+    ext = _ALLOWED_MIME_EXT.get(mime)
+    if not ext:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "error": {
+                    "code": "INVALID_IMAGE_TYPE",
+                    "message": "Only JPEG, PNG, or WEBP images are supported.",
+                    "details": [],
+                }
+            },
+        )
+
+    raw_b64 = data.image_base64.strip()
+    if "," in raw_b64 and raw_b64.startswith("data:"):
+        raw_b64 = raw_b64.split(",", 1)[1]
+
+    try:
+        image_bytes = base64.b64decode(raw_b64, validate=True)
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "error": {
+                    "code": "INVALID_BASE64",
+                    "message": "Invalid image payload.",
+                    "details": [],
+                }
+            },
+        )
+
+    if len(image_bytes) == 0 or len(image_bytes) > _MAX_AVATAR_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "error": {
+                    "code": "IMAGE_TOO_LARGE",
+                    "message": "Avatar image must be under 3 MB.",
+                    "details": [],
+                }
+            },
+        )
+
+    _AVATAR_DIR.mkdir(parents=True, exist_ok=True)
+    filename = f"user_{current_user.id}_{int(time.time())}.{ext}"
+    file_path = _AVATAR_DIR / filename
+    file_path.write_bytes(image_bytes)
+
+    profile = db.query(Profile).filter(Profile.user_id == current_user.id).first()
+    if not profile:
+        default_name = (
+            (current_user.email.split("@")[0].capitalize() if current_user.email else None)
+            or (f"@{current_user.telegram_username}" if current_user.telegram_username else None)
+            or "Candidate"
+        )
+        profile = Profile(
+            user_id=current_user.id,
+            full_name=default_name[:150],
+            preferred_role="Candidate",
+        )
+        db.add(profile)
+        db.flush()
+
+    profile.avatar_url = f"/uploads/avatars/{filename}"
+    db.commit()
+    db.refresh(profile)
+    return build_profile_response(profile, db)
+
+
+@router.delete("/avatar", response_model=ProfileResponse)
+def delete_profile_avatar(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Remove candidate profile avatar and revert to initials."""
+    profile = db.query(Profile).filter(Profile.user_id == current_user.id).first()
+    if not profile:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Candidate profile not found",
+                    "details": [],
+                }
+            },
+        )
+
+    profile.avatar_url = None
+    db.commit()
+    db.refresh(profile)
     return build_profile_response(profile, db)

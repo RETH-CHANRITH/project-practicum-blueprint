@@ -16,14 +16,19 @@ from typing import List, Tuple
 # Bidirectional synonym groups: any match in a group expands to all terms in that group
 _BILINGUAL_GROUPS: List[Tuple[str, ...]] = (
     # Roles & Domains
-    ("accounting", "accountant", "finance", "គណនេយ្យ", "គណនេយ្យករ", "ហិរញ្ញវត្ថុ"),
+    ("accounting", "accountant", "acc", "finance", "គណនេយ្យ", "គណនេយ្យករ", "ហិរញ្ញវត្ថុ"),
     ("tax", "audit", "ពន្ធ", "ពន្ធដារ", "សវនកម្ម"),
     ("sales", "លក់", "ផ្នែកលក់", "បុគ្គលិកលក់"),
-    ("marketing", "social media", "ទីផ្សារ", "ផ្សព្វផ្សាយ", "ផ្សាយផ្ទាល់"),
-    ("admin", "administration", "assistant", "រដ្ឋបាល", "ជំនួយការ", "ស្មៀន"),
+    ("marketing", "mkt", "social media", "ទីផ្សារ", "ផ្សព្វផ្សាយ", "ផ្សាយផ្ទាល់"),
+    ("admin", "adm", "administration", "assistant", "រដ្ឋបាល", "ជំនួយការ", "ស្មៀន"),
     ("internship", "intern", "trainee", "កម្មសិក្សា", "អ្នកហាត់ការ", "បុគ្គលិកកម្មសិក្សា"),
-    ("it", "developer", "programmer", "software", "web", "flutter", "អ្នកសរសេរកម្មវិធី", "ព័ត៌មានវិទ្យា", "អាយធី"),
-    ("design", "designer", "graphic", "ui/ux", "រចនា", "ឌីហ្សាញ"),
+    ("it", "dev", "developer", "programmer", "software", "web", "flutter", "អ្នកសរសេរកម្មវិធី", "ព័ត៌មានវិទ្យា", "អាយធី"),
+    ("fe", "frontend", "front-end", "react", "vue"),
+    ("be", "backend", "back-end", "api"),
+    ("qa", "tester", "quality assurance"),
+    ("ba", "business analyst"),
+    ("pm", "project manager", "product manager"),
+    ("design", "designer", "graphic", "ui", "ux", "ui/ux", "រចនា", "ឌីហ្សាញ"),
     ("hr", "human resources", "recruitment", "ធនធានមនុស្ស", "ជ្រើសរើសបុគ្គលិក"),
     ("banking", "bank", "credit", "loan", "teller", "ធនាគារ", "ឥណទាន", "មីក្រូហិរញ្ញវត្ថុ"),
     ("education", "teacher", "academic", "tutor", "គ្រូបង្រៀន", "បង្រៀន", "អប់រំ"),
@@ -31,20 +36,41 @@ _BILINGUAL_GROUPS: List[Tuple[str, ...]] = (
     ("hospitality", "hotel", "barista", "chef", "receptionist", "សណ្ឋាគារ", "ទេសចរណ៍", "ភោជនីយដ្ឋាន"),
     ("healthcare", "medical", "nurse", "dentist", "pharmacy", "lab", "ពេទ្យ", "គិលានុបដ្ឋាយិកា", "ទន្តបណ្ឌិត", "សុខាភិបាល"),
     ("logistics", "delivery", "driver", "warehouse", "procurement", "ដឹកជញ្ជូន", "ឃ្លាំង", "អ្នកបើកបរ"),
-    ("customer service", "support", "call center", "សេវាកម្មអតិថិជន", "បម្រើអតិថិជន"),
+    ("customer service", "cs", "support", "call center", "សេវាកម្មអតិថិជន", "បម្រើអតិថិជន"),
     ("legal", "law", "compliance", "litigation", "ច្បាប់", "មេធាវី"),
     ("security", "guard", "សន្តិសុខ"),
     ("manager", "supervisor", "director", "អ្នកគ្រប់គ្រង", "ប្រធាន"),
     ("chinese", "ចិន", "ភាសាចិន"),
     ("english", "អង់គ្លេស", "ភាសាអង់គ្លេស"),
-    # Locations
-    ("phnom penh", "ភ្នំពេញ"),
-    ("siem reap", "សៀមរាប"),
-    ("battambang", "បាត់ដំបង"),
-    ("sihanoukville", "preah sihanouk", "ព្រះសីហនុ", "កំពង់សោម"),
+    # Common Cambodian Company Shortcuts
+    ("ac", "acleda", "acleda bank", "accounting", "accountant"),
+    ("aba", "aba bank"),
+    ("kb", "kb prasac", "prasac"),
+    ("cm", "chip mong"),
+    ("wing", "wing bank"),
+    ("amk", "amk microfinance"),
+    # Locations (including common Cambodia abbreviations)
+    ("phnom penh", "pp", "ភ្នំពេញ"),
+    ("siem reap", "sr", "សៀមរាប"),
+    ("battambang", "btb", "បាត់ដំបង"),
+    ("sihanoukville", "shv", "preah sihanouk", "ព្រះសីហនុ", "កំពង់សោម"),
     ("kandal", "កណ្តាល"),
     ("kampot", "កំពត"),
     ("remote", "ពីចម្ងាយ", "ធ្វើការពីផ្ទះ"),
+)
+
+# Dedicated company shortcut expansions for /api/v1/companies?q=...
+_COMPANY_SHORTCUTS: List[Tuple[str, ...]] = (
+    ("ac", "acle", "acleda", "acleda bank"),
+    ("aba", "aba bank", "advanced bank of asia"),
+    ("kb", "kb prasac", "prasac"),
+    ("cm", "chip mong", "chip mong land", "chip mong bank"),
+    ("wing", "wing bank"),
+    ("amk", "amk microfinance"),
+    ("giz", "giz cambodia"),
+    ("vtech", "vtech software"),
+    ("smart", "smart axiata"),
+    ("cellcard", "camgsm"),
 )
 
 
@@ -88,4 +114,22 @@ def expand_bilingual_terms(raw_query: str) -> List[str]:
                 terms.append(alias)
             if len(terms) >= 10:
                 return terms
+    return terms
+
+
+def expand_company_terms(raw_query: str) -> List[str]:
+    """Expand short/abbreviated company queries (e.g. 'ac'/'AC', 'aba'/'ABA', 'kb')
+    case-insensitively while preserving the original query."""
+    cleaned = (raw_query or "").strip()
+    if not cleaned:
+        return []
+    low = cleaned.lower()
+    terms: List[str] = [cleaned]
+    seen = {low}
+    for group in _COMPANY_SHORTCUTS:
+        if any(_term_matches_query(term, low) for term in group):
+            for alias in group:
+                if alias not in seen:
+                    seen.add(alias)
+                    terms.append(alias)
     return terms

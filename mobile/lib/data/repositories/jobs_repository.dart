@@ -11,6 +11,7 @@ class JobsRepository {
   /// Fetches paginated jobs with optional keyword and metadata filters.
   Future<({List<JobModel> jobs, int total})> getJobs({
     String? keyword,
+    String? source,
     String? location,
     String? category,
     String? level,
@@ -22,6 +23,7 @@ class JobsRepository {
     final skip = (page > 1 ? (page - 1) : 0) * pageSize;
     final query = <String, dynamic>{
       if (keyword != null && keyword.trim().isNotEmpty) 'search': keyword.trim(),
+      if (source != null && source.isNotEmpty && source != 'All') 'source': source,
       if (location != null && location.isNotEmpty && location != 'All') 'location': location,
       if (category != null && category.isNotEmpty && category != 'All') 'job_category': category,
       if (level != null && level.isNotEmpty && level != 'All') 'experience_level': level,

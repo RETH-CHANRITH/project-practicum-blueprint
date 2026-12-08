@@ -70,11 +70,12 @@ class _SkeletonBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       width: double.infinity,
       height: height,
       decoration: BoxDecoration(
-        color: const Color(0xFFE9EFF7),
+        color: isDark ? const Color(0xFF1B273E) : const Color(0xFFE9EFF7),
         borderRadius: BorderRadius.circular(radius),
       ),
     );

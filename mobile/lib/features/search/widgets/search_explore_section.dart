@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/theme/app_theme_colors.dart';
 import '../../../shared/widgets/press_scale.dart';
 import '../../../shared/widgets/staggered_entrance.dart';
 
@@ -46,6 +46,7 @@ class SearchExploreSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return ListView(
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 108),
@@ -61,6 +62,7 @@ class SearchExploreSection extends StatelessWidget {
                     style: AppTextStyles.h3.copyWith(
                       fontSize: 16.5,
                       fontWeight: FontWeight.w800,
+                      color: p.textPrimary,
                     ),
                   ),
                 ),
@@ -76,7 +78,7 @@ class SearchExploreSection extends StatelessWidget {
                       isKhmer ? 'សម្អាត' : 'Clear',
                       style: AppTextStyles.caption.copyWith(
                         fontWeight: FontWeight.w700,
-                        color: AppColors.primary,
+                        color: p.accent,
                       ),
                     ),
                   ),
@@ -100,17 +102,17 @@ class SearchExploreSection extends StatelessWidget {
                       vertical: 8,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.surface,
+                      color: p.surface,
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFFE5ECF6)),
+                      border: Border.all(color: p.border),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.history_rounded,
                           size: 15,
-                          color: AppColors.textMuted,
+                          color: p.textMuted,
                         ),
                         const SizedBox(width: 6),
                         Text(
@@ -118,7 +120,7 @@ class SearchExploreSection extends StatelessWidget {
                           style: AppTextStyles.caption.copyWith(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
-                            color: AppColors.textPrimary,
+                            color: p.textPrimary,
                           ),
                         ),
                       ],
@@ -137,6 +139,7 @@ class SearchExploreSection extends StatelessWidget {
             style: AppTextStyles.h3.copyWith(
               fontSize: 16.5,
               fontWeight: FontWeight.w800,
+              color: p.textPrimary,
             ),
           ),
         ),
@@ -156,7 +159,7 @@ class SearchExploreSection extends StatelessWidget {
                     vertical: 9,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.primaryLight,
+                    color: p.accent.withValues(alpha: p.isDark ? 0.18 : 0.10),
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Text(
@@ -164,7 +167,7 @@ class SearchExploreSection extends StatelessWidget {
                     style: AppTextStyles.caption.copyWith(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.primary,
+                      color: p.accent,
                     ),
                   ),
                 ),
@@ -180,6 +183,7 @@ class SearchExploreSection extends StatelessWidget {
             style: AppTextStyles.h3.copyWith(
               fontSize: 16.5,
               fontWeight: FontWeight.w800,
+              color: p.textPrimary,
             ),
           ),
         ),
@@ -207,12 +211,12 @@ class SearchExploreSection extends StatelessWidget {
                     vertical: 12,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.surface,
+                    color: p.surface,
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: const Color(0xFFE8EFF7)),
+                    border: Border.all(color: p.border),
                     boxShadow: [
                       BoxShadow(
-                        color: const Color(0xFF0F172A).withValues(alpha: 0.03),
+                        color: p.shadowColor,
                         blurRadius: 12,
                         offset: const Offset(0, 4),
                       ),
@@ -224,13 +228,14 @@ class SearchExploreSection extends StatelessWidget {
                         width: 36,
                         height: 36,
                         decoration: BoxDecoration(
-                          color: AppColors.primaryLight,
+                          color:
+                              p.accent.withValues(alpha: p.isDark ? 0.18 : 0.10),
                           borderRadius: BorderRadius.circular(11),
                         ),
                         child: Icon(
                           cat.icon,
                           size: 18,
-                          color: AppColors.primary,
+                          color: p.accent,
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -243,7 +248,7 @@ class SearchExploreSection extends StatelessWidget {
                             fontSize: 12.2,
                             height: 1.25,
                             fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary,
+                            color: p.textPrimary,
                           ),
                         ),
                       ),

@@ -78,6 +78,7 @@ class JobsProvider extends ChangeNotifier {
     try {
       final result = await _jobsRepository.getJobs(
         keyword: _keyword,
+        source: _selectedSource,
         location: _location,
         category: _category,
         level: _level,
@@ -110,6 +111,7 @@ class JobsProvider extends ChangeNotifier {
       final nextPage = _currentPage + 1;
       final result = await _jobsRepository.getJobs(
         keyword: _keyword,
+        source: _selectedSource,
         location: _location,
         category: _category,
         level: _level,
@@ -137,10 +139,13 @@ class JobsProvider extends ChangeNotifier {
     fetchJobs();
   }
 
-  /// Changes active multi-source filter chip.
+  /// Changes active multi-source filter chip and reloads from backend API.
   void setSourceFilter(String? source) {
-    _selectedSource = source;
-    notifyListeners();
+    final normalized = (source == null || source.isEmpty) ? 'All' : source;
+    if (_selectedSource == normalized && _jobs.isNotEmpty) return;
+    _selectedSource = normalized;
+    _currentPage = 1;
+    fetchJobs();
   }
 
   /// Applies advanced filters from bottom sheet modal.

@@ -53,11 +53,15 @@ class AuthProvider extends ChangeNotifier {
       final hasSession = await _authRepository.hasValidSession();
       if (hasSession) {
         _currentProfile = await _authRepository.getProfile();
-        _currentUser = UserModel(
-          id: _currentProfile!.userId,
-          email: '', // profile contains userId
-          role: 'candidate',
-        );
+        try {
+          _currentUser = await _authRepository.getCurrentUser();
+        } catch (_) {
+          _currentUser = UserModel(
+            id: _currentProfile!.userId,
+            email: '',
+            role: 'candidate',
+          );
+        }
         await fetchAvailableSkills();
         _isInitialized = true;
         notifyListeners();
@@ -282,6 +286,58 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  /// Changes the password for the currently signed-in account.
+  Future<String?> changePassword({
+    String? currentPassword,
+    required String newPassword,
+  }) async {
+    _setLoading(true);
+    _clearError();
+
+    try {
+      return await _authRepository.changePassword(
+        currentPassword: currentPassword,
+        newPassword: newPassword,
+      );
+    } on ApiException catch (e) {
+      _errorMessage = e.message;
+      return null;
+    } catch (_) {
+      _errorMessage = 'Could not update password. Please try again.';
+      return null;
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  /// Updates the email and/or phone number for the currently signed-in account.
+  Future<bool> updateContact({
+    String? email,
+    String? phoneNumber,
+    String? currentPassword,
+  }) async {
+    _setLoading(true);
+    _clearError();
+
+    try {
+      _currentUser = await _authRepository.updateContact(
+        email: email,
+        phoneNumber: phoneNumber,
+        currentPassword: currentPassword,
+      );
+      notifyListeners();
+      return true;
+    } on ApiException catch (e) {
+      _errorMessage = e.message;
+      return false;
+    } catch (_) {
+      _errorMessage = 'Could not update contact info. Please try again.';
+      return false;
+    } finally {
+      _setLoading(false);
+    }
+  }
+
   /// Logs candidate out and clears state.
   Future<void> logout() async {
     await _authRepository.logout();
@@ -318,6 +374,48 @@ class AuthProvider extends ChangeNotifier {
       return false;
     } finally {
       _setLoading(false);
+    }
+  }
+
+  /// Uploads a new profile photo and updates the UI immediately in real time.
+  Future<bool> uploadAvatar({
+    required String imageBase64,
+    String contentType = 'image/jpeg',
+  }) async {
+    _clearError();
+    try {
+      _currentProfile = await _authRepository.uploadAvatar(
+        imageBase64: imageBase64,
+        contentType: contentType,
+      );
+      notifyListeners();
+      return true;
+    } on ApiException catch (e) {
+      _errorMessage = e.message;
+      notifyListeners();
+      return false;
+    } catch (_) {
+      _errorMessage = 'Could not upload profile photo. Please try again.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// Removes the custom profile photo and reverts to initials immediately.
+  Future<bool> removeAvatar() async {
+    _clearError();
+    try {
+      _currentProfile = await _authRepository.removeAvatar();
+      notifyListeners();
+      return true;
+    } on ApiException catch (e) {
+      _errorMessage = e.message;
+      notifyListeners();
+      return false;
+    } catch (_) {
+      _errorMessage = 'Could not remove profile photo.';
+      notifyListeners();
+      return false;
     }
   }
 

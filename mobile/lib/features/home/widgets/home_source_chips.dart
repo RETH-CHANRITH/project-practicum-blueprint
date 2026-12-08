@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/theme/app_theme_colors.dart';
 import '../../../shared/widgets/press_scale.dart';
 
 /// Horizontal source filter pills (All Jobs, JobNet, ...) with animated selection.
@@ -18,6 +18,7 @@ class HomeSourceChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return SizedBox(
       height: 42,
       child: ListView.separated(
@@ -39,24 +40,22 @@ class HomeSourceChips extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 20),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: isSelected ? AppColors.primary : AppColors.surface,
+                color: isSelected ? p.accent : p.surface,
                 borderRadius: BorderRadius.circular(21),
                 border: Border.all(
-                  color: isSelected
-                      ? AppColors.primary
-                      : const Color(0xFFE5ECF6),
+                  color: isSelected ? p.accent : p.border,
                 ),
                 boxShadow: isSelected
                     ? [
                         BoxShadow(
-                          color: AppColors.primary.withValues(alpha: 0.20),
+                          color: p.accent.withValues(alpha: 0.22),
                           blurRadius: 10,
                           offset: const Offset(0, 4),
                         ),
                       ]
                     : [
                         BoxShadow(
-                          color: const Color(0xFF0F172A).withValues(alpha: 0.03),
+                          color: p.shadowColor,
                           blurRadius: 6,
                           offset: const Offset(0, 2),
                         ),
@@ -67,7 +66,7 @@ class HomeSourceChips extends StatelessWidget {
                 style: AppTextStyles.bodyMedium.copyWith(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w700,
-                  color: isSelected ? Colors.white : AppColors.textSecondary,
+                  color: isSelected ? Colors.white : p.textSecondary,
                 ),
                 child: Text(source == 'All' ? 'All Jobs' : source),
               ),

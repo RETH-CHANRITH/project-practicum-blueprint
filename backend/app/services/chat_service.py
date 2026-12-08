@@ -87,38 +87,122 @@ def _format_job_context(job: Any, match_item: Optional[Dict[str, Any]] = None) -
     return "\n".join(lines)
 
 
+def _is_khmer(text: str) -> bool:
+    return any("\u1780" <= ch <= "\u17ff" for ch in (text or ""))
+
+
 def _build_offline_fallback_reply(
     candidate: Dict[str, Any],
     target_job: Optional[JobListing],
-    top_matches: List[Dict[str, Any]],
+    all_matches: List[Dict[str, Any]],
+    message: str = "",
 ) -> str:
-    """Deterministic career response when Gemini is offline or rate-limited."""
-    skills_txt = ", ".join(candidate["skills"]) if candidate["skills"] else "no skills added yet"
-    parts = [
-        f"Live Gemini chat is currently offline, so here is a summary from your local JobMatch engine (your skills: {skills_txt})."
-    ]
+    """Smart intent-aware offline career reply grounded on local MiniLM matches."""
+    q = (message or "").lower()
+    kh = _is_khmer(message)
+    skills = candidate["skills"]
+    skills_txt = ", ".join(skills) if skills else ("មិនទាន់មានជំនាញ" if kh else "no skills added yet")
+    # Only ground on genuine skill-matched jobs when available so offline
+    # replies never suggest unrelated zero-skill jobs (e.g. Lab Intern).
+    skill_matched = [m for m in all_matches if (m.get("matched_skills") or [])]
+    ranked = sorted(
+        skill_matched if skill_matched else all_matches,
+        key=lambda m: float(m.get("ranking_score") or 0.0),
+        reverse=True,
+    )
+    top_matches = ranked[:4]
 
     if target_job:
-        match_item = next((m for m in top_matches if m["job"].id == target_job.id), None)
+        match_item = next((m for m in all_matches if m["job"].id == target_job.id), None)
         if match_item:
             pct = round(float(match_item.get("ranking_score", 0.0)) * 100)
             matched = ", ".join(match_item.get("matched_skills") or []) or "none yet"
             missing = ", ".join(match_item.get("missing_skills") or []) or "none"
-            parts.append(
-                f"For '{target_job.title}' at {target_job.company}: your current match score is {pct}% "
-                f"(matched: {matched}; missing skills to learn: {missing})."
+            if kh:
+                return (
+                    f"សម្រាប់ការងារ '{target_job.title}' នៅ {target_job.company}៖ ពិន្ទុសមគ្នារបស់អ្នកគឺ {pct}% "
+                    f"(ជំនាញត្រូវគ្នា៖ {matched} | ជំនាញគួររៀនបន្ថែម៖ {missing})។"
+                )
+            return (
+                f"For '{target_job.title}' at {target_job.company}, your match score is {pct}%.\n"
+                f"• Matched skills: {matched}\n"
+                f"• Skills to improve: {missing}"
             )
-        else:
-            parts.append(f"Target job: '{target_job.title}' at {target_job.company} ({target_job.job_category}).")
 
-    if top_matches:
-        top_lines = [
-            f"{idx}. {m['job'].title} at {m['job'].company} ({round(float(m['ranking_score']) * 100)}%)"
-            for idx, m in enumerate(top_matches[:3], 1)
+    # Intent 1: Skills to learn / skill gaps
+    if any(k in q for k in ("skill", "learn", "gap", "missing", "ជំនាញ", "រៀន")):
+        missing_counts: Dict[str, int] = {}
+        for m in all_matches[:15]:
+            for s in m.get("missing_skills") or []:
+                missing_counts[s] = missing_counts.get(s, 0) + 1
+        top_missing = [
+            s for s, _ in sorted(missing_counts.items(), key=lambda kv: -kv[1])[:5]
         ]
-        parts.append("Your top local AI job matches right now: " + "; ".join(top_lines) + ".")
+        gap_txt = ", ".join(top_missing) if top_missing else "Git, SQL, REST API, English Communication"
+        if kh:
+            return (
+                f"ជំនាញបច្ចុប្បន្នរបស់អ្នក៖ {skills_txt}។\n\n"
+                f"ផ្អែកលើការងារដែលកំពុងជ្រើសរើសនៅកម្ពុជា ជំនាញដែលអ្នកគួររៀនបន្ថែមគឺ៖ {gap_txt}។"
+            )
+        return (
+            f"Your current skills: {skills_txt}.\n\n"
+            f"Based on your top matching Cambodia vacancies, the highest-impact skills to learn next are: {gap_txt}."
+        )
 
-    return "\n\n".join(parts)
+    # Intent 2: Internships
+    if any(k in q for k in ("intern", "កម្មសិក្សា", "ហាត់ការ")):
+        interns = [
+            m for m in all_matches
+            if "intern" in (m["job"].title or "").lower()
+            or "intern" in (m["job"].experience_level or "").lower()
+            or "intern" in (m["job"].job_type or "").lower()
+        ][:3]
+        if interns:
+            lines = [
+                f"{i}. {m['job'].title} at {m['job'].company} ({round(float(m['ranking_score']) * 100)}%)"
+                for i, m in enumerate(interns, 1)
+            ]
+            if kh:
+                return "ការងារកម្មសិក្សាដែលសមនឹងអ្នកបំផុត៖\n" + "\n".join(lines)
+            return "Top internships matching your profile:\n" + "\n".join(lines)
+
+    # Intent 3: CV / Interview tips
+    if any(k in q for k in ("cv", "resume", "interview", "សម្ភាសន៍")):
+        if kh:
+            return (
+                f"គន្លឹះ CV និងសម្ភាសន៍សម្រាប់ជំនាញ ({skills_txt})៖\n"
+                "1. បង្ហាញគម្រោងជាក់ស្តែង + លីង GitHub នៅផ្នែកខាងលើនៃ CV។\n"
+                "2. រៀបរាប់ពីបញ្ហាដែលអ្នកបានដោះស្រាយ និងបច្ចេកវិទ្យាដែលបានប្រើ។\n"
+                "3. ត្រៀមឧទាហរណ៍ពីការងារជាក្រុម និងគម្រោងសំខាន់បំផុតរបស់អ្នក។"
+            )
+        return (
+            f"Quick CV & interview tips for your profile ({skills_txt}):\n"
+            "1. Put your strongest real projects + GitHub links at the top of your CV.\n"
+            "2. Highlight measurable impact (features shipped, APIs built, tests written).\n"
+            "3. Be ready to walk through one project end-to-end during the interview."
+        )
+
+    # Default: Best matching jobs summary (Khmer or English)
+    if top_matches:
+        lines = [
+            f"{idx}. {m['job'].title} at {m['job'].company} ({round(float(m['ranking_score']) * 100)}%)"
+            for idx, m in enumerate(top_matches, 1)
+        ]
+        if kh:
+            return (
+                f"ផ្អែកលើជំនាញរបស់អ្នក ({skills_txt}) ការងារដែលសមបំផុតឥឡូវនេះគឺ៖\n"
+                + "\n".join(lines)
+            )
+        return (
+            f"Based on your profile ({skills_txt}), your top matching jobs right now are:\n"
+            + "\n".join(lines)
+        )
+
+    return (
+        "សូមបន្ថែមជំនាញនៅក្នុង Profile របស់អ្នក ដើម្បីឱ្យ AI អាចណែនាំការងារបានកាន់តែច្បាស់!"
+        if kh
+        else "Add a few skills in your Profile so I can recommend the best matching jobs for you!"
+    )
 
 
 def generate_career_chat_reply(
@@ -151,7 +235,15 @@ def generate_career_chat_reply(
         logger.warning("Chat grounding match lookup failed: %s", exc)
         all_matches = []
 
-    top_matches = all_matches[:3]
+    # Ground Gemini strictly on genuine skill-matched jobs when available so
+    # it never recommends unrelated zero-skill postings (e.g. Lab Intern).
+    skill_matched = [m for m in all_matches if (m.get("matched_skills") or [])]
+    ranked = sorted(
+        skill_matched if skill_matched else all_matches,
+        key=lambda m: float(m.get("ranking_score") or 0.0),
+        reverse=True,
+    )
+    top_matches = ranked[:5]
 
     if is_gemini_configured():
         context_blocks = [
@@ -188,7 +280,7 @@ def generate_career_chat_reply(
             system_instruction=system_instruction,
             history=trimmed_history,
             temperature=0.3,
-            timeout=15.0,
+            timeout=6.0,
         )
         if reply_text:
             return {
@@ -199,7 +291,9 @@ def generate_career_chat_reply(
             }
 
     return {
-        "reply": _build_offline_fallback_reply(candidate, target_job, top_matches),
+        "reply": _build_offline_fallback_reply(
+            candidate, target_job, all_matches, message
+        ),
         "model": "local-fallback",
         "source": "fallback",
         "used_job_id": target_job.id if target_job else None,

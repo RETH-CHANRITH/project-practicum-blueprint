@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.core.database import get_db
+from app.api.deps import get_current_user
 from app.core.phone_utils import normalize_phone_number
 from app.core.security import hash_password, verify_password, create_access_token
 from app.models.models import User, Profile
@@ -22,6 +23,8 @@ from app.schemas.schemas import (
     VerifyResetOtpResponse,
     ResetPasswordRequest,
     ResetPasswordResponse,
+    ChangePasswordRequest,
+    UpdateContactRequest,
     GoogleSocialLoginRequest,
     FacebookSocialLoginRequest,
     TelegramWidgetLoginRequest,
@@ -370,3 +373,78 @@ def reset_password(
     return {
         "message": "Password reset successfully. You can now log in with your new password."
     }
+
+
+@router.get("/me", response_model=UserResponse)
+def get_me(current_user: User = Depends(get_current_user)):
+    """Return the authenticated user's live account info (email, phone, role)."""
+    return current_user
+
+
+@router.post("/password/change", response_model=ResetPasswordResponse)
+def change_password(
+    data: ChangePasswordRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Authenticated password change for signed-in users."""
+    if current_user.password_hash:
+        if not data.current_password or not verify_password(
+            data.current_password, current_user.password_hash
+        ):
+            raise _bad_request("Current password is incorrect.")
+        if verify_password(data.new_password, current_user.password_hash):
+            raise _bad_request("New password must be different from your current password.")
+
+    current_user.password_hash = hash_password(data.new_password)
+    db.commit()
+    return {"message": "Password updated successfully."}
+
+
+@router.put("/contact", response_model=UserResponse)
+def update_contact(
+    data: UpdateContactRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Authenticated email and/or phone number update for signed-in users."""
+    if current_user.password_hash:
+        if not data.current_password or not verify_password(
+            data.current_password, current_user.password_hash
+        ):
+            raise _bad_request("Current password is required to update email or phone.")
+
+    new_email = data.email.strip().lower() if data.email else None
+    new_phone = None
+    if data.phone_number is not None and data.phone_number.strip():
+        try:
+            new_phone = normalize_phone_number(data.phone_number)
+        except ValueError as exc:
+            raise _bad_request(str(exc))
+
+    if not new_email and not new_phone:
+        raise _bad_request("Please provide a new email or phone number.")
+
+    if new_email and new_email != (current_user.email or "").lower():
+        conflict = (
+            db.query(User)
+            .filter(func.lower(User.email) == new_email, User.id != current_user.id)
+            .first()
+        )
+        if conflict:
+            raise _bad_request("This email address is already linked to another account.")
+        current_user.email = new_email
+
+    if new_phone and new_phone != (current_user.phone_number or ""):
+        conflict = (
+            db.query(User)
+            .filter(User.phone_number == new_phone, User.id != current_user.id)
+            .first()
+        )
+        if conflict:
+            raise _bad_request("This phone number is already linked to another account.")
+        current_user.phone_number = new_phone
+
+    db.commit()
+    db.refresh(current_user)
+    return current_user

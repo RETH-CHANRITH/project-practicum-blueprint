@@ -1,21 +1,53 @@
+import logging
+import threading
 from contextlib import asynccontextmanager
 from datetime import datetime
+from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
 from app.core.config import settings
 import app.models  # ensure all SQLAlchemy models are registered
+
+logger = logging.getLogger(__name__)
 
 # NOTE: Database schema is managed exclusively through Alembic migrations
 # (`alembic upgrade head`). Background job scraping runs in the separate
 # worker process (`python -m app.worker`), never inside the API web server.
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    if settings.WARM_EMBEDDINGS_ON_STARTUP:
+def _warm_embeddings_background() -> None:
+    """Pre-load MiniLM & active job embeddings off the startup path so the
+    first /recommendations request responds in ~0.15s instead of cold-loading."""
+    try:
         from app.core.database import SessionLocal
         from app.services.matching_engine import warm_job_embeddings
         with SessionLocal() as db:
             warm_job_embeddings(db)
+        logger.info("Background MiniLM job embedding cache warmed.")
+    except Exception as exc:
+        logger.warning("Background embedding warm-up skipped: %s", exc)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Ensure avatar_url column exists on existing PostgreSQL databases
+    try:
+        from app.core.database import engine
+        if engine.dialect.name == "postgresql":
+            with engine.begin() as conn:
+                conn.execute(
+                    text("ALTER TABLE profiles ADD COLUMN IF NOT EXISTS avatar_url TEXT")
+                )
+    except Exception as exc:
+        logger.warning("avatar_url column check skipped: %s", exc)
+
+    if settings.WARM_EMBEDDINGS_ON_STARTUP:
+        threading.Thread(
+            target=_warm_embeddings_background,
+            name="minilm-warmup",
+            daemon=True,
+        ).start()
 
     yield
 
@@ -56,6 +88,10 @@ app.include_router(saved_jobs_router, prefix=settings.API_V1_STR)
 app.include_router(recommendations_router, prefix=settings.API_V1_STR)
 app.include_router(admin_router, prefix=settings.API_V1_STR)
 app.include_router(chat_router, prefix=settings.API_V1_STR)
+
+_UPLOADS_DIR = Path(__file__).resolve().parent / "uploads"
+(_UPLOADS_DIR / "avatars").mkdir(parents=True, exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=str(_UPLOADS_DIR)), name="uploads")
 
 @app.get(f"{settings.API_V1_STR}/health", tags=["System"])
 @app.get("/health", tags=["System"])

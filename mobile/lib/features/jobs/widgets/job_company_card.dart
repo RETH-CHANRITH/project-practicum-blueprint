@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/theme/app_theme_colors.dart';
 import '../../../data/models/company_model.dart';
 import '../../../shared/widgets/company_avatar.dart';
 import '../../../shared/widgets/press_scale.dart';
@@ -49,16 +50,17 @@ class JobCompanyCard extends StatelessWidget {
     final openJobs = company?.activeJobsCount;
     final isVerified = company?.isVerified ?? false;
 
+    final p = context.palette;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: p.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE8EFF7)),
+        border: Border.all(color: p.border),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.03),
+            color: p.shadowColor,
             blurRadius: 14,
             offset: const Offset(0, 5),
           ),
@@ -73,22 +75,23 @@ class JobCompanyCard extends StatelessWidget {
                 width: 34,
                 height: 34,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEEF5FF),
+                  color: p.accent.withValues(alpha: p.isDark ? 0.18 : 0.10),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.business_rounded,
                   size: 18,
-                  color: AppColors.primary,
+                  color: p.accent,
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'About Company',
+                  context.l10n.aboutCompany,
                   style: AppTextStyles.h3.copyWith(
                     fontSize: 16.5,
                     fontWeight: FontWeight.w800,
+                    color: p.textPrimary,
                   ),
                 ),
               ),
@@ -102,25 +105,25 @@ class JobCompanyCard extends StatelessWidget {
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFEEF5FF),
+                      color: p.accentSoft,
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          'Website',
+                          context.l10n.website,
                           style: AppTextStyles.caption.copyWith(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            color: AppColors.primary,
+                            color: p.accent,
                           ),
                         ),
                         const SizedBox(width: 4),
-                        const Icon(
+                        Icon(
                           Icons.north_east_rounded,
                           size: 13,
-                          color: AppColors.primary,
+                          color: p.accent,
                         ),
                       ],
                     ),
@@ -146,16 +149,16 @@ class JobCompanyCard extends StatelessWidget {
                             style: AppTextStyles.bodyMedium.copyWith(
                               fontSize: 15,
                               fontWeight: FontWeight.w800,
-                              color: AppColors.textPrimary,
+                              color: p.textPrimary,
                             ),
                           ),
                         ),
                         if (isVerified) ...[
                           const SizedBox(width: 5),
-                          const Icon(
+                          Icon(
                             Icons.verified_rounded,
                             size: 16,
-                            color: AppColors.primary,
+                            color: p.accent,
                           ),
                         ],
                       ],
@@ -169,9 +172,7 @@ class JobCompanyCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyles.caption.copyWith(
                         fontSize: 12.5,
-                        color: isVerified
-                            ? AppColors.primary
-                            : AppColors.textSecondary,
+                        color: isVerified ? p.accent : p.textSecondary,
                         fontWeight:
                             isVerified ? FontWeight.w600 : FontWeight.w500,
                       ),
@@ -204,7 +205,7 @@ class JobCompanyCard extends StatelessWidget {
               style: AppTextStyles.body.copyWith(
                 fontSize: 13.8,
                 height: 1.55,
-                color: AppColors.textSecondary,
+                color: p.textSecondary,
               ),
             ),
           ],
@@ -225,16 +226,18 @@ class _CompanyMetaPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: AppColors.surfaceVariant,
+        color: p.chipBg,
         borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: p.border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13.5, color: AppColors.textSecondary),
+          Icon(icon, size: 13.5, color: p.textSecondary),
           const SizedBox(width: 5),
           Flexible(
             child: Text(
@@ -244,7 +247,7 @@ class _CompanyMetaPill extends StatelessWidget {
               style: AppTextStyles.caption.copyWith(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
+                color: p.textPrimary,
               ),
             ),
           ),

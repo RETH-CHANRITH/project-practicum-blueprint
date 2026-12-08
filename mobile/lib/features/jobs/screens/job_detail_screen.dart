@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/theme/app_theme_colors.dart';
 import '../../../core/utils/job_formatters.dart';
 import '../../../core/utils/time_ago.dart';
 import '../../../data/models/company_model.dart';
@@ -10,8 +11,11 @@ import '../../../data/models/job_model.dart';
 import '../../../data/repositories/companies_repository.dart';
 import '../../../shared/widgets/company_avatar.dart';
 import '../../../shared/widgets/press_scale.dart';
+import '../../../shared/widgets/source_badge_pill.dart';
 import '../../../shared/widgets/staggered_entrance.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../../bookmarks/providers/bookmarks_provider.dart';
+import '../../profile/providers/apply_history_provider.dart';
 import '../../home/providers/jobs_provider.dart';
 import '../utils/job_description_parser.dart';
 import '../widgets/floating_apply_bar.dart';
@@ -21,13 +25,31 @@ import '../widgets/job_contact_card.dart';
 import '../widgets/job_description_card.dart';
 import '../widgets/job_location_map_card.dart';
 import '../widgets/job_meta_card.dart';
+import '../widgets/job_missing_skills_card.dart';
+
+/// Optional route arguments when opening JobDetailScreen from AI Recommendations
+/// so Missing Skills are displayed exclusively for recommendation flows.
+class JobDetailArgs {
+  final JobModel job;
+  final List<String> missingSkills;
+
+  const JobDetailArgs({
+    required this.job,
+    this.missingSkills = const [],
+  });
+}
 
 /// SCR-04: Job Detail Screen with instant transition, formatted metadata card,
 /// smooth description cross-fade, and centered floating `Apply Now` CTA.
 class JobDetailScreen extends StatefulWidget {
   final JobModel job;
+  final List<String> missingSkills;
 
-  const JobDetailScreen({super.key, required this.job});
+  const JobDetailScreen({
+    super.key,
+    required this.job,
+    this.missingSkills = const [],
+  });
 
   @override
   State<JobDetailScreen> createState() => _JobDetailScreenState();
@@ -73,10 +95,22 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
   }
 
   Future<void> _launchApplyUrl() async {
+    final job = _fullJob ?? widget.job;
     final urlString = _fullJob?.applicationUrl ??
         _fullJob?.sourceUrl ??
         widget.job.sourceUrl;
     if (urlString.isEmpty) return;
+
+    // Record application with exact date, year, and time in Apply History.
+    try {
+      final userId = context.read<AuthProvider>().currentUser?.id;
+      context.read<ApplyHistoryProvider>().recordApplication(
+            job,
+            userId: userId,
+          );
+    } catch (_) {
+      // Safe no-op in isolated widget tests without ApplyHistoryProvider.
+    }
 
     final uri = Uri.parse(urlString);
     if (await canLaunchUrl(uri)) {
@@ -100,8 +134,9 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       knownDeadline: job.deadline,
     );
 
+    final p = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: p.background,
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -143,6 +178,17 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                           StaggeredEntrance(
                             index: 2,
                             child: _SkillsCard(skills: job.skills),
+                          ),
+                        ],
+
+                        // Card 3b: Missing Skills (only shown when opened from AI Recommendations)
+                        if (widget.missingSkills.isNotEmpty) ...[
+                          const SizedBox(height: 16),
+                          StaggeredEntrance(
+                            index: 3,
+                            child: JobMissingSkillsCard(
+                              missingSkills: widget.missingSkills,
+                            ),
                           ),
                         ],
 
@@ -226,6 +272,7 @@ class _DetailTopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
       child: Row(
@@ -237,24 +284,25 @@ class _DetailTopBar extends StatelessWidget {
               width: 42,
               height: 42,
               decoration: BoxDecoration(
-                color: AppColors.surface,
+                color: p.surface,
                 shape: BoxShape.circle,
-                border: Border.all(color: const Color(0xFFE5ECF6)),
+                border: Border.all(color: p.border),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.arrow_back_rounded,
                 size: 20,
-                color: AppColors.textPrimary,
+                color: p.textPrimary,
               ),
             ),
           ),
           Expanded(
             child: Center(
               child: Text(
-                'Job Details',
+                context.l10n.jobDetails,
                 style: AppTextStyles.h3.copyWith(
                   fontSize: 17,
                   fontWeight: FontWeight.w800,
+                  color: p.textPrimary,
                 ),
               ),
             ),
@@ -266,12 +314,14 @@ class _DetailTopBar extends StatelessWidget {
               width: 42,
               height: 42,
               decoration: BoxDecoration(
-                color: isSaved ? AppColors.primaryLight : AppColors.surface,
+                color: isSaved
+                    ? p.accent.withValues(alpha: p.isDark ? 0.22 : 0.12)
+                    : p.surface,
                 shape: BoxShape.circle,
                 border: Border.all(
                   color: isSaved
-                      ? AppColors.primary.withValues(alpha: 0.35)
-                      : const Color(0xFFE5ECF6),
+                      ? p.accent.withValues(alpha: 0.40)
+                      : p.border,
                 ),
               ),
               child: AnimatedSwitcher(
@@ -285,7 +335,7 @@ class _DetailTopBar extends StatelessWidget {
                       : Icons.favorite_border_rounded,
                   key: ValueKey(isSaved),
                   size: 20,
-                  color: isSaved ? AppColors.primary : AppColors.textPrimary,
+                  color: isSaved ? p.accent : p.textPrimary,
                 ),
               ),
             ),
@@ -307,16 +357,17 @@ class _JobHeaderBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: p.surface,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: const Color(0xFFE8EFF7)),
+        border: Border.all(color: p.border),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+            color: p.shadowColor,
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
@@ -344,7 +395,7 @@ class _JobHeaderBlock extends StatelessWidget {
                       style: AppTextStyles.bodyMedium.copyWith(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
+                        color: p.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 3),
@@ -366,6 +417,7 @@ class _JobHeaderBlock extends StatelessWidget {
               height: 1.24,
               fontWeight: FontWeight.w800,
               letterSpacing: -0.4,
+              color: p.textPrimary,
             ),
           ),
           const SizedBox(height: 12),
@@ -376,7 +428,7 @@ class _JobHeaderBlock extends StatelessWidget {
               _HeaderPill(
                 icon: Icons.location_on_rounded,
                 label: job.normalizedLocation ?? job.location,
-                iconColor: AppColors.primary,
+                iconColor: p.accent,
               ),
               if (category != null)
                 _HeaderPill(
@@ -393,8 +445,14 @@ class _JobHeaderBlock extends StatelessWidget {
                 ),
               _HeaderPill(
                 icon: Icons.verified_outlined,
-                label: job.status == 'active' ? 'Active' : job.status,
+                label: job.status == 'active'
+                    ? context.l10n.active
+                    : job.status,
                 iconColor: const Color(0xFF059669),
+              ),
+              SourceBadgePill(
+                source: job.source,
+                sourceUrl: job.sourceUrl,
               ),
             ],
           ),
@@ -417,16 +475,17 @@ class _HeaderPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
       decoration: BoxDecoration(
-        color: AppColors.surfaceVariant,
+        color: p.chipBg,
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: iconColor ?? AppColors.textSecondary),
+          Icon(icon, size: 14, color: iconColor ?? p.textSecondary),
           const SizedBox(width: 5),
           Flexible(
             child: Text(
@@ -436,7 +495,7 @@ class _HeaderPill extends StatelessWidget {
               style: AppTextStyles.caption.copyWith(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
+                color: p.textPrimary,
               ),
             ),
           ),
@@ -453,16 +512,17 @@ class _SkillsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: p.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE8EFF7)),
+        border: Border.all(color: p.border),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.03),
+            color: p.shadowColor,
             blurRadius: 14,
             offset: const Offset(0, 5),
           ),
@@ -477,21 +537,22 @@ class _SkillsCard extends StatelessWidget {
                 width: 34,
                 height: 34,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEEF5FF),
+                  color: p.accent.withValues(alpha: p.isDark ? 0.18 : 0.10),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.auto_awesome_outlined,
                   size: 18,
-                  color: AppColors.primary,
+                  color: p.accent,
                 ),
               ),
               const SizedBox(width: 10),
               Text(
-                'Required Skills',
+                context.l10n.requiredSkills,
                 style: AppTextStyles.h3.copyWith(
                   fontSize: 16.5,
                   fontWeight: FontWeight.w800,
+                  color: p.textPrimary,
                 ),
               ),
             ],
@@ -507,7 +568,7 @@ class _SkillsCard extends StatelessWidget {
                   vertical: 7,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEEF5FF),
+                  color: p.accent.withValues(alpha: p.isDark ? 0.18 : 0.10),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
@@ -515,7 +576,7 @@ class _SkillsCard extends StatelessWidget {
                   style: AppTextStyles.caption.copyWith(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.primary,
+                    color: p.accent,
                   ),
                 ),
               );

@@ -2,8 +2,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../app/app_router.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/theme/app_theme_colors.dart';
 import '../../../data/models/job_model.dart';
 import '../../../data/repositories/jobs_repository.dart';
 import '../../../shared/widgets/empty_state_view.dart';
@@ -16,6 +17,7 @@ import '../../home/widgets/filter_bottom_sheet.dart';
 import '../../home/widgets/home_loading_skeleton.dart';
 import '../../home/widgets/home_search_bar.dart';
 import '../../matching/providers/matching_provider.dart';
+import '../widgets/explore_jobs_icon.dart';
 import '../widgets/search_explore_section.dart';
 
 /// Real-time bilingual (English + Khmer) Search & Explore tab with fast
@@ -192,8 +194,9 @@ class _SearchScreenState extends State<SearchScreen> {
     final matchScores = _matchScores(context);
     final showInitialSkeleton = _isLoading && _results.isEmpty;
 
+    final p = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: p.background,
       body: Stack(
         children: [
           SafeArea(
@@ -204,14 +207,25 @@ class _SearchScreenState extends State<SearchScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
               child: Center(
-                child: Text(
-                  'Explore Jobs',
-                  textAlign: TextAlign.center,
-                  style: AppTextStyles.h1.copyWith(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.4,
-                  ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ExploreJobsIcon(
+                      size: 28,
+                      isSearching: _isLoading,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      context.l10n.exploreJobs,
+                      textAlign: TextAlign.center,
+                      style: AppTextStyles.h1.copyWith(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.4,
+                        color: p.textPrimary,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -220,7 +234,7 @@ class _SearchScreenState extends State<SearchScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: HomeSearchBar(
                 controller: _searchController,
-                hintText: 'Search jobs, companies, skills...',
+                hintText: context.l10n.searchJobsHint,
                 hasActiveFilters:
                     (_location != null && _location != 'All') ||
                     (_category != null && _category != 'All') ||
@@ -239,12 +253,11 @@ class _SearchScreenState extends State<SearchScreen> {
                 duration: const Duration(milliseconds: 160),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(999),
-                  child: const SizedBox(
+                  child: SizedBox(
                     height: 2.5,
                     child: LinearProgressIndicator(
-                      backgroundColor: Color(0xFFE6EFFA),
-                      valueColor:
-                          AlwaysStoppedAnimation<Color>(AppColors.primary),
+                      backgroundColor: p.border,
+                      valueColor: AlwaysStoppedAnimation<Color>(p.accent),
                     ),
                   ),
                 ),
@@ -262,6 +275,15 @@ class _SearchScreenState extends State<SearchScreen> {
                 separatorBuilder: (context, index) => const SizedBox(width: 8),
                 itemBuilder: (context, index) {
                   final loc = _quickLocations[index];
+                  final l10n = context.l10n;
+                  final displayLoc = switch (loc.value) {
+                    'All' => l10n.t('All Locations', 'គ្រប់ទីតាំង'),
+                    'Phnom Penh' => l10n.t('Phnom Penh', 'ភ្នំពេញ'),
+                    'Siem Reap' => l10n.t('Siem Reap', 'សៀមរាប'),
+                    'Battambang' => l10n.t('Battambang', 'បាត់ដំបង'),
+                    'Remote' => l10n.t('Remote', 'ពីចម្ងាយ'),
+                    _ => loc.label,
+                  };
                   final selected = (_location ?? 'All') == loc.value;
                   return PressScale(
                     onTap: () {
@@ -275,21 +297,18 @@ class _SearchScreenState extends State<SearchScreen> {
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: selected ? AppColors.primary : AppColors.surface,
+                        color: selected ? p.accent : p.surface,
                         borderRadius: BorderRadius.circular(19),
                         border: Border.all(
-                          color: selected
-                              ? AppColors.primary
-                              : const Color(0xFFE5ECF6),
+                          color: selected ? p.accent : p.border,
                         ),
                       ),
                       child: Text(
-                        loc.label,
+                        displayLoc,
                         style: AppTextStyles.caption.copyWith(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
-                          color:
-                              selected ? Colors.white : AppColors.textSecondary,
+                          color: selected ? Colors.white : p.textSecondary,
                         ),
                       ),
                     ),
@@ -309,7 +328,7 @@ class _SearchScreenState extends State<SearchScreen> {
                         vertical: 5,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.primaryLight,
+                        color: p.accentSoft,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Row(
@@ -319,7 +338,7 @@ class _SearchScreenState extends State<SearchScreen> {
                             _category!,
                             style: AppTextStyles.caption.copyWith(
                               fontWeight: FontWeight.w700,
-                              color: AppColors.primary,
+                              color: p.accent,
                             ),
                           ),
                           const SizedBox(width: 6),
@@ -328,10 +347,10 @@ class _SearchScreenState extends State<SearchScreen> {
                               setState(() => _category = null);
                               _runSearch(recordHistory: false);
                             },
-                            child: const Icon(
+                            child: Icon(
                               Icons.close_rounded,
                               size: 15,
-                              color: AppColors.primary,
+                              color: p.accent,
                             ),
                           ),
                         ],
@@ -361,6 +380,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     ? SearchExploreSection(
                         key: const ValueKey('explore'),
                         recentSearches: _recentSearches,
+                        isKhmer: context.l10n.isKhmer,
                         onSelectKeyword: (kw) {
                           _searchController.text = kw;
                           _searchController.selection =
@@ -393,10 +413,9 @@ class _SearchScreenState extends State<SearchScreen> {
                                 ? EmptyStateView(
                                     key: const ValueKey('empty'),
                                     icon: Icons.search_off_rounded,
-                                    title: 'No Matching Jobs',
-                                    message:
-                                        'Try another keyword (English or Khmer), location, or category.',
-                                    actionText: 'Clear Search',
+                                    title: context.l10n.noMatchingJobs,
+                                    message: context.l10n.tryAnotherKeyword,
+                                    actionText: context.l10n.clearSearch,
                                     onAction: _clearAll,
                                   )
                                 : AnimatedOpacity(
@@ -420,12 +439,12 @@ class _SearchScreenState extends State<SearchScreen> {
                                               bottom: 12,
                                             ),
                                             child: Text(
-                                              '$_total ${_total == 1 ? 'job' : 'jobs'} found',
+                                              context.l10n.jobsFoundCount(_total),
                                               style: AppTextStyles.caption
                                                   .copyWith(
                                                 fontSize: 13,
                                                 fontWeight: FontWeight.w700,
-                                                color: AppColors.textSecondary,
+                                                color: p.textSecondary,
                                               ),
                                             ),
                                           );

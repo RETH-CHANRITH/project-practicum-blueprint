@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/theme/app_theme_colors.dart';
 import '../../../shared/widgets/press_scale.dart';
 
 /// Animated Home header location pill showing the active province
@@ -20,15 +20,16 @@ class LiveLocationPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return PressScale(
       onTap: onTap,
       child: Container(
         constraints: const BoxConstraints(maxWidth: 168),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
         decoration: BoxDecoration(
-          color: AppColors.surface,
+          color: p.surface,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFE5ECF6)),
+          border: Border.all(color: p.border),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -36,10 +37,10 @@ class LiveLocationPill extends StatelessWidget {
             Stack(
               clipBehavior: Clip.none,
               children: [
-                const Icon(
+                Icon(
                   Icons.location_on_rounded,
                   size: 16,
-                  color: AppColors.primary,
+                  color: p.accent,
                 ),
                 if (isLiveGps)
                   Positioned(
@@ -51,7 +52,7 @@ class LiveLocationPill extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: const Color(0xFF22C55E),
                         shape: BoxShape.circle,
-                        border: Border.all(color: AppColors.surface, width: 1),
+                        border: Border.all(color: p.surface, width: 1),
                       ),
                     ),
                   ),
@@ -83,14 +84,15 @@ class LiveLocationPill extends StatelessWidget {
                   style: AppTextStyles.bodyMedium.copyWith(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
+                    color: p.textPrimary,
                   ),
                 ),
               ),
             ),
-            const Icon(
+            Icon(
               Icons.keyboard_arrow_down_rounded,
               size: 18,
-              color: AppColors.textMuted,
+              color: p.textMuted,
             ),
           ],
         ),

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
+from pathlib import Path
 import secrets
 import threading
 from typing import Dict, Optional
@@ -35,6 +36,58 @@ class SocialIdentity:
     email: Optional[str] = None
     full_name: Optional[str] = None
     telegram_username: Optional[str] = None
+    avatar_url: Optional[str] = None
+
+
+_TG_AVATAR_DIR = Path(__file__).resolve().parents[2] / "uploads" / "avatars"
+
+
+def _fetch_telegram_avatar_url(bot_token: str, tg_id: int) -> Optional[str]:
+    """Fetch user's Telegram profile photo via Bot API and cache locally so
+    the bot token is never exposed to clients."""
+    try:
+        photos_resp = httpx.get(
+            f"https://api.telegram.org/bot{bot_token}/getUserProfilePhotos",
+            params={"user_id": tg_id, "limit": 1},
+            timeout=5.0,
+        )
+        if photos_resp.status_code != 200:
+            return None
+        photos = (photos_resp.json().get("result") or {}).get("photos") or []
+        if not photos or not photos[0]:
+            return None
+        # Pick the highest-resolution variant of the first photo
+        file_id = photos[0][-1].get("file_id")
+        if not file_id:
+            return None
+
+        file_resp = httpx.get(
+            f"https://api.telegram.org/bot{bot_token}/getFile",
+            params={"file_id": file_id},
+            timeout=5.0,
+        )
+        if file_resp.status_code != 200:
+            return None
+        file_path = (file_resp.json().get("result") or {}).get("file_path")
+        if not file_path:
+            return None
+
+        img_resp = httpx.get(
+            f"https://api.telegram.org/file/bot{bot_token}/{file_path}",
+            timeout=8.0,
+        )
+        if img_resp.status_code != 200 or not img_resp.content:
+            return None
+
+        ext = Path(file_path).suffix.lower()
+        if ext not in {".jpg", ".jpeg", ".png", ".webp"}:
+            ext = ".jpg"
+        _TG_AVATAR_DIR.mkdir(parents=True, exist_ok=True)
+        filename = f"tg_{tg_id}{ext}"
+        (_TG_AVATAR_DIR / filename).write_bytes(img_resp.content)
+        return f"/uploads/avatars/{filename}"
+    except Exception:
+        return None
 
 
 def _unauthorized(message: str) -> HTTPException:
@@ -113,6 +166,7 @@ def verify_google_tokens(
                 provider_id=sub,
                 email=email,
                 full_name=(claims.get("name") or "").strip() or None,
+                avatar_url=(claims.get("picture") or "").strip() or None,
             )
 
         if access_token:
@@ -145,6 +199,7 @@ def verify_google_tokens(
                 provider_id=sub,
                 email=email,
                 full_name=(profile.get("name") or "").strip() or None,
+                avatar_url=(profile.get("picture") or "").strip() or None,
             )
     except HTTPException:
         raise
@@ -190,6 +245,7 @@ def _verify_facebook_limited_oidc_token(id_token: str, app_id: str) -> SocialIde
         provider_id=fb_id,
         email=email,
         full_name=(claims.get("name") or "").strip() or None,
+        avatar_url=(claims.get("picture") or "").strip() or None,
     )
 
 
@@ -223,7 +279,7 @@ def verify_facebook_access_token(access_token: str) -> SocialIdentity:
         me_resp = httpx.get(
             "https://graph.facebook.com/me",
             params={
-                "fields": "id,name,email",
+                "fields": "id,name,email,picture.type(large)",
                 "access_token": access_token,
             },
             timeout=_HTTP_TIMEOUT,
@@ -235,11 +291,13 @@ def verify_facebook_access_token(access_token: str) -> SocialIdentity:
         if not fb_id:
             raise _unauthorized("Facebook profile missing user ID.")
         email = (me_data.get("email") or "").strip().lower() or None
+        fb_pic = ((me_data.get("picture") or {}).get("data") or {}).get("url")
         return SocialIdentity(
             provider="facebook",
             provider_id=fb_id,
             email=email,
             full_name=(me_data.get("name") or "").strip() or None,
+            avatar_url=(fb_pic or "").strip() or None,
         )
     except HTTPException:
         raise
@@ -277,6 +335,7 @@ def verify_telegram_widget_payload(payload: TelegramWidgetLoginRequest) -> Socia
         provider_id=str(payload.id),
         full_name=full_name or payload.username or f"Telegram User {payload.id}",
         telegram_username=(payload.username or "").strip() or None,
+        avatar_url=(payload.photo_url or "").strip() or None,
     )
 
 
@@ -382,11 +441,13 @@ def _consume_telegram_updates(bot_token: str) -> None:
             username = (sender.get("username") or "").strip() or None
             full_name = " ".join(p for p in (first, last) if p) or username or f"Telegram User {tg_id}"
 
+            tg_avatar = _fetch_telegram_avatar_url(bot_token, int(tg_id))
             session["identity"] = SocialIdentity(
                 provider="telegram",
                 provider_id=str(tg_id),
                 full_name=full_name,
                 telegram_username=username,
+                avatar_url=tg_avatar,
             )
             session["status"] = "verified"
 
@@ -483,8 +544,11 @@ def upsert_social_user_and_issue_token(db: Session, identity: SocialIdentity) ->
                 experience_level="entry",
                 preferred_role="Candidate",
                 preferred_location="Phnom Penh",
+                avatar_url=identity.avatar_url,
             )
         )
+    elif not user.profile.avatar_url and identity.avatar_url:
+        user.profile.avatar_url = identity.avatar_url
 
     db.commit()
     db.refresh(user)

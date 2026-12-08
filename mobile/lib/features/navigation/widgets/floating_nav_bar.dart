@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/theme/app_theme_colors.dart';
 import '../../../shared/widgets/press_scale.dart';
 
 /// Fluid iPhone-style floating navigation dock:
@@ -83,26 +84,38 @@ class _FloatingNavBarState extends State<FloatingNavBar> {
     final pillScaleY = 1.0 + (_isDraggingDock ? 0.06 : 0.0) - (midTransition * 0.03);
 
     // Smooth cross-fade from Saved (3.0) -> Profile (4.0)
+    final p = context.palette;
+    final l10n = context.l10n;
+    final tabLabels = [
+      l10n.navHome,
+      l10n.navSearch,
+      l10n.navMatches,
+      l10n.navSaved,
+    ];
+    final activePillBg = p.accent.withValues(alpha: p.isDark ? 0.22 : 0.12);
     final profileProgress = (pos - (_tabs.length - 1)).clamp(0.0, 1.0);
     final primaryPillOpacity = (1.0 - profileProgress).clamp(0.0, 1.0);
     final profileActive = profileProgress > 0.5;
     final profileColor = Color.lerp(
-      AppColors.textMuted,
-      AppColors.primary,
+      p.textSecondary,
+      p.accent,
       profileProgress,
     )!;
     final profileBg = Color.lerp(
-      AppColors.surface,
-      AppColors.primaryLight,
+      p.surface,
+      activePillBg,
       profileProgress,
     )!;
     final profileBorder = Color.lerp(
-      const Color(0xFFE6EDF7),
-      AppColors.primary.withValues(alpha: 0.35),
+      p.border,
+      p.accent.withValues(alpha: 0.40),
       profileProgress,
     )!;
 
-    return SafeArea(
+    return MediaQuery.withClampedTextScaling(
+      minScaleFactor: 0.90,
+      maxScaleFactor: 1.05,
+      child: SafeArea(
       top: false,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -130,13 +143,13 @@ class _FloatingNavBarState extends State<FloatingNavBar> {
                       height: 66,
                       padding: const EdgeInsets.all(5),
                       decoration: BoxDecoration(
-                        color: AppColors.surface,
+                        color: p.surface,
                         borderRadius: BorderRadius.circular(34),
-                        border: Border.all(color: const Color(0xFFE6EDF7)),
+                        border: Border.all(color: p.border),
                         boxShadow: [
                           BoxShadow(
-                            color: const Color(0xFF0F172A)
-                                .withValues(alpha: 0.08),
+                            color: Colors.black
+                                .withValues(alpha: p.isDark ? 0.38 : 0.08),
                             blurRadius: 24,
                             offset: const Offset(0, 8),
                           ),
@@ -164,13 +177,13 @@ class _FloatingNavBarState extends State<FloatingNavBar> {
                                         const Duration(milliseconds: 140),
                                     curve: Curves.easeOutCubic,
                                     decoration: BoxDecoration(
-                                      color: AppColors.primaryLight,
+                                      color: activePillBg,
                                       borderRadius: BorderRadius.circular(28),
                                       boxShadow: _isDraggingDock
                                           ? [
                                               BoxShadow(
-                                                color: AppColors.primary
-                                                    .withValues(alpha: 0.16),
+                                                color: p.accent
+                                                    .withValues(alpha: 0.18),
                                                 blurRadius: 12,
                                                 offset: const Offset(0, 3),
                                               ),
@@ -193,7 +206,7 @@ class _FloatingNavBarState extends State<FloatingNavBar> {
                                   icon: focus > 0.5
                                       ? item.activeIcon
                                       : item.icon,
-                                  label: item.label,
+                                  label: tabLabels[i],
                                   focus: focus,
                                   badgeCount: i == 3 ? widget.savedCount : 0,
                                   onTap: () => widget.onSelect(i),
@@ -221,8 +234,8 @@ class _FloatingNavBarState extends State<FloatingNavBar> {
                           border: Border.all(color: profileBorder),
                           boxShadow: [
                             BoxShadow(
-                              color: const Color(0xFF0F172A)
-                                  .withValues(alpha: 0.08),
+                              color: Colors.black
+                                  .withValues(alpha: p.isDark ? 0.38 : 0.08),
                               blurRadius: 24,
                               offset: const Offset(0, 8),
                             ),
@@ -243,7 +256,7 @@ class _FloatingNavBarState extends State<FloatingNavBar> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Profile',
+                              l10n.navProfile,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: AppTextStyles.caption.copyWith(
@@ -265,6 +278,7 @@ class _FloatingNavBarState extends State<FloatingNavBar> {
           },
         ),
       ),
+    ),
     );
   }
 }
@@ -288,7 +302,8 @@ class _NavDockItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = Color.lerp(AppColors.textMuted, AppColors.primary, focus)!;
+    final p = context.palette;
+    final color = Color.lerp(p.textSecondary, p.accent, focus)!;
     final iconScale = 1.0 + (focus * 0.12);
     final liftY = -1.5 * focus;
 
@@ -321,10 +336,10 @@ class _NavDockItem extends StatelessWidget {
                             minHeight: 15,
                           ),
                           decoration: BoxDecoration(
-                            color: AppColors.primary,
+                            color: p.accent,
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
-                              color: AppColors.surface,
+                              color: p.surface,
                               width: 1.5,
                             ),
                           ),

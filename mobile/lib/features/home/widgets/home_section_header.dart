@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/theme/app_theme_colors.dart';
 
 /// Section title row with an optional trailing "See all >" action.
 class HomeSectionHeader extends StatelessWidget {
@@ -17,6 +17,7 @@ class HomeSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Row(
@@ -28,6 +29,7 @@ class HomeSectionHeader extends StatelessWidget {
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
                 letterSpacing: -0.3,
+                color: p.textPrimary,
               ),
             ),
           ),
@@ -45,13 +47,13 @@ class HomeSectionHeader extends StatelessWidget {
                       style: AppTextStyles.bodyMedium.copyWith(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.primary,
+                        color: p.accent,
                       ),
                     ),
-                    const Icon(
+                    Icon(
                       Icons.chevron_right_rounded,
                       size: 18,
-                      color: AppColors.primary,
+                      color: p.accent,
                     ),
                   ],
                 ),

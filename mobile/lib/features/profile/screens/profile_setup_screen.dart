@@ -220,7 +220,9 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     }
 
     try {
-      unawaited(context.read<MatchingProvider>().fetchRecommendations());
+      unawaited(
+        context.read<MatchingProvider>().fetchRecommendations(force: true),
+      );
     } catch (_) {
       // Optional pre-warm skipped in isolated widget tests without MatchingProvider.
     }

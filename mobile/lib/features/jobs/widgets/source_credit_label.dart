@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/theme/app_theme_colors.dart';
 import '../utils/source_attribution_helper.dart';
 
 /// Smoothly animated source attribution subtitle (e.g.,
@@ -19,6 +19,7 @@ class SourceCreditLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final credit = SourceAttributionHelper.formatSourceCredit(
       source: source,
       sourceUrl: sourceUrl,
@@ -48,7 +49,7 @@ class SourceCreditLabel extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: AppTextStyles.caption.copyWith(
           fontSize: 12,
-          color: AppColors.textMuted,
+          color: p.textMuted,
         ),
       ),
     );

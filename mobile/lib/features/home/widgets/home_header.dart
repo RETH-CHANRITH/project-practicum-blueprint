@@ -1,8 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/theme/app_theme_colors.dart';
 import 'greeting_avatar_orb.dart';
 import 'live_location_pill.dart';
 
@@ -79,7 +80,15 @@ class _HomeHeaderState extends State<HomeHeader> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
+    final l10n = context.l10n;
     final firstName = widget.name.trim().split(' ').first;
+    final localizedGreeting = switch (_period) {
+      CambodiaDayPeriod.morning => l10n.greetingMorning,
+      CambodiaDayPeriod.afternoon => l10n.greetingAfternoon,
+      CambodiaDayPeriod.evening => l10n.greetingEvening,
+      CambodiaDayPeriod.night => l10n.t('Good night', 'រាត្រីសួស្តី'),
+    };
 
     return Row(
       children: [
@@ -101,10 +110,10 @@ class _HomeHeaderState extends State<HomeHeader> {
                   );
                 },
                 child: Text(
-                  _greeting,
-                  key: ValueKey(_greeting),
+                  localizedGreeting,
+                  key: ValueKey(localizedGreeting),
                   style: AppTextStyles.caption.copyWith(
-                    color: AppColors.textSecondary,
+                    color: p.textSecondary,
                     fontSize: 12.5,
                   ),
                 ),
@@ -118,6 +127,7 @@ class _HomeHeaderState extends State<HomeHeader> {
                   fontSize: 18,
                   fontWeight: FontWeight.w800,
                   letterSpacing: -0.3,
+                  color: p.textPrimary,
                 ),
               ),
             ],

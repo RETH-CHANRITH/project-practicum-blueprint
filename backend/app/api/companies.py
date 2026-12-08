@@ -2,7 +2,7 @@ from typing import List, Optional
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
-from sqlalchemy import or_, func
+from sqlalchemy import or_, func, case
 
 from app.core.database import get_db
 from app.models.models import Company, CompanyAlias, JobListing
@@ -14,6 +14,7 @@ from app.schemas.schemas import (
     CompanyResolveResponse,
     JobItemResponse
 )
+from app.services.bilingual_search import expand_company_terms
 from app.services.company_resolver import resolve_company, normalize_company_name
 from app.services.job_cleaner import clean_company_name
 
@@ -32,23 +33,54 @@ def list_companies(
     """List canonical hiring companies with active job counts."""
     query = db.query(Company)
 
-    if q:
-        norm_q = normalize_company_name(q)
-        query = query.filter(
-            or_(
-                Company.name.ilike(f"%{q}%"),
-                Company.normalized_name.ilike(f"%{norm_q}%"),
-                Company.slug.ilike(f"%{norm_q}%")
-            )
-        )
+    if q and q.strip():
+        clean_q = q.strip()
+        expanded = expand_company_terms(clean_q)
+        company_clauses = []
+        for term in expanded:
+            norm_term = normalize_company_name(term)
+            is_short = term.isascii() and len(term) <= 3
+            if is_short:
+                company_clauses.extend([
+                    Company.name.ilike(f"{term}%"),
+                    Company.name.ilike(f"% {term}%"),
+                    Company.name.ilike(f"%({term}%"),
+                    Company.normalized_name.ilike(f"{norm_term}%"),
+                    Company.normalized_name.ilike(f"% {norm_term}%"),
+                    Company.aliases.any(CompanyAlias.alias_name.ilike(f"{term}%")),
+                    Company.aliases.any(CompanyAlias.alias_name.ilike(f"% {term}%")),
+                ])
+            else:
+                company_clauses.extend([
+                    Company.name.ilike(f"%{term}%"),
+                    Company.normalized_name.ilike(f"%{norm_term}%"),
+                    Company.slug.ilike(f"%{norm_term}%"),
+                    Company.aliases.any(CompanyAlias.alias_name.ilike(f"%{term}%")),
+                ])
+        if company_clauses:
+            query = query.filter(or_(*company_clauses))
 
     if industry:
-        query = query.filter(Company.industry.ilike(f"%{industry}%"))
+        query = query.filter(Company.industry.ilike(f"%{industry.strip()}%"))
 
     if is_verified is not None:
         query = query.filter(Company.is_verified == is_verified)
 
-    companies = query.order_by(Company.name.asc()).offset(offset).limit(limit).all()
+    if q and q.strip():
+        clean_q = q.strip()
+        relevance = case(
+            (Company.name.ilike(f"{clean_q}%"), 0),
+            (Company.name.ilike(f"% {clean_q}%"), 1),
+            else_=2,
+        )
+        companies = (
+            query.order_by(relevance.asc(), Company.name.asc())
+            .offset(offset)
+            .limit(limit)
+            .all()
+        )
+    else:
+        companies = query.order_by(Company.name.asc()).offset(offset).limit(limit).all()
 
     # Enrich with active job counts
     result = []

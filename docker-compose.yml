@@ -43,6 +43,7 @@ services:
     depends_on:
       - db
 
+
   # =========================================================
   # 2. pgAdmin 4 (Teacher's Official PostgreSQL Management Tool)
   # Guide: https://docs.docker.com/guides/pgadmin/

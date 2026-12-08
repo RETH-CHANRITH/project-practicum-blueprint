@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/constants/app_constants.dart';
-import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/theme/app_theme_colors.dart';
 
 /// Curated default chips and full Cambodia / JobMatch catalogs for Filter Jobs.
 class FilterCatalog {
@@ -172,6 +172,7 @@ class _FilterOptionPickerSheetState extends State<_FilterOptionPickerSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final trimmed = _query.trim();
     final lowerQuery = trimmed.toLowerCase();
 
@@ -192,9 +193,9 @@ class _FilterOptionPickerSheetState extends State<_FilterOptionPickerSheet> {
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: maxHeight),
         child: Container(
-          decoration: const BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.vertical(
+          decoration: BoxDecoration(
+            color: p.surface,
+            borderRadius: const BorderRadius.vertical(
               top: Radius.circular(AppConstants.radiusLarge),
             ),
           ),
@@ -211,7 +212,7 @@ class _FilterOptionPickerSheetState extends State<_FilterOptionPickerSheet> {
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: AppColors.border,
+                      color: p.border,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -225,13 +226,13 @@ class _FilterOptionPickerSheetState extends State<_FilterOptionPickerSheet> {
                         width: 40,
                         height: 40,
                         decoration: BoxDecoration(
-                          color: AppColors.primaryLight,
+                          color: p.accentSoft,
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Icon(
                           widget.icon,
                           size: 20,
-                          color: AppColors.primary,
+                          color: p.accent,
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -239,11 +240,18 @@ class _FilterOptionPickerSheetState extends State<_FilterOptionPickerSheet> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(widget.title, style: AppTextStyles.h3),
+                            Text(
+                              widget.title,
+                              style: AppTextStyles.h3.copyWith(
+                                color: p.textPrimary,
+                              ),
+                            ),
                             const SizedBox(height: 2),
                             Text(
                               widget.subtitle,
-                              style: AppTextStyles.caption,
+                              style: AppTextStyles.caption.copyWith(
+                                color: p.textSecondary,
+                              ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -252,7 +260,7 @@ class _FilterOptionPickerSheetState extends State<_FilterOptionPickerSheet> {
                       ),
                       IconButton(
                         icon: const Icon(Icons.close_rounded),
-                        color: AppColors.textSecondary,
+                        color: p.textSecondary,
                         onPressed: () => Navigator.pop(context),
                       ),
                     ],
@@ -265,20 +273,21 @@ class _FilterOptionPickerSheetState extends State<_FilterOptionPickerSheet> {
                     controller: _searchController,
                     onChanged: (value) => setState(() => _query = value),
                     textInputAction: TextInputAction.search,
+                    style: AppTextStyles.body.copyWith(color: p.textPrimary),
                     decoration: InputDecoration(
                       hintText: widget.hintText,
                       hintStyle: AppTextStyles.bodySmall.copyWith(
-                        color: AppColors.textMuted,
+                        color: p.textMuted,
                       ),
-                      prefixIcon: const Icon(
+                      prefixIcon: Icon(
                         Icons.search_rounded,
                         size: 20,
-                        color: AppColors.textSecondary,
+                        color: p.textSecondary,
                       ),
                       suffixIcon: _query.isNotEmpty
                           ? IconButton(
                               icon: const Icon(Icons.clear_rounded, size: 18),
-                              color: AppColors.textMuted,
+                              color: p.textMuted,
                               onPressed: () {
                                 _searchController.clear();
                                 setState(() => _query = '');
@@ -286,7 +295,7 @@ class _FilterOptionPickerSheetState extends State<_FilterOptionPickerSheet> {
                             )
                           : null,
                       filled: true,
-                      fillColor: AppColors.surfaceVariant,
+                      fillColor: p.surfaceElevated,
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 14,
                         vertical: 12,
@@ -297,8 +306,8 @@ class _FilterOptionPickerSheetState extends State<_FilterOptionPickerSheet> {
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
-                        borderSide: const BorderSide(
-                          color: AppColors.primary,
+                        borderSide: BorderSide(
+                          color: p.accent,
                           width: 1.4,
                         ),
                       ),
@@ -333,7 +342,9 @@ class _FilterOptionPickerSheetState extends State<_FilterOptionPickerSheet> {
                               child: Center(
                                 child: Text(
                                   'No matching option in list — tap above to use "$trimmed"',
-                                  style: AppTextStyles.bodySmall,
+                                  style: AppTextStyles.bodySmall.copyWith(
+                                    color: p.textSecondary,
+                                  ),
                                   textAlign: TextAlign.center,
                                 ),
                               ),
@@ -386,6 +397,7 @@ class _CustomAddBannerState extends State<_CustomAddBanner> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return AnimatedScale(
       scale: _pressed ? 0.98 : 1.0,
       duration: const Duration(milliseconds: 100),
@@ -399,10 +411,10 @@ class _CustomAddBannerState extends State<_CustomAddBanner> {
           width: double.infinity,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
-            color: AppColors.primaryLight.withValues(alpha: 0.78),
+            color: p.accentSoft,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: AppColors.primary.withValues(alpha: 0.35),
+              color: p.accent.withValues(alpha: 0.35),
               width: 1.2,
             ),
           ),
@@ -412,7 +424,7 @@ class _CustomAddBannerState extends State<_CustomAddBanner> {
                 width: 26,
                 height: 26,
                 decoration: BoxDecoration(
-                  color: AppColors.primary,
+                  color: p.accent,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: const Icon(
@@ -426,7 +438,7 @@ class _CustomAddBannerState extends State<_CustomAddBanner> {
                 child: Text(
                   'Use "${widget.label}"',
                   style: AppTextStyles.bodyMedium.copyWith(
-                    color: AppColors.primaryDark,
+                    color: p.accent,
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
                   ),
@@ -434,10 +446,10 @@ class _CustomAddBannerState extends State<_CustomAddBanner> {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              const Icon(
+              Icon(
                 Icons.arrow_forward_rounded,
                 size: 16,
-                color: AppColors.primary,
+                color: p.accent,
               ),
             ],
           ),
@@ -467,6 +479,7 @@ class _PickerOptionPillState extends State<_PickerOptionPill> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final selected = widget.isSelected;
     return AnimatedScale(
       scale: _pressed ? 0.96 : 1.0,
@@ -482,10 +495,10 @@ class _PickerOptionPillState extends State<_PickerOptionPill> {
           curve: Curves.easeOutCubic,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            color: selected ? AppColors.secondary : AppColors.surface,
+            color: selected ? p.accent : p.surfaceElevated,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: selected ? AppColors.secondary : AppColors.border,
+              color: selected ? p.accent : p.border,
               width: 1.2,
             ),
           ),
@@ -505,7 +518,7 @@ class _PickerOptionPillState extends State<_PickerOptionPill> {
                 style: AppTextStyles.bodySmall.copyWith(
                   fontSize: 13,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                  color: selected ? Colors.white : AppColors.textPrimary,
+                  color: selected ? Colors.white : p.textPrimary,
                 ),
               ),
             ],

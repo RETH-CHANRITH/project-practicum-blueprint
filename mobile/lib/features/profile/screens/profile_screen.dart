@@ -1,246 +1,691 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../../app/app_router.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
-import '../../../shared/widgets/custom_button.dart';
-import '../../../shared/widgets/custom_text_field.dart';
+import '../../../core/theme/app_theme_colors.dart';
+import '../../../data/models/user_model.dart';
 import '../../../shared/widgets/empty_state_view.dart';
+import '../../../shared/widgets/staggered_entrance.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../bookmarks/providers/bookmarks_provider.dart';
+import '../../matching/providers/matching_provider.dart';
+import '../providers/apply_history_provider.dart';
+import '../providers/preferences_provider.dart';
+import '../widgets/country_flag_circle.dart';
+import '../widgets/profile_accent_color_sheet.dart';
+import '../widgets/profile_account_sheet.dart';
+import '../widgets/profile_apply_history_sheet.dart';
+import '../widgets/profile_avatar_sheet.dart';
+import '../widgets/profile_font_size_sheet.dart';
+import '../widgets/profile_help_sheet.dart';
+import '../widgets/profile_hero_header.dart';
+import '../widgets/profile_language_sheet.dart';
+import '../widgets/profile_menu_tile.dart';
+import '../widgets/profile_security_sheet.dart';
+import '../widgets/profile_skills_sheet.dart';
+import '../widgets/profile_stats_bar.dart';
+import '../widgets/profile_theme_sheet.dart';
 
-/// SCR-07: Candidate Profile & Skill Management Screen.
+/// SCR-07: Thin screen coordinator for Candidate Profile & Skill Management.
+/// Combines a dynamic curved JobMatch Blue hero header, floating live stats
+/// bar (Skills, AI Matches, Saved), pull-to-refresh, and staggered menu cards.
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+  final VoidCallback? onOpenMatches;
+  final VoidCallback? onOpenSaved;
+
+  const ProfileScreen({
+    super.key,
+    this.onOpenMatches,
+    this.onOpenSaved,
+  });
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-class _ProfileScreenState extends State<ProfileScreen> {
-  final _nameController = TextEditingController();
-  final _roleController = TextEditingController();
-  String _experienceLevel = 'entry';
-  String _location = 'Phnom Penh';
-  List<String> _selectedSkills = [];
-  bool _isEditing = false;
+class _ProfileScreenState extends State<ProfileScreen>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadProfile();
-    });
-  }
-
-  void _loadProfile() {
-    final profile = context.read<AuthProvider>().currentProfile;
-    if (profile != null) {
-      _nameController.text = profile.fullName;
-      _roleController.text = profile.preferredRole;
-      _experienceLevel = profile.experienceLevel;
-      _location = profile.preferredLocation;
-      _selectedSkills = List.from(profile.skills);
-      setState(() {});
-    }
-  }
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    _roleController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _saveProfile() async {
-    final auth = context.read<AuthProvider>();
-    final current = auth.currentProfile;
-    if (current == null) return;
-
-    final updated = current.copyWith(
-      fullName: _nameController.text.trim(),
-      preferredRole: _roleController.text.trim(),
-      experienceLevel: _experienceLevel,
-      preferredLocation: _location,
-      skills: _selectedSkills,
-    );
-
-    final success = await auth.updateProfile(updated);
-    if (!mounted) return;
-    if (success) {
-      setState(() => _isEditing = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Profile updated successfully!'),
-          backgroundColor: AppColors.success,
-        ),
-      );
-    }
-  }
-
-  void _toggleSkill(String skill) {
-    setState(() {
-      if (_selectedSkills.contains(skill)) {
-        _selectedSkills.remove(skill);
-      } else {
-        _selectedSkills.add(skill);
+      if (!mounted) return;
+      final auth = context.read<AuthProvider>();
+      if (auth.isAuthenticated && auth.availableSkills.isEmpty) {
+        auth.fetchAvailableSkills();
       }
     });
   }
 
+  String _formatLevel(String raw) {
+    final clean = raw.trim().toLowerCase();
+    if (clean.isEmpty) return 'Entry Level';
+    return '${clean[0].toUpperCase()}${clean.substring(1)} Level';
+  }
+
+  double _computeCompleteness(ProfileModel p) {
+    int filled = 0;
+    const total = 5;
+    if (p.fullName.trim().isNotEmpty) filled++;
+    if (p.preferredRole.trim().isNotEmpty) filled++;
+    if (p.skills.isNotEmpty) filled++;
+    if (p.preferredLocation.trim().isNotEmpty) filled++;
+    if ((p.education?.trim().isNotEmpty ?? false) || p.expectedSalary != null) {
+      filled++;
+    }
+    return filled / total;
+  }
+
+  int _safeMatchesCount(BuildContext context) {
+    try {
+      return context.watch<MatchingProvider>().recommendations.length;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  int _safeSavedCount(BuildContext context) {
+    try {
+      return context.watch<BookmarksProvider>().bookmarks.length;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  Future<void> _onRefresh() async {
+    final auth = context.read<AuthProvider>();
+    await Future.wait([
+      auth.fetchAvailableSkills(),
+      tryRefresh(() => context.read<MatchingProvider>().fetchRecommendations(force: true)),
+      tryRefresh(() => context.read<BookmarksProvider>().fetchBookmarks()),
+    ]);
+  }
+
+  Future<void> tryRefresh(Future<void> Function() action) async {
+    try {
+      await action();
+    } catch (_) {}
+  }
+
+  void _showSuccessToast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: AppColors.success,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+    );
+  }
+
+  Future<void> _openAccountSheet(
+    ProfileModel profile, {
+    bool focusPreferences = false,
+  }) async {
+    final saved = await ProfileAccountSheet.show(
+      context,
+      profile: profile,
+      focusPreferences: focusPreferences,
+    );
+    if (saved == true) {
+      _showSuccessToast('Profile updated successfully!');
+    }
+  }
+
+  Future<void> _openSkillsSheet(
+    ProfileModel profile,
+    List<String> availableSkills,
+  ) async {
+    final saved = await ProfileSkillsSheet.show(
+      context,
+      profile: profile,
+      availableSkills: availableSkills,
+    );
+    if (saved == true) {
+      _showSuccessToast('Skills saved — AI Recommendations refreshed!');
+    }
+  }
+
+  Future<void> _confirmLogout() async {
+    final p = context.palette;
+    final l10n = context.l10n;
+    final confirmed = await showGeneralDialog<bool>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Log Out',
+      barrierColor: Colors.black.withValues(alpha: p.isDark ? 0.62 : 0.38),
+      transitionDuration: const Duration(milliseconds: 240),
+      pageBuilder: (ctx, _, _) => AlertDialog(
+        backgroundColor: p.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: Text(
+          l10n.logOut,
+          style: AppTextStyles.h3.copyWith(color: p.textPrimary),
+        ),
+        content: Text(
+          l10n.logOutConfirm,
+          style: AppTextStyles.body.copyWith(color: p.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(l10n.cancel, style: TextStyle(color: p.textSecondary)),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.error,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            child: Text(l10n.logOut),
+          ),
+        ],
+      ),
+      transitionBuilder: (ctx, anim, _, child) {
+        final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutBack);
+        return FadeTransition(
+          opacity: anim,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.90, end: 1.0).animate(curved),
+            child: child,
+          ),
+        );
+      },
+    );
+
+    if (confirmed != true || !mounted) return;
+    await context.read<AuthProvider>().logout();
+    if (!mounted) return;
+    try {
+      context.read<BookmarksProvider>().clear();
+    } catch (_) {}
+    try {
+      context.read<MatchingProvider>().clear();
+    } catch (_) {}
+    try {
+      context.read<ApplyHistoryProvider>().clearMemory();
+    } catch (_) {}
+    Navigator.pushNamedAndRemoveUntil(
+      context,
+      AppRouter.login,
+      (route) => false,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final auth = context.watch<AuthProvider>();
 
     if (!auth.isAuthenticated) {
+      final p = context.palette;
       return Scaffold(
-        appBar: AppBar(title: const Text('Candidate Profile')),
+        backgroundColor: p.background,
+        appBar: AppBar(
+          backgroundColor: p.background,
+          elevation: 0,
+          centerTitle: true,
+          title: Text(
+            'Profile',
+            style: AppTextStyles.h2.copyWith(color: p.textPrimary),
+          ),
+        ),
         body: EmptyStateView(
-          icon: Icons.person_outline,
+          icon: Icons.person_outline_rounded,
           title: 'Sign In Required',
-          message: 'Sign in to manage your profile and skills for AI job recommendations.',
+          message:
+              'Sign in to manage your profile and skills for AI job recommendations.',
           actionText: 'Sign In',
           onAction: () => Navigator.pushNamed(context, AppRouter.login),
         ),
       );
     }
 
-    final availableSkills = auth.availableSkills.isNotEmpty
-        ? auth.availableSkills
-        : ['Python', 'Flutter', 'SQL', 'Accounting', 'Communication', 'Sales', 'Customer Service'];
+    final user = auth.currentUser;
+    final profile = auth.currentProfile ??
+        ProfileModel(
+          id: 0,
+          userId: user?.id ?? 0,
+          fullName: user?.email.split('@').first ?? 'Candidate',
+          preferredRole: '',
+        );
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('Candidate Profile', style: AppTextStyles.h2),
-        actions: [
-          IconButton(
-            icon: Icon(_isEditing ? Icons.check : Icons.edit),
-            onPressed: () {
-              if (_isEditing) {
-                _saveProfile();
-              } else {
-                setState(() => _isEditing = true);
-              }
-            },
-          ),
-        ],
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Avatar & Name Header
-            Center(
-              child: Column(
-                children: [
-                  CircleAvatar(
-                    radius: 40,
-                    backgroundColor: AppColors.primaryLight,
-                    child: Text(
-                      _nameController.text.isNotEmpty
-                          ? _nameController.text[0].toUpperCase()
-                          : 'C',
-                      style: AppTextStyles.h1.copyWith(color: AppColors.primary),
+    final emailOrPhone = (user?.email.isNotEmpty ?? false)
+        ? user!.email
+        : (user?.phoneNumber ?? '');
+    final roleSummary = [
+      if (profile.preferredRole.trim().isNotEmpty) profile.preferredRole.trim(),
+      _formatLevel(profile.experienceLevel),
+    ].join(' • ');
+
+    final matchesCount = _safeMatchesCount(context);
+    final savedCount = _safeSavedCount(context);
+    List<dynamic> applyItems = const [];
+    try {
+      applyItems = context.watch<ApplyHistoryProvider>().items;
+    } catch (_) {}
+
+    PreferencesProvider? prefs;
+    try {
+      prefs = context.watch<PreferencesProvider>();
+    } catch (_) {}
+    final notifEnabled = prefs?.jobNotificationsEnabled ?? true;
+    final isDarkMode = prefs?.isDarkMode ?? false;
+    final languageLabel = prefs?.languageLabel ?? 'English';
+    final fontSizeLabel = prefs?.fontSizeLabel ?? 'Default';
+    final accentOpt = prefs?.accentOption ?? PreferencesProvider.accentOptions.first;
+    final l10n = context.l10n;
+    final localizedFontSize = switch (fontSizeLabel) {
+      'Small' => l10n.small,
+      'Large' => l10n.large,
+      'XL' => l10n.xl,
+      _ => l10n.defaultLabel,
+    };
+    final activeAccent = accentOpt.color;
+    final isDarkTheme = Theme.of(context).brightness == Brightness.dark;
+    final chevronBg =
+        isDarkTheme ? const Color(0xFF1B273E) : const Color(0xFFF3F6FB);
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        body: RefreshIndicator(
+          color: activeAccent,
+          onRefresh: _onRefresh,
+          child: CustomScrollView(
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
+            slivers: [
+              // Dynamic Curved Hero + Clean Stat Cards Below
+              SliverToBoxAdapter(
+                child: Column(
+                  children: [
+                    ProfileHeroHeader(
+                      fullName: profile.fullName,
+                      subtitle: emailOrPhone,
+                      roleSummary: roleSummary,
+                      completeness: _computeCompleteness(profile),
+                      accentColor: activeAccent,
+                      gradientColors: [
+                        accentOpt.deepColor,
+                        accentOpt.color,
+                        accentOpt.lightColor,
+                      ],
+                      avatarUrl: profile.avatarUrl,
+                      email: user?.email,
+                      onEditTap: () => _openAccountSheet(profile),
+                      onAvatarTap: () async {
+                        final changed = await ProfileAvatarSheet.show(
+                          context,
+                          hasCustomAvatar: profile.avatarUrl != null &&
+                              profile.avatarUrl!.trim().isNotEmpty,
+                        );
+                        if (changed == true && mounted) {
+                          _showSuccessToast(
+                            l10n.t(
+                              'Profile photo updated!',
+                              'បានធ្វើបច្ចុប្បន្នភាពរូបភាពប្រវត្តិរូប!',
+                            ),
+                          );
+                        }
+                      },
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    _nameController.text.isNotEmpty
-                        ? _nameController.text
-                        : 'Candidate',
-                    style: AppTextStyles.h2,
-                  ),
-                  Text(
-                    _roleController.text.isNotEmpty
-                        ? _roleController.text
-                        : 'Job Seeker',
-                    style: AppTextStyles.subtitle,
-                  ),
-                ],
+                    const SizedBox(height: 16),
+                    ProfileStatsBar(
+                      skillsCount: profile.skills.length,
+                      matchesCount: matchesCount,
+                      savedCount: savedCount,
+                      onSkillsTap: () =>
+                          _openSkillsSheet(profile, auth.availableSkills),
+                      onMatchesTap: widget.onOpenMatches,
+                      onSavedTap: widget.onOpenSaved,
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 24),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 112),
+                sliver: SliverList(
+                  delegate: SliverChildListDelegate([
+                    _ProfileSectionLabel(l10n.accountSection),
+                    StaggeredEntrance(
+                      index: 0,
+                      step: const Duration(milliseconds: 40),
+                      child: ProfileMenuTile(
+                        icon: Icons.person_outline_rounded,
+                        title: l10n.myAccount,
+                        subtitle: profile.education?.trim().isNotEmpty == true
+                            ? profile.education!.trim()
+                            : l10n.myAccountSub,
+                        onTap: () => _openAccountSheet(profile),
+                      ),
+                    ),
+                    StaggeredEntrance(
+                      index: 1,
+                      step: const Duration(milliseconds: 40),
+                      child: ProfileMenuTile(
+                        icon: Icons.auto_awesome_outlined,
+                        title: l10n.mySkillsRole,
+                        badgeText: l10n.isKhmer
+                            ? '${profile.skills.length} ជំនាញ'
+                            : '${profile.skills.length} skills',
+                        subtitle: profile.skills.isNotEmpty
+                            ? profile.skills.take(4).join(', ')
+                            : l10n.t(
+                                'Add skills to power AI matching',
+                                'បន្ថែមជំនាញដើម្បីឱ្យ AI ស្វែងរកការងារ',
+                              ),
+                        onTap: () =>
+                            _openSkillsSheet(profile, auth.availableSkills),
+                      ),
+                    ),
+                    _ProfileSectionLabel(l10n.preferencesSection),
+                    StaggeredEntrance(
+                      index: 2,
+                      step: const Duration(milliseconds: 40),
+                      child: ProfileMenuTile(
+                        icon: Icons.notifications_none_rounded,
+                        title: l10n.jobNotifications,
+                        subtitle: notifEnabled
+                            ? l10n.jobNotificationsSub
+                            : l10n.t('Notifications paused', 'បានផ្អាកការជូនដំណឹង'),
+                        onTap: () {
+                          prefs?.setJobNotifications(!notifEnabled);
+                        },
+                        trailing: Switch.adaptive(
+                          value: notifEnabled,
+                          activeTrackColor: activeAccent,
+                          onChanged: (val) {
+                            HapticFeedback.selectionClick();
+                            prefs?.setJobNotifications(val);
+                          },
+                        ),
+                      ),
+                    ),
+                    StaggeredEntrance(
+                      index: 3,
+                      step: const Duration(milliseconds: 40),
+                      child: ProfileMenuTile(
+                        icon: isDarkMode
+                            ? Icons.dark_mode_outlined
+                            : Icons.light_mode_outlined,
+                        title: l10n.appearance,
+                        subtitle: l10n.chooseTheme,
+                        onTap: () => ProfileThemeSheet.show(context),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 220),
+                              child: Text(
+                                isDarkMode ? l10n.dark : l10n.light,
+                                key: ValueKey('${isDarkMode}_${l10n.isKhmer}'),
+                                style: AppTextStyles.caption.copyWith(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: activeAccent,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Container(
+                              width: 30,
+                              height: 30,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: chevronBg,
+                              ),
+                              child: const Icon(
+                                Icons.chevron_right_rounded,
+                                color: AppColors.textSecondary,
+                                size: 19,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    StaggeredEntrance(
+                      index: 4,
+                      step: const Duration(milliseconds: 40),
+                      child: ProfileMenuTile(
+                        icon: Icons.palette_outlined,
+                        title: l10n.accentColor,
+                        subtitle: l10n.accentColorSub,
+                        onTap: () => ProfileAccentColorSheet.show(context),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 220),
+                              width: 14,
+                              height: 14,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: activeAccent,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: activeAccent.withValues(alpha: 0.35),
+                                    blurRadius: 6,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 7),
+                            AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 220),
+                              child: Text(
+                                accentOpt.label,
+                                key: ValueKey(accentOpt.label),
+                                style: AppTextStyles.caption.copyWith(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: activeAccent,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Container(
+                              width: 30,
+                              height: 30,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: chevronBg,
+                              ),
+                              child: const Icon(
+                                Icons.chevron_right_rounded,
+                                color: AppColors.textSecondary,
+                                size: 19,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    StaggeredEntrance(
+                      index: 5,
+                      step: const Duration(milliseconds: 40),
+                      child: ProfileMenuTile(
+                        icon: Icons.text_fields_rounded,
+                        title: l10n.fontSize,
+                        subtitle: l10n.fontSizeSub,
+                        onTap: () => ProfileFontSizeSheet.show(context),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 220),
+                              child: Text(
+                                localizedFontSize,
+                                key: ValueKey(localizedFontSize),
+                                style: AppTextStyles.caption.copyWith(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: activeAccent,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Container(
+                              width: 30,
+                              height: 30,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: chevronBg,
+                              ),
+                              child: const Icon(
+                                Icons.chevron_right_rounded,
+                                color: AppColors.textSecondary,
+                                size: 19,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    StaggeredEntrance(
+                      index: 6,
+                      step: const Duration(milliseconds: 40),
+                      child: ProfileMenuTile(
+                        icon: Icons.language_rounded,
+                        title: l10n.language,
+                        subtitle: l10n.languageSub,
+                        onTap: () => ProfileLanguageSheet.show(context),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            CountryFlagCircle(
+                              languageCode: prefs?.languageCode ?? 'en',
+                              size: 20,
+                            ),
+                            const SizedBox(width: 7),
+                            AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 220),
+                              child: Text(
+                                languageLabel,
+                                key: ValueKey(languageLabel),
+                                style: AppTextStyles.caption.copyWith(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: activeAccent,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Container(
+                              width: 30,
+                              height: 30,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: chevronBg,
+                              ),
+                              child: const Icon(
+                                Icons.chevron_right_rounded,
+                                color: AppColors.textSecondary,
+                                size: 19,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    StaggeredEntrance(
+                      index: 4,
+                      step: const Duration(milliseconds: 40),
+                      child: ProfileMenuTile(
+                        icon: Icons.history_rounded,
+                        title: l10n.applyHistory,
+                        badgeText: applyItems.isNotEmpty
+                            ? (l10n.isKhmer
+                                ? '${applyItems.length} ដង'
+                                : '${applyItems.length} applied')
+                            : null,
+                        subtitle: applyItems.isNotEmpty
+                            ? '${applyItems.first.job.title} • ${applyItems.first.formattedDateTime}'
+                            : l10n.t(
+                                'Jobs you applied to with date & time',
+                                'ការងារដែលអ្នកបានដាក់ពាក្យ មានថ្ងៃ និងម៉ោង',
+                              ),
+                        onTap: () => ProfileApplyHistorySheet.show(context),
+                      ),
+                    ),
+                    StaggeredEntrance(
+                      index: 5,
+                      step: const Duration(milliseconds: 40),
+                      child: ProfileMenuTile(
+                        icon: Icons.shield_outlined,
+                        title: l10n.securityLogin,
+                        subtitle: l10n.securityLoginSub,
+                        onTap: () async {
+                          final msg = await ProfileSecuritySheet.show(context);
+                          if (msg != null && msg.isNotEmpty) {
+                            _showSuccessToast(msg);
+                          }
+                        },
+                      ),
+                    ),
+                    _ProfileSectionLabel(l10n.supportSection),
+                    StaggeredEntrance(
+                      index: 6,
+                      step: const Duration(milliseconds: 40),
+                      child: ProfileMenuTile(
+                        icon: Icons.help_outline_rounded,
+                        title: l10n.helpCenter,
+                        subtitle: l10n.helpCenterSub,
+                        onTap: () => ProfileHelpSheet.show(context),
+                      ),
+                    ),
+                    StaggeredEntrance(
+                      index: 7,
+                      step: const Duration(milliseconds: 40),
+                      child: ProfileMenuTile(
+                        icon: Icons.logout_rounded,
+                        title: l10n.logOut,
+                        isDestructive: true,
+                        onTap: _confirmLogout,
+                      ),
+                    ),
+                  ]),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
-            // Profile Fields
-            Text('Basic Information', style: AppTextStyles.h3),
-            const SizedBox(height: 12),
-            CustomTextField(
-              controller: _nameController,
-              label: 'Full Name',
-              hintText: 'Your name',
-              keyboardType: TextInputType.name,
-              onChanged: (_) {},
-            ),
-            const SizedBox(height: 14),
-            CustomTextField(
-              controller: _roleController,
-              label: 'Preferred Role',
-              hintText: 'e.g. Mobile Developer, Accountant',
-              keyboardType: TextInputType.text,
-              onChanged: (_) {},
-            ),
-            const SizedBox(height: 14),
+class _ProfileSectionLabel extends StatelessWidget {
+  final String text;
 
-            // Experience Level Selector
-            Text('Experience Level', style: AppTextStyles.bodyMedium),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              children: ['entry', 'junior', 'mid', 'senior'].map((level) {
-                final isSelected = _experienceLevel == level;
-                return ChoiceChip(
-                  label: Text(level.toUpperCase()),
-                  selected: isSelected,
-                  onSelected: (val) => setState(() => _experienceLevel = level),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 24),
+  const _ProfileSectionLabel(this.text);
 
-            // Skills Section
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Skills (${_selectedSkills.length})', style: AppTextStyles.h3),
-                Text('Tap to toggle', style: AppTextStyles.caption),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: availableSkills.map((skill) {
-                final isSelected = _selectedSkills.contains(skill);
-                return FilterChip(
-                  label: Text(skill),
-                  selected: isSelected,
-                  selectedColor: AppColors.primaryLight,
-                  checkmarkColor: AppColors.primary,
-                  onSelected: (_) => _toggleSkill(skill),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 32),
-
-            // Sign Out Button
-            CustomButton(
-              text: 'Sign Out',
-              isOutlined: true,
-              icon: Icons.logout,
-              onPressed: () async {
-                await context.read<AuthProvider>().logout();
-                if (context.mounted) {
-                  context.read<BookmarksProvider>().clear();
-                  Navigator.pushNamedAndRemoveUntil(
-                    context,
-                    AppRouter.login,
-                    (route) => false,
-                  );
-                }
-              },
-            ),
-          ],
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 10, 6, 8),
+      child: Text(
+        text,
+        style: AppTextStyles.caption.copyWith(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.9,
+          color: AppColors.textSecondary,
         ),
       ),
     );

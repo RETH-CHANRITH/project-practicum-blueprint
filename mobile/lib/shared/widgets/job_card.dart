@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
+import '../../core/theme/app_theme_colors.dart';
 import '../../core/utils/job_formatters.dart';
 import '../../core/utils/time_ago.dart';
 import '../../data/models/job_model.dart';
@@ -8,6 +8,7 @@ import 'company_avatar.dart';
 import 'match_gauge.dart';
 import 'notched_card_surface.dart';
 import 'press_scale.dart';
+import 'source_badge_pill.dart';
 
 /// Reusable job card displayed across Home, Matching, and Bookmarks screens.
 /// Displays real API company logo (when provided), clean attribute chips
@@ -15,6 +16,8 @@ import 'press_scale.dart';
 class JobCard extends StatelessWidget {
   final JobModel job;
   final int? matchScore;
+  final List<String> matchedSkills;
+  final List<String> missingSkills;
   final bool isBookmarked;
   final VoidCallback? onTap;
   final VoidCallback? onApply;
@@ -24,6 +27,8 @@ class JobCard extends StatelessWidget {
     super.key,
     required this.job,
     this.matchScore,
+    this.matchedSkills = const [],
+    this.missingSkills = const [],
     this.isBookmarked = false,
     this.onTap,
     this.onApply,
@@ -35,6 +40,7 @@ class JobCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final formattedType = formatJobType(job.jobType);
     final formattedArrangement = formatWorkArrangement(job.workArrangement);
     final formattedLevel = formatExperienceLevel(job.experienceLevel);
@@ -59,8 +65,8 @@ class JobCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: 18),
               child: NotchedCardSurface(
-                color: AppColors.surface,
-                borderColor: const Color(0xFFE5ECF6),
+                color: p.surface,
+                borderColor: p.border,
                 cardRadius: 22,
                 notchWidth: notchWidth,
                 notchHeight: notchHeight,
@@ -88,7 +94,7 @@ class JobCard extends StatelessWidget {
                                   overflow: TextOverflow.ellipsis,
                                   style: AppTextStyles.caption.copyWith(
                                     fontSize: 12.5,
-                                    color: AppColors.textSecondary,
+                                    color: p.textSecondary,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
@@ -102,6 +108,7 @@ class JobCard extends StatelessWidget {
                                     height: 1.25,
                                     fontWeight: FontWeight.w800,
                                     letterSpacing: -0.2,
+                                    color: p.textPrimary,
                                   ),
                                 ),
                               ],
@@ -148,10 +155,10 @@ class JobCard extends StatelessWidget {
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.end,
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.location_on_rounded,
                                   size: 14,
-                                  color: AppColors.primary,
+                                  color: p.accent,
                                 ),
                                 const SizedBox(width: 3),
                                 Flexible(
@@ -163,7 +170,7 @@ class JobCard extends StatelessWidget {
                                     style: AppTextStyles.caption.copyWith(
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.w600,
-                                      color: AppColors.textSecondary,
+                                      color: p.textSecondary,
                                     ),
                                   ),
                                 ),
@@ -200,30 +207,48 @@ class JobCard extends StatelessWidget {
                             ),
                         ],
                       ),
+                      if (matchedSkills.isNotEmpty ||
+                          missingSkills.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            ...matchedSkills.take(3).map(
+                                  (s) => _MatchSkillChip(
+                                    label: s,
+                                    isMatched: true,
+                                  ),
+                                ),
+                            ...missingSkills.take(3).map(
+                                  (s) => _MatchSkillChip(
+                                    label: s,
+                                    isMatched: false,
+                                  ),
+                                ),
+                          ],
+                        ),
+                      ],
                       const SizedBox(height: 16),
                       Padding(
                         padding: const EdgeInsets.only(right: 184),
                         child: Row(
                           children: [
-                            Container(
-                              width: 7,
-                              height: 7,
-                              decoration: const BoxDecoration(
-                                color: AppColors.secondary,
-                                shape: BoxShape.circle,
+                            Flexible(
+                              child: SourceBadgePill(
+                                source: job.source,
+                                sourceUrl: job.sourceUrl,
                               ),
                             ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                '${job.source}  •  ${timeAgo(job.postedAt ?? job.createdAt)}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTextStyles.caption.copyWith(
-                                  fontSize: 12,
-                                  color: AppColors.textMuted,
-                                  fontWeight: FontWeight.w500,
-                                ),
+                            const SizedBox(width: 7),
+                            Text(
+                              timeAgo(job.postedAt ?? job.createdAt),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyles.caption.copyWith(
+                                fontSize: 11.5,
+                                color: p.textMuted,
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
                           ],
@@ -251,6 +276,53 @@ class JobCard extends StatelessWidget {
   }
 }
 
+class _MatchSkillChip extends StatelessWidget {
+  final String label;
+  final bool isMatched;
+
+  const _MatchSkillChip({
+    required this.label,
+    required this.isMatched,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bg = isMatched
+        ? (isDark ? const Color(0xFF0E2A22) : const Color(0xFFECFDF5))
+        : (isDark ? const Color(0xFF2E151B) : const Color(0xFFFEF2F2));
+    final fg = isMatched
+        ? (isDark ? const Color(0xFF34D399) : const Color(0xFF059669))
+        : (isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626));
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            isMatched ? Icons.check_circle_rounded : Icons.cancel_rounded,
+            size: 12.5,
+            color: fg,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: AppTextStyles.caption.copyWith(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: fg,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _SkillTagChip extends StatelessWidget {
   final String label;
 
@@ -258,10 +330,11 @@ class _SkillTagChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
       decoration: BoxDecoration(
-        color: const Color(0xFFEEF5FF),
+        color: p.accent.withValues(alpha: p.isDark ? 0.18 : 0.10),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Text(
@@ -269,7 +342,7 @@ class _SkillTagChip extends StatelessWidget {
         style: AppTextStyles.caption.copyWith(
           fontSize: 12,
           fontWeight: FontWeight.w700,
-          color: AppColors.primary,
+          color: p.accent,
         ),
       ),
     );
@@ -284,23 +357,24 @@ class _AttributeChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: AppColors.surfaceVariant,
+        color: p.chipBg,
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: AppColors.textSecondary),
+          Icon(icon, size: 13, color: p.textSecondary),
           const SizedBox(width: 5),
           Text(
             label,
             style: AppTextStyles.caption.copyWith(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
+              color: p.textPrimary,
             ),
           ),
         ],
@@ -317,6 +391,7 @@ class _BookmarkButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return PressScale(
       onTap: onTap,
       pressedScale: 0.85,
@@ -331,7 +406,7 @@ class _BookmarkButton extends StatelessWidget {
             active ? Icons.favorite_rounded : Icons.favorite_border_rounded,
             key: ValueKey(active),
             size: 24,
-            color: active ? AppColors.primary : AppColors.textMuted,
+            color: active ? p.accent : p.textMuted,
           ),
         ),
       ),
@@ -350,13 +425,15 @@ class _SalaryPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final fg = isDark ? const Color(0xFF34D399) : const Color(0xFF047857);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: const Color(0xFFECFDF5),
+        color: isDark ? const Color(0xFF0E2A22) : const Color(0xFFECFDF5),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
-          color: const Color(0xFF059669).withValues(alpha: 0.25),
+          color: fg.withValues(alpha: 0.28),
         ),
       ),
       child: FittedBox(
@@ -365,10 +442,10 @@ class _SalaryPill extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
+            Icon(
               Icons.payments_rounded,
               size: 14,
-              color: Color(0xFF059669),
+              color: fg,
             ),
             const SizedBox(width: 5),
             Text(
@@ -376,7 +453,7 @@ class _SalaryPill extends StatelessWidget {
               style: AppTextStyles.bodyMedium.copyWith(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w800,
-                color: const Color(0xFF047857),
+                color: fg,
                 letterSpacing: -0.2,
               ),
             ),
@@ -386,7 +463,7 @@ class _SalaryPill extends StatelessWidget {
               style: AppTextStyles.caption.copyWith(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w600,
-                color: const Color(0xFF059669),
+                color: fg,
               ),
             ),
           ],
@@ -401,20 +478,21 @@ class _NegotiableSalaryPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: const Color(0xFFF1F5F9),
+        color: p.chipBg,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: p.border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(
+          Icon(
             Icons.payments_outlined,
             size: 13.5,
-            color: Color(0xFF475569),
+            color: p.textSecondary,
           ),
           const SizedBox(width: 5),
           Text(
@@ -422,7 +500,7 @@ class _NegotiableSalaryPill extends StatelessWidget {
             style: AppTextStyles.caption.copyWith(
               fontSize: 12,
               fontWeight: FontWeight.w700,
-              color: const Color(0xFF334155),
+              color: p.textPrimary,
             ),
           ),
         ],
@@ -451,6 +529,7 @@ class _ApplyButtonState extends State<_ApplyButton> {
 
   @override
   Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
     return GestureDetector(
       onTapDown: (_) => setState(() => _pressed = true),
       onTapUp: (_) {
@@ -469,15 +548,18 @@ class _ApplyButtonState extends State<_ApplyButton> {
           height: widget.height,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
+            gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [Color(0xFF0072FF), Color(0xFF1A8CFF)],
+              colors: [
+                accent,
+                Color.lerp(accent, Colors.white, 0.16)!,
+              ],
             ),
             borderRadius: BorderRadius.circular(14),
             boxShadow: [
               BoxShadow(
-                color: AppColors.primary.withValues(alpha: _pressed ? 0.18 : 0.28),
+                color: accent.withValues(alpha: _pressed ? 0.18 : 0.28),
                 blurRadius: _pressed ? 8 : 14,
                 offset: Offset(0, _pressed ? 3 : 6),
               ),

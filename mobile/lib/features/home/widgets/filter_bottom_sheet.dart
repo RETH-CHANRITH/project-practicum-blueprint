@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/constants/app_constants.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/theme/app_theme_colors.dart';
 import '../../../shared/widgets/custom_button.dart';
 import 'filter_option_picker_sheet.dart';
 
@@ -124,6 +125,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
     required VoidCallback onMoreTap,
     required String moreSemanticsLabel,
   }) {
+    final p = context.palette;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -131,6 +133,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
           title,
           style: AppTextStyles.bodyMedium.copyWith(
             fontWeight: FontWeight.w700,
+            color: p.textPrimary,
           ),
         ),
         const SizedBox(height: 10),
@@ -171,15 +174,16 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final activeCount = _activeCount;
     final maxHeight = MediaQuery.of(context).size.height * 0.86;
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
       child: Container(
-        decoration: const BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.vertical(
+        decoration: BoxDecoration(
+          color: p.surface,
+          borderRadius: const BorderRadius.vertical(
             top: Radius.circular(AppConstants.radiusLarge),
           ),
         ),
@@ -194,7 +198,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: AppColors.border,
+                  color: p.border,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -203,7 +207,10 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                 padding: const EdgeInsets.fromLTRB(20, 6, 12, 10),
                 child: Row(
                   children: [
-                    Text('Filter Jobs', style: AppTextStyles.h2),
+                    Text(
+                      context.l10n.filterJobs,
+                      style: AppTextStyles.h2.copyWith(color: p.textPrimary),
+                    ),
                     const SizedBox(width: 8),
                     AnimatedSwitcher(
                       duration: const Duration(milliseconds: 200),
@@ -219,13 +226,13 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                                 vertical: 3,
                               ),
                               decoration: BoxDecoration(
-                                color: AppColors.primaryLight,
+                                color: p.accentSoft,
                                 borderRadius: BorderRadius.circular(999),
                               ),
                               child: Text(
                                 '$activeCount active',
                                 style: AppTextStyles.caption.copyWith(
-                                  color: AppColors.primary,
+                                  color: p.accent,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -235,13 +242,13 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                     const Spacer(),
                     IconButton(
                       icon: const Icon(Icons.close_rounded),
-                      color: AppColors.textPrimary,
+                      color: p.textPrimary,
                       onPressed: () => Navigator.pop(context),
                     ),
                   ],
                 ),
               ),
-              const Divider(height: 1),
+              Divider(height: 1, color: p.divider),
               // Scrollable filter groups
               Flexible(
                 child: SingleChildScrollView(
@@ -250,7 +257,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _buildSection(
-                        title: 'Location',
+                        title: context.l10n.location,
                         chips: _locations,
                         selectedValue: _location,
                         onChipSelected: (val) => _location = val,
@@ -268,7 +275,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                       ),
                       const SizedBox(height: 18),
                       _buildSection(
-                        title: 'Job Category',
+                        title: context.l10n.jobCategory,
                         chips: _categories,
                         selectedValue: _category,
                         onChipSelected: (val) => _category = val,
@@ -286,7 +293,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                       ),
                       const SizedBox(height: 18),
                       _buildSection(
-                        title: 'Experience Level',
+                        title: context.l10n.experienceLevel,
                         chips: _levels,
                         selectedValue: _level,
                         onChipSelected: (val) => _level = val,
@@ -313,7 +320,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                   children: [
                     Expanded(
                       child: CustomButton(
-                        text: 'Reset',
+                        text: context.l10n.reset,
                         isOutlined: true,
                         onPressed: _resetAll,
                       ),
@@ -322,8 +329,8 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                     Expanded(
                       child: CustomButton(
                         text: activeCount > 0
-                            ? 'Apply Filters ($activeCount)'
-                            : 'Apply Filters',
+                            ? '${context.l10n.applyFilters} ($activeCount)'
+                            : context.l10n.applyFilters,
                         onPressed: () {
                           HapticFeedback.lightImpact();
                           widget.onApply(
@@ -366,6 +373,7 @@ class _FilterOptionChipState extends State<_FilterOptionChip> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final selected = widget.isSelected;
     return AnimatedScale(
       scale: _pressed ? 0.96 : 1.0,
@@ -381,10 +389,10 @@ class _FilterOptionChipState extends State<_FilterOptionChip> {
           curve: Curves.easeOutCubic,
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
           decoration: BoxDecoration(
-            color: selected ? AppColors.secondary : AppColors.surface,
+            color: selected ? p.accent : p.surfaceElevated,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: selected ? AppColors.secondary : AppColors.textPrimary,
+              color: selected ? p.accent : p.border,
               width: 1.15,
             ),
           ),
@@ -410,7 +418,7 @@ class _FilterOptionChipState extends State<_FilterOptionChip> {
                 style: AppTextStyles.bodySmall.copyWith(
                   fontSize: 13,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                  color: selected ? Colors.white : AppColors.textPrimary,
+                  color: selected ? Colors.white : p.textPrimary,
                 ),
               ),
             ],
@@ -435,6 +443,7 @@ class _FilterMoreChipState extends State<_FilterMoreChip> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return AnimatedScale(
       scale: _pressed ? 0.95 : 1.0,
       duration: const Duration(milliseconds: 100),
@@ -450,28 +459,28 @@ class _FilterMoreChipState extends State<_FilterMoreChip> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
           decoration: BoxDecoration(
-            color: AppColors.primaryLight.withValues(alpha: 0.78),
+            color: p.accentSoft,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: AppColors.primary.withValues(alpha: 0.35),
+              color: p.accent.withValues(alpha: 0.35),
               width: 1.2,
             ),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(
+              Icon(
                 Icons.add_rounded,
                 size: 16,
-                color: AppColors.primary,
+                color: p.accent,
               ),
               const SizedBox(width: 4),
               Text(
-                'More',
+                context.l10n.more,
                 style: AppTextStyles.bodySmall.copyWith(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.primary,
+                  color: p.accent,
                 ),
               ),
             ],

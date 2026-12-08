@@ -26,8 +26,8 @@ from app.core.config import settings
 logger = logging.getLogger(__name__)
 
 _GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
-_DEFAULT_MODEL = "gemini-3-flash-preview"
-_FALLBACK_MODEL = "gemini-flash-latest"
+_DEFAULT_MODEL = "gemini-flash-lite-latest"
+_FALLBACK_MODELS = ("gemini-flash-lite-latest", "gemini-flash-latest", "gemini-3-flash-preview")
 _RATE_LIMIT_COOLDOWN_SECONDS = 60.0
 _cooldown_until: float = 0.0
 
@@ -67,8 +67,9 @@ def _post_generate_content(
         return None
 
     candidates = [primary_model]
-    if primary_model != _FALLBACK_MODEL:
-        candidates.append(_FALLBACK_MODEL)
+    for fallback_model in _FALLBACK_MODELS:
+        if fallback_model not in candidates:
+            candidates.append(fallback_model)
 
     for idx, model_name in enumerate(candidates):
         url = f"{_GEMINI_BASE_URL}/{model_name}:generateContent"

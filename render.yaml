@@ -1,0 +1,86 @@
+# Render Blueprint for JobMatch Cambodia (FastAPI + MiniLM AI + PostgreSQL + Scraper Cron)
+# Deploy via Render Dashboard -> Blueprints -> New Blueprint Instance -> select this repository.
+# Region: Singapore (closest Render region to Cambodia for low latency).
+
+databases:
+  - name: jobmatch-db
+    databaseName: jobmatch_db
+    user: jobmatch_user
+    region: singapore
+    plan: basic-256mb
+
+services:
+  - type: web
+    name: jobmatch-api
+    runtime: python
+    region: singapore
+    plan: standard # 2 GB RAM — recommended for FastAPI + MiniLM semantic embeddings
+    rootDir: backend
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: alembic upgrade head && uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    disk:
+      name: jobmatch-uploads
+      mountPath: /opt/render/project/src/backend/uploads
+      sizeGB: 1
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: DATABASE_URL
+        fromDatabase:
+          name: jobmatch-db
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: WARM_EMBEDDINGS_ON_STARTUP
+        value: "true"
+      - key: AUTO_SCRAPER_ENABLED
+        value: "false"
+      # Optional AI & Social OAuth secrets — fill securely in Render Dashboard
+      - key: GEMINI_ENABLED
+        value: "false"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GOOGLE_WEB_CLIENT_ID
+        sync: false
+      - key: GOOGLE_IOS_CLIENT_ID
+        sync: false
+      - key: GOOGLE_ANDROID_CLIENT_ID
+        sync: false
+      - key: FACEBOOK_APP_ID
+        sync: false
+      - key: FACEBOOK_APP_SECRET
+        sync: false
+      - key: TELEGRAM_BOT_USERNAME
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHANNELS
+        sync: false
+      - key: SMTP_ENABLED
+        value: "false"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM_EMAIL
+        sync: false
+
+  - type: cron
+    name: jobmatch-scraper
+    runtime: python
+    region: singapore
+    plan: starter
+    schedule: "0 */2 * * *" # Runs every 2 hours (only bills for ~1-2 min per run)
+    rootDir: backend
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: python -m app.worker --once
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: DATABASE_URL
+        fromDatabase:
+          name: jobmatch-db
+          property: connectionString
+      - key: TELEGRAM_CHANNELS
+        sync: false

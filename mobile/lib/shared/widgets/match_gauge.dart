@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
+import '../../core/theme/app_theme_colors.dart';
 
 /// Circular AI match score gauge displaying percentage with color coding.
 class MatchGauge extends StatelessWidget {
@@ -25,6 +26,7 @@ class MatchGauge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final clampedScore = score.clamp(0, 100);
     final progress = clampedScore / 100.0;
 
@@ -37,7 +39,7 @@ class MatchGauge extends StatelessWidget {
           CircularProgressIndicator(
             value: progress,
             strokeWidth: strokeWidth,
-            backgroundColor: AppColors.border,
+            backgroundColor: p.border,
             valueColor: AlwaysStoppedAnimation<Color>(_gaugeColor),
           ),
           if (showLabel)

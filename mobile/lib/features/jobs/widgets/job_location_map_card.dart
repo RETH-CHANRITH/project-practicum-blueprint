@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/theme/app_theme_colors.dart';
 import '../../../shared/widgets/press_scale.dart';
 import '../services/location_geocoder.dart';
 
@@ -93,16 +94,17 @@ class _JobLocationMapCardState extends State<JobLocationMapCard> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: p.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE8EFF7)),
+        border: Border.all(color: p.border),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.03),
+            color: p.shadowColor,
             blurRadius: 14,
             offset: const Offset(0, 5),
           ),
@@ -117,22 +119,23 @@ class _JobLocationMapCardState extends State<JobLocationMapCard> {
                 width: 34,
                 height: 34,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEEF5FF),
+                  color: p.accentSoft,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.location_on_rounded,
                   size: 18,
-                  color: AppColors.primary,
+                  color: p.accent,
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Location',
+                  context.l10n.location,
                   style: AppTextStyles.h3.copyWith(
                     fontSize: 16.5,
                     fontWeight: FontWeight.w800,
+                    color: p.textPrimary,
                   ),
                 ),
               ),
@@ -145,25 +148,25 @@ class _JobLocationMapCardState extends State<JobLocationMapCard> {
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEEF5FF),
+                    color: p.accentSoft,
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        'Open Map',
+                        context.l10n.openMap,
                         style: AppTextStyles.caption.copyWith(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.primary,
+                          color: p.accent,
                         ),
                       ),
                       const SizedBox(width: 4),
-                      const Icon(
+                      Icon(
                         Icons.north_east_rounded,
                         size: 13,
-                        color: AppColors.primary,
+                        color: p.accent,
                       ),
                     ],
                   ),
@@ -177,7 +180,7 @@ class _JobLocationMapCardState extends State<JobLocationMapCard> {
             style: AppTextStyles.body.copyWith(
               fontSize: 14,
               fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
+              color: p.textPrimary,
               height: 1.4,
             ),
           ),
@@ -187,7 +190,7 @@ class _JobLocationMapCardState extends State<JobLocationMapCard> {
             child: Container(
               height: 176,
               width: double.infinity,
-              color: const Color(0xFFEAF2FA),
+              color: p.surfaceElevated,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
@@ -216,7 +219,7 @@ class _JobLocationMapCardState extends State<JobLocationMapCard> {
                             height: 48,
                             child: Container(
                               decoration: BoxDecoration(
-                                color: AppColors.primary.withValues(alpha: 0.18),
+                                color: p.accent.withValues(alpha: 0.18),
                                 shape: BoxShape.circle,
                               ),
                               child: Center(
@@ -224,7 +227,7 @@ class _JobLocationMapCardState extends State<JobLocationMapCard> {
                                   width: 30,
                                   height: 30,
                                   decoration: BoxDecoration(
-                                    color: AppColors.primary,
+                                    color: p.accent,
                                     shape: BoxShape.circle,
                                     border: Border.all(
                                       color: Colors.white,
@@ -232,8 +235,7 @@ class _JobLocationMapCardState extends State<JobLocationMapCard> {
                                     ),
                                     boxShadow: [
                                       BoxShadow(
-                                        color: AppColors.primary
-                                            .withValues(alpha: 0.35),
+                                        color: p.accent.withValues(alpha: 0.35),
                                         blurRadius: 8,
                                         offset: const Offset(0, 3),
                                       ),
@@ -262,9 +264,9 @@ class _JobLocationMapCardState extends State<JobLocationMapCard> {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: p.surface,
                         borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: const Color(0xFFE5ECF6)),
+                        border: Border.all(color: p.border),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -287,7 +289,7 @@ class _JobLocationMapCardState extends State<JobLocationMapCard> {
                             style: AppTextStyles.caption.copyWith(
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.textPrimary,
+                              color: p.textPrimary,
                             ),
                           ),
                         ],
@@ -308,13 +310,12 @@ class _JobLocationMapCardState extends State<JobLocationMapCard> {
                           vertical: 8,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: p.surface,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFE5ECF6)),
+                          border: Border.all(color: p.border),
                           boxShadow: [
                             BoxShadow(
-                              color: const Color(0xFF0F172A)
-                                  .withValues(alpha: 0.08),
+                              color: p.shadowColor,
                               blurRadius: 10,
                               offset: const Offset(0, 3),
                             ),
@@ -322,28 +323,28 @@ class _JobLocationMapCardState extends State<JobLocationMapCard> {
                         ),
                         child: Row(
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.directions_rounded,
                               size: 17,
-                              color: AppColors.primary,
+                              color: p.accent,
                             ),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                'Open directions in Google Maps',
+                                context.l10n.openDirections,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: AppTextStyles.caption.copyWith(
                                   fontSize: 12.2,
                                   fontWeight: FontWeight.w700,
-                                  color: AppColors.textPrimary,
+                                  color: p.textPrimary,
                                 ),
                               ),
                             ),
-                            const Icon(
+                            Icon(
                               Icons.chevron_right_rounded,
                               size: 18,
-                              color: AppColors.textSecondary,
+                              color: p.textSecondary,
                             ),
                           ],
                         ),

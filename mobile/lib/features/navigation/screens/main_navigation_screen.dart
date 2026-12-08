@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../../bookmarks/providers/bookmarks_provider.dart';
 import '../../bookmarks/screens/bookmarks_screen.dart';
 import '../../home/screens/home_screen.dart';
 import '../../matching/screens/matching_screen.dart';
+import '../../profile/providers/apply_history_provider.dart';
 import '../../profile/screens/profile_screen.dart';
 import '../../search/screens/search_screen.dart';
 import '../widgets/animated_nav_bar_shell.dart';
@@ -42,9 +44,32 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       KeepAliveTab(child: HomeScreen(onSeeAllMatches: () => _selectTab(2))),
       const KeepAliveTab(child: SearchScreen()),
       const KeepAliveTab(child: MatchingScreen()),
-      const KeepAliveTab(child: BookmarksScreen()),
-      const KeepAliveTab(child: ProfileScreen()),
+      KeepAliveTab(child: BookmarksScreen(onBrowseJobs: () => _selectTab(0))),
+      KeepAliveTab(
+        child: ProfileScreen(
+          onOpenMatches: () => _selectTab(2),
+          onOpenSaved: () => _selectTab(3),
+        ),
+      ),
     ];
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      try {
+        final auth = context.read<AuthProvider>();
+        final bookmarks = context.read<BookmarksProvider>();
+        if (auth.isAuthenticated &&
+            bookmarks.bookmarks.isEmpty &&
+            !bookmarks.isLoading) {
+          bookmarks.fetchBookmarks();
+        }
+        final userId = auth.currentUser?.id;
+        if (auth.isAuthenticated && userId != null) {
+          context.read<ApplyHistoryProvider>().loadForUser(userId);
+        }
+      } catch (_) {
+        // Safe no-op in isolated widget tests without AuthProvider/BookmarksProvider.
+      }
+    });
   }
 
   @override

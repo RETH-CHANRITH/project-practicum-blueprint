@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/theme/app_theme_colors.dart';
 import '../../../core/utils/job_formatters.dart';
 import '../../../data/models/job_model.dart';
 
@@ -13,6 +14,8 @@ class JobMetaCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
+    final l10n = context.l10n;
     final hasSalary = job.salaryMin != null || job.salaryMax != null;
     final periodShort = switch (job.salaryPeriod?.toLowerCase()) {
       'hourly' => '/hr',
@@ -21,21 +24,45 @@ class JobMetaCard extends StatelessWidget {
       _ => '/mo',
     };
     final salaryValue =
-        hasSalary ? '${job.formattedSalary} $periodShort' : 'Negotiable';
-    final typeValue = formatJobType(job.jobType) ?? 'Full-Time';
-    final levelValue = (job.jobLevel != null &&
+        hasSalary ? '${job.formattedSalary} $periodShort' : l10n.negotiable;
+    final rawType = formatJobType(job.jobType) ?? 'Full-Time';
+    final typeValue = switch (rawType.toLowerCase()) {
+      'full-time' => l10n.t('Full-Time', 'ពេញម៉ោង'),
+      'part-time' => l10n.t('Part-Time', 'ក្រៅម៉ោង'),
+      'internship' => l10n.t('Internship', 'កម្មសិក្សា'),
+      'contract' => l10n.t('Contract', 'កិច្ចសន្យា'),
+      'freelance' => l10n.t('Freelance', 'ឯករាជ្យ'),
+      _ => rawType,
+    };
+    final rawLevel = (job.jobLevel != null &&
             job.jobLevel!.trim().isNotEmpty &&
             job.jobLevel!.toLowerCase() != 'unknown')
         ? job.jobLevel!
         : (formatExperienceLevel(job.experienceLevel) ?? 'Entry-level');
+    final levelValue = switch (rawLevel.toLowerCase()) {
+      'internship' => l10n.t(rawLevel, 'កម្មសិក្សា'),
+      'entry-level' || 'entry' => l10n.t(rawLevel, 'កម្រិតដំបូង'),
+      'junior' => l10n.t(rawLevel, 'កម្រិតមូលដ្ឋាន'),
+      'mid-level' || 'mid' => l10n.t(rawLevel, 'កម្រិតមធ្យម'),
+      'senior' => l10n.t(rawLevel, 'កម្រិតជាន់ខ្ពស់'),
+      'manager' => l10n.t(rawLevel, 'អ្នកគ្រប់គ្រង'),
+      _ => rawLevel,
+    };
     final workArrangement = formatWorkArrangement(job.workArrangement);
-    final workOrSource = workArrangement ?? job.source;
+    final localizedWork = switch (workArrangement?.toLowerCase()) {
+      'on-site' => l10n.t('On-Site', 'នៅការិយាល័យ'),
+      'remote' => l10n.t('Remote', 'ពីចម្ងាយ'),
+      'hybrid' => l10n.t('Hybrid', 'ចម្រុះ (Hybrid)'),
+      _ => workArrangement,
+    };
+    final workOrSource = localizedWork ?? job.source;
     final isRemote = workArrangement == 'Remote';
-    final openingsLabel =
-        '${job.openings} ${job.openings == 1 ? 'Position' : 'Positions'}';
+    final openingsLabel = l10n.isKhmer
+        ? '${job.openings} តំណែង'
+        : '${job.openings} ${job.openings == 1 ? 'Position' : 'Positions'}';
     final dateLabel = (job.deadline != null && job.deadline!.isNotEmpty)
-        ? 'DEADLINE'
-        : 'POSTED';
+        ? l10n.deadline
+        : l10n.posted;
     final dateValue = (job.deadline != null && job.deadline!.isNotEmpty)
         ? job.deadline!
         : (job.postedAt ?? 'Recently');
@@ -46,7 +73,7 @@ class JobMetaCard extends StatelessWidget {
           children: [
             Expanded(
               child: _BentoMetaTile(
-                label: 'SALARY',
+                label: l10n.salary,
                 value: salaryValue,
                 icon: Icons.payments_rounded,
                 accentColor: const Color(0xFF059669),
@@ -57,11 +84,11 @@ class JobMetaCard extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: _BentoMetaTile(
-                label: 'JOB TYPE',
+                label: l10n.jobType,
                 value: typeValue,
                 icon: Icons.work_rounded,
-                accentColor: AppColors.primary,
-                accentBg: const Color(0xFFEEF5FF),
+                accentColor: p.accent,
+                accentBg: p.accentSoft,
               ),
             ),
           ],
@@ -71,7 +98,7 @@ class JobMetaCard extends StatelessWidget {
           children: [
             Expanded(
               child: _BentoMetaTile(
-                label: 'JOB LEVEL',
+                label: l10n.jobLevel,
                 value: levelValue,
                 icon: Icons.trending_up_rounded,
                 accentColor: const Color(0xFF6D28D9),
@@ -81,7 +108,7 @@ class JobMetaCard extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: _BentoMetaTile(
-                label: workArrangement != null ? 'WORK MODE' : 'SOURCE',
+                label: workArrangement != null ? l10n.workMode : l10n.source,
                 value: workOrSource,
                 icon: isRemote
                     ? Icons.wifi_rounded
@@ -101,7 +128,7 @@ class JobMetaCard extends StatelessWidget {
           children: [
             Expanded(
               child: _BentoMetaTile(
-                label: 'OPENINGS',
+                label: l10n.openings,
                 value: openingsLabel,
                 icon: Icons.people_alt_rounded,
                 accentColor: const Color(0xFFD97706),
@@ -144,20 +171,21 @@ class _BentoMetaTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 15),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: p.surface,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: highlightBorder
-              ? accentColor.withValues(alpha: 0.28)
-              : const Color(0xFFE8EFF7),
+              ? accentColor.withValues(alpha: 0.35)
+              : p.border,
           width: highlightBorder ? 1.2 : 1.0,
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.03),
+            color: p.shadowColor,
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -172,7 +200,9 @@ class _BentoMetaTile extends StatelessWidget {
                 width: 34,
                 height: 34,
                 decoration: BoxDecoration(
-                  color: accentBg,
+                  color: p.isDark
+                      ? accentColor.withValues(alpha: 0.18)
+                      : accentBg,
                   borderRadius: BorderRadius.circular(11),
                 ),
                 child: Icon(icon, size: 17, color: accentColor),
@@ -187,7 +217,7 @@ class _BentoMetaTile extends StatelessWidget {
                     fontSize: 10.5,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 0.6,
-                    color: AppColors.textSecondary,
+                    color: p.textSecondary,
                   ),
                 ),
               ),
@@ -201,7 +231,7 @@ class _BentoMetaTile extends StatelessWidget {
             style: AppTextStyles.body.copyWith(
               fontSize: 15,
               fontWeight: FontWeight.w800,
-              color: highlightBorder ? accentColor : AppColors.textPrimary,
+              color: highlightBorder ? accentColor : p.textPrimary,
               letterSpacing: -0.2,
             ),
           ),

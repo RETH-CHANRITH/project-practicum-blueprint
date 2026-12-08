@@ -6,15 +6,17 @@ import '../constants/app_constants.dart';
 
 /// Global Material Theme configuration.
 class AppTheme {
-  static ThemeData get lightTheme {
+  static ThemeData get lightTheme => light(AppColors.primary);
+
+  static ThemeData light(Color accent) {
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.light,
       fontFamily: GoogleFonts.inter().fontFamily,
-      primaryColor: AppColors.primary,
+      primaryColor: accent,
       scaffoldBackgroundColor: AppColors.background,
-      colorScheme: const ColorScheme.light(
-        primary: AppColors.primary,
+      colorScheme: ColorScheme.light(
+        primary: accent,
         secondary: AppColors.secondary,
         surface: AppColors.surface,
         error: AppColors.error,
@@ -58,7 +60,7 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppConstants.radiusMedium),
-          borderSide: const BorderSide(color: AppColors.borderFocused, width: 1.5),
+          borderSide: BorderSide(color: accent, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppConstants.radiusMedium),
@@ -71,7 +73,7 @@ class AppTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primary,
+          backgroundColor: accent,
           foregroundColor: Colors.white,
           elevation: 0,
           textStyle: AppTextStyles.button,
@@ -83,8 +85,8 @@ class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.primary,
-          side: const BorderSide(color: AppColors.primary),
+          foregroundColor: accent,
+          side: BorderSide(color: accent),
           textStyle: AppTextStyles.button,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppConstants.radiusMedium),
@@ -94,12 +96,83 @@ class AppTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: AppColors.primary,
+          foregroundColor: accent,
           textStyle: AppTextStyles.button,
         ),
       ),
       dividerTheme: const DividerThemeData(
         color: AppColors.divider,
+        thickness: 1,
+        space: 1,
+      ),
+    );
+  }
+
+  static ThemeData get darkTheme => dark(AppColors.primary);
+
+  static ThemeData dark(Color accent) {
+    const darkBg = Color(0xFF0B1220);
+    const darkSurface = Color(0xFF141E30);
+    const darkBorder = Color(0xFF22304A);
+    const darkTextPrimary = Color(0xFFF1F5F9);
+    const darkTextSecondary = Color(0xFF94A3B8);
+
+    return ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.dark,
+      fontFamily: GoogleFonts.inter().fontFamily,
+      primaryColor: accent,
+      scaffoldBackgroundColor: darkBg,
+      colorScheme: ColorScheme.dark(
+        primary: accent,
+        secondary: AppColors.secondary,
+        surface: darkSurface,
+        error: AppColors.error,
+        onPrimary: Colors.white,
+        onSecondary: Colors.white,
+        onSurface: darkTextPrimary,
+      ),
+      appBarTheme: AppBarTheme(
+        backgroundColor: darkBg,
+        foregroundColor: darkTextPrimary,
+        elevation: 0,
+        centerTitle: true,
+        titleTextStyle: AppTextStyles.h3.copyWith(color: darkTextPrimary),
+        iconTheme: const IconThemeData(color: darkTextPrimary),
+      ),
+      cardTheme: CardThemeData(
+        color: darkSurface,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppConstants.radiusMedium),
+          side: const BorderSide(color: darkBorder, width: 1),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: darkSurface,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
+        ),
+        hintStyle: AppTextStyles.body.copyWith(color: darkTextSecondary),
+        labelStyle: AppTextStyles.body.copyWith(color: darkTextSecondary),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppConstants.radiusMedium),
+          borderSide: const BorderSide(color: darkBorder),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppConstants.radiusMedium),
+          borderSide: const BorderSide(color: darkBorder),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppConstants.radiusMedium),
+          borderSide: const BorderSide(color: Color(0xFF3B82F6), width: 1.5),
+        ),
+      ),
+      dividerTheme: const DividerThemeData(
+        color: darkBorder,
         thickness: 1,
         space: 1,
       ),

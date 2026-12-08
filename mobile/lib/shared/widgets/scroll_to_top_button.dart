@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_theme_colors.dart';
 import '../../features/navigation/widgets/nav_bar_visibility_scope.dart';
 import 'press_scale.dart';
 
@@ -65,6 +65,7 @@ class _ScrollToTopButtonState extends State<ScrollToTopButton> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final safeBottom = MediaQuery.paddingOf(context).bottom;
     final navBarVisible = NavBarVisibilityScope.isVisibleOf(context);
     final targetBottom = navBarVisible
@@ -99,7 +100,7 @@ class _ScrollToTopButtonState extends State<ScrollToTopButton> {
                     width: 38,
                     height: 38,
                     decoration: BoxDecoration(
-                      color: AppColors.primary,
+                      color: p.accent,
                       shape: BoxShape.circle,
                       border: Border.all(
                         color: Colors.white.withValues(alpha: 0.9),
@@ -107,7 +108,7 @@ class _ScrollToTopButtonState extends State<ScrollToTopButton> {
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: AppColors.primary.withValues(alpha: 0.3),
+                          color: p.accent.withValues(alpha: 0.3),
                           blurRadius: 14,
                           offset: const Offset(0, 5),
                         ),

@@ -2,7 +2,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../app/app_router.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
+import '../../../core/theme/app_theme_colors.dart';
 import '../../../data/models/job_model.dart';
 import '../../../shared/widgets/empty_state_view.dart';
 import '../../../shared/widgets/job_card.dart';
@@ -201,14 +202,15 @@ class _HomeScreenState extends State<HomeScreen> {
     ];
     final hasSearchQuery = _searchController.text.trim().isNotEmpty;
 
+    final p = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: p.background,
       body: Stack(
         children: [
           SafeArea(
             bottom: false,
             child: RefreshIndicator(
-          color: AppColors.primary,
+          color: p.accent,
           onRefresh: _onRefresh,
           child: CustomScrollView(
             controller: _scrollController,
@@ -239,6 +241,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         index: 1,
                         child: HomeSearchBar(
                           controller: _searchController,
+                          hintText: context.l10n.searchJobsHint,
                           hasActiveFilters: jobsProvider.hasActiveFilters,
                           onChanged: _onHomeSearchChanged,
                           onSubmitted: (val) {
@@ -289,9 +292,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           HomeSectionHeader(
-                            title: 'Suggested Jobs',
-                            actionLabel: 'See all',
-                            onAction: widget.onSeeAllMatches,
+                            title: context.l10n.suggestedJobs,
                           ),
                           const SizedBox(height: 2),
                           SuggestedJobsDeck(
@@ -312,15 +313,43 @@ class _HomeScreenState extends State<HomeScreen> {
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.only(top: 20),
-                    child: HomeSectionHeader(
-                      title: 'Job List',
-                      actionLabel: jobsProvider.hasActiveFilters
-                          ? 'Clear filters'
-                          : null,
-                      onAction: () {
-                        _searchController.clear();
-                        jobsProvider.clearFilters();
-                      },
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        HomeSectionHeader(
+                          title: (jobsProvider.selectedSource == null ||
+                                  jobsProvider.selectedSource == 'All')
+                              ? context.l10n.t('Job List', 'បញ្ជីការងារ')
+                              : '${jobsProvider.selectedSource} ${context.l10n.t('Jobs', 'ការងារ')}',
+                          actionLabel: jobsProvider.hasActiveFilters
+                              ? context.l10n.clearFilters
+                              : context.l10n.seeAll,
+                          onAction: () {
+                            if (jobsProvider.hasActiveFilters) {
+                              _searchController.clear();
+                              jobsProvider.clearFilters();
+                            } else {
+                              Navigator.of(context).pushNamed(AppRouter.allJobs);
+                            }
+                          },
+                        ),
+                        AnimatedOpacity(
+                          opacity: jobsProvider.isLoading ? 1.0 : 0.0,
+                          duration: const Duration(milliseconds: 220),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                            child: ClipRRect(
+                              borderRadius:
+                                  const BorderRadius.all(Radius.circular(4)),
+                              child: LinearProgressIndicator(
+                                minHeight: 2.5,
+                                color: p.accent,
+                                backgroundColor: p.border,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -329,9 +358,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     hasScrollBody: false,
                     child: EmptyStateView(
                       icon: Icons.search_off_rounded,
-                      title: 'No Jobs Found',
-                      message: 'Try adjusting your search query or filters.',
-                      actionText: 'Clear Filters',
+                      title: context.l10n.noJobsFound,
+                      message: context.l10n.tryAdjustingSearch,
+                      actionText: context.l10n.clearFilters,
                       onAction: () {
                         _searchController.clear();
                         jobsProvider.clearFilters();
@@ -346,11 +375,11 @@ class _HomeScreenState extends State<HomeScreen> {
                           (jobsProvider.isLoadingMore ? 1 : 0),
                       itemBuilder: (context, index) {
                         if (index >= jobsProvider.jobs.length) {
-                          return const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 16),
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 16),
                             child: Center(
                               child: CircularProgressIndicator(
-                                color: AppColors.primary,
+                                color: p.accent,
                               ),
                             ),
                           );
@@ -358,6 +387,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         final job = jobsProvider.jobs[index];
                         final isSaved = bookmarksProvider.isBookmarked(job.id);
                         return StaggeredEntrance(
+                          key: ValueKey(
+                            '${jobsProvider.selectedSource ?? 'All'}_${job.id}',
+                          ),
                           index: index,
                           child: JobCard(
                             job: job,

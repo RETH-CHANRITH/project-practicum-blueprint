@@ -21,15 +21,21 @@ class MatchingProvider extends ChangeNotifier {
   // Getters
   List<MatchRecommendation> get recommendations => _recommendations;
   bool get isLoading => _isLoading;
+  bool get isInitialLoading => _isLoading && _recommendations.isEmpty;
+  bool get isRefreshing => _isLoading && _recommendations.isNotEmpty;
   String? get errorMessage => _errorMessage;
   double get wSkill => _wSkill;
   double get wSemantic => _wSemantic;
 
   /// Fetches personalized AI recommendation rankings from FastAPI backend.
+  /// Keeps already-loaded cards visible during background refresh so the UI
+  /// never flashes blank.
   Future<void> fetchRecommendations({
     double? wSkill,
     double? wSemantic,
+    bool force = false,
   }) async {
+    if (_isLoading && !force) return;
     if (wSkill != null) _wSkill = wSkill;
     if (wSemantic != null) _wSemantic = wSemantic;
 
@@ -38,17 +44,22 @@ class MatchingProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      _recommendations = await _matchingRepository.getRecommendations(
+      final fetched = await _matchingRepository.getRecommendations(
         wSkill: _wSkill,
         wSemantic: _wSemantic,
-        limit: 20,
+        limit: 60,
       );
+      _recommendations = fetched;
     } on UnauthorizedException {
       _errorMessage = 'Please sign in to view your personalized AI recommendations.';
     } on ApiException catch (e) {
-      _errorMessage = e.message;
+      if (_recommendations.isEmpty) {
+        _errorMessage = e.message;
+      }
     } catch (e) {
-      _errorMessage = 'Failed to generate recommendations. Please try again.';
+      if (_recommendations.isEmpty) {
+        _errorMessage = 'Failed to generate recommendations. Please try again.';
+      }
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -59,6 +70,14 @@ class MatchingProvider extends ChangeNotifier {
   Future<void> updateWeights(double wSkill, double wSemantic) async {
     _wSkill = wSkill;
     _wSemantic = wSemantic;
-    await fetchRecommendations();
+    await fetchRecommendations(force: true);
+  }
+
+  /// Clears cached recommendations upon sign-out so the next account starts fresh.
+  void clear() {
+    _recommendations = [];
+    _errorMessage = null;
+    _isLoading = false;
+    notifyListeners();
   }
 }

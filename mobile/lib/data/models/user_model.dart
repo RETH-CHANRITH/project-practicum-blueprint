@@ -47,6 +47,7 @@ class ProfileModel {
   final String preferredRole;
   final String preferredLocation;
   final double? expectedSalary;
+  final String? avatarUrl;
   final List<String> skills;
   final String? createdAt;
   final String? updatedAt;
@@ -60,6 +61,7 @@ class ProfileModel {
     required this.preferredRole,
     this.preferredLocation = 'Phnom Penh',
     this.expectedSalary,
+    this.avatarUrl,
     this.skills = const [],
     this.createdAt,
     this.updatedAt,
@@ -75,6 +77,7 @@ class ProfileModel {
       preferredRole: json['preferred_role'] as String? ?? '',
       preferredLocation: json['preferred_location'] as String? ?? 'Phnom Penh',
       expectedSalary: (json['expected_salary'] as num?)?.toDouble(),
+      avatarUrl: json['avatar_url'] as String?,
       skills: (json['skills'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
@@ -91,6 +94,7 @@ class ProfileModel {
         'preferred_role': preferredRole,
         'preferred_location': preferredLocation,
         'expected_salary': expectedSalary,
+        if (avatarUrl != null) 'avatar_url': avatarUrl,
         'skills': skills,
       };
 
@@ -103,6 +107,7 @@ class ProfileModel {
     String? preferredRole,
     String? preferredLocation,
     double? expectedSalary,
+    String? avatarUrl,
     List<String>? skills,
     String? createdAt,
     String? updatedAt,
@@ -116,6 +121,7 @@ class ProfileModel {
       preferredRole: preferredRole ?? this.preferredRole,
       preferredLocation: preferredLocation ?? this.preferredLocation,
       expectedSalary: expectedSalary ?? this.expectedSalary,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
       skills: skills ?? this.skills,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,

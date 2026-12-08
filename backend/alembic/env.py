@@ -20,7 +20,10 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
+_db_url = settings.DATABASE_URL
+if _db_url.startswith("postgres://"):
+    _db_url = "postgresql://" + _db_url[len("postgres://"):]
+config.set_main_option("sqlalchemy.url", _db_url)
 target_metadata = Base.metadata
 
 # other values from the config, defined by the needs of env.py,

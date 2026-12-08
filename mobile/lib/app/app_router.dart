@@ -8,6 +8,7 @@ import '../features/auth/screens/register_screen.dart';
 import '../features/auth/screens/reset_password_screen.dart';
 import '../features/auth/screens/verify_reset_otp_screen.dart';
 import '../features/companies/screens/company_profile_screen.dart';
+import '../features/jobs/screens/all_jobs_screen.dart';
 import '../features/jobs/screens/job_detail_screen.dart';
 import '../features/navigation/screens/main_navigation_screen.dart';
 import '../features/onboarding/screens/onboarding_screen.dart';
@@ -28,6 +29,7 @@ class AppRouter {
   static const String profileSetup = '/profile-setup';
   static const String mainNav = '/main';
   static const String jobDetail = '/job-detail';
+  static const String allJobs = '/all-jobs';
   static const String companyProfile = '/company-profile';
 
   static Route<dynamic> generateRoute(RouteSettings settings) {
@@ -87,9 +89,17 @@ class AppRouter {
           settings: settings,
         );
       case jobDetail:
-        final job = settings.arguments as JobModel;
+        final rawArgs = settings.arguments;
+        final job = rawArgs is JobDetailArgs ? rawArgs.job : rawArgs as JobModel;
+        final missingSkills =
+            rawArgs is JobDetailArgs ? rawArgs.missingSkills : const <String>[];
         return AppPageRoutes.slideRightToLeft(
-          page: JobDetailScreen(job: job),
+          page: JobDetailScreen(job: job, missingSkills: missingSkills),
+          settings: settings,
+        );
+      case allJobs:
+        return AppPageRoutes.slideRightToLeft(
+          page: const AllJobsScreen(),
           settings: settings,
         );
       case companyProfile:

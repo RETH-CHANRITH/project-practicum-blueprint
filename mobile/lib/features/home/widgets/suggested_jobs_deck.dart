@@ -2,8 +2,10 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/theme/app_theme_colors.dart';
 import '../../../core/utils/job_formatters.dart';
 import '../../../data/models/job_model.dart';
 import '../../../shared/widgets/company_avatar.dart';
@@ -618,14 +620,21 @@ class _SuggestedJobCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final tags = _tags;
+    final cardTop = p.accent;
+    final cardBottom = Color.lerp(p.accent, const Color(0xFF0A1628), 0.24)!;
+    final tagFill = Colors.white.withValues(alpha: 0.18);
 
-    return GestureDetector(
+    return MediaQuery.withClampedTextScaling(
+      minScaleFactor: 0.90,
+      maxScaleFactor: 1.12,
+      child: GestureDetector(
       onTap: onViewJob,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          // Notched vibrant blue card body with matching contour shadow
+          // Notched vibrant accent card body with matching contour shadow
           Positioned(
             top: 0,
             left: 0,
@@ -633,7 +642,7 @@ class _SuggestedJobCard extends StatelessWidget {
             bottom: 20,
             child: CustomPaint(
               painter: SuggestedCardNotchShadowPainter(
-                shadowColor: AppColors.primary.withValues(alpha: 0.28),
+                shadowColor: p.accent.withValues(alpha: p.isDark ? 0.22 : 0.28),
                 blurSigma: 12,
                 offset: const Offset(0, 8),
               ),
@@ -641,14 +650,11 @@ class _SuggestedJobCard extends StatelessWidget {
                 clipper: const SuggestedCardNotchClipper(),
                 child: Container(
                   padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
-                      colors: [
-                        Color(0xFF0072FF),
-                        Color(0xFF0058E6),
-                      ],
+                      colors: [cardTop, cardBottom],
                     ),
                   ),
                   child: Column(
@@ -750,7 +756,7 @@ class _SuggestedJobCard extends StatelessWidget {
                                   vertical: 5,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF1F87FF),
+                                  color: tagFill,
                                   borderRadius: BorderRadius.circular(10),
                                 ),
                                 child: Text(
@@ -778,7 +784,7 @@ class _SuggestedJobCard extends StatelessWidget {
                               child: Text(
                                 _hasDisclosedSalary
                                     ? job.formattedSalary
-                                    : 'Salary Negotiable',
+                                    : context.l10n.salaryNegotiable,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: AppTextStyles.h3.copyWith(
@@ -807,7 +813,7 @@ class _SuggestedJobCard extends StatelessWidget {
               ),
             ),
           ),
-          // Floating white `View Job` pill nested inside the bottom-right cutout
+          // Floating `View Job` pill nested inside the bottom-right cutout
           if (viewJobPillOpacity > 0.01)
             Positioned(
               right: 40,
@@ -822,12 +828,12 @@ class _SuggestedJobCard extends StatelessWidget {
                   child: Container(
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: p.surface,
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFFE6EDF7)),
+                      border: Border.all(color: p.border),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFF0F172A).withValues(alpha: 0.12),
+                          color: p.shadowColor,
                           blurRadius: 14,
                           offset: const Offset(0, 6),
                         ),
@@ -837,18 +843,18 @@ class _SuggestedJobCard extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          'View Job',
+                          context.l10n.viewJob,
                           style: AppTextStyles.bodyMedium.copyWith(
                             fontSize: 13,
                             fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary,
+                            color: p.textPrimary,
                           ),
                         ),
                         const SizedBox(width: 4),
-                        const Icon(
+                        Icon(
                           Icons.north_east_rounded,
                           size: 15,
-                          color: AppColors.textPrimary,
+                          color: p.textPrimary,
                         ),
                       ],
                     ),
@@ -858,6 +864,7 @@ class _SuggestedJobCard extends StatelessWidget {
             ),
         ],
       ),
+    ),
     );
   }
 }

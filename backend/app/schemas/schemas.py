@@ -183,6 +183,17 @@ class ResetPasswordResponse(BaseModel):
     message: str
 
 
+class ChangePasswordRequest(BaseModel):
+    current_password: Optional[str] = Field(None, description="Current password (required for local accounts)")
+    new_password: str = Field(..., min_length=8, description="New password (minimum 8 characters)")
+
+
+class UpdateContactRequest(BaseModel):
+    email: Optional[EmailStr] = Field(None, description="Updated email address")
+    phone_number: Optional[str] = Field(None, description="Updated phone number (e.g. +85512345678)")
+    current_password: Optional[str] = Field(None, description="Current password to confirm contact change")
+
+
 # ---------------------------------------------------------
 # Profile & Skills Schemas (EP-04, EP-05)
 # ---------------------------------------------------------
@@ -193,6 +204,11 @@ class ProfileBase(BaseModel):
     preferred_role: str
     preferred_location: str = "Phnom Penh"
     expected_salary: Optional[float] = None
+    avatar_url: Optional[str] = None
+
+class ProfileAvatarUploadRequest(BaseModel):
+    image_base64: str = Field(..., min_length=16, description="Base64-encoded PNG/JPEG/WEBP image")
+    content_type: str = Field(default="image/jpeg", description="MIME type of uploaded avatar")
 
 class ProfileUpdateRequest(ProfileBase):
     skills: List[str] = []

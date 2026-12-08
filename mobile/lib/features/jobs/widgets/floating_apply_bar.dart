@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/theme/app_theme_colors.dart';
 import '../../../shared/widgets/press_scale.dart';
 
 /// Clean centered floating `Apply Now` CTA over a soft top-to-bottom fade
@@ -17,6 +18,7 @@ class FloatingApplyBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Stack(
       alignment: Alignment.bottomCenter,
       children: [
@@ -29,9 +31,9 @@ class FloatingApplyBar extends StatelessWidget {
                   end: Alignment.bottomCenter,
                   stops: const [0.0, 0.52, 1.0],
                   colors: [
-                    AppColors.background.withValues(alpha: 0.0),
-                    AppColors.background.withValues(alpha: 0.86),
-                    AppColors.background,
+                    p.background.withValues(alpha: 0.0),
+                    p.background.withValues(alpha: 0.88),
+                    p.background,
                   ],
                 ),
               ),
@@ -66,21 +68,24 @@ class FloatingApplyBar extends StatelessWidget {
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(18),
-                      gradient: const LinearGradient(
+                      gradient: LinearGradient(
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
-                        colors: [Color(0xFF0072FF), Color(0xFF1A8CFF)],
+                        colors: [
+                          p.accent,
+                          Color.lerp(p.accent, Colors.white, 0.16)!,
+                        ],
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: AppColors.primary.withValues(alpha: 0.32),
+                          color: p.accent.withValues(alpha: 0.32),
                           blurRadius: 20,
                           offset: const Offset(0, 8),
                         ),
                       ],
                     ),
                     child: Text(
-                      label,
+                      label == 'Apply Now' ? context.l10n.applyNow : label,
                       style: AppTextStyles.bodyMedium.copyWith(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,

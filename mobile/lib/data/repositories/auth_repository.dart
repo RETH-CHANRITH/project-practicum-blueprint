@@ -200,6 +200,51 @@ class AuthRepository {
         'Password reset successfully. You can now log in.';
   }
 
+  /// Authenticated password change for a signed-in user.
+  Future<String> changePassword({
+    String? currentPassword,
+    required String newPassword,
+  }) async {
+    final response = await _apiClient.post(
+      '/auth/password/change',
+      body: {
+        if (currentPassword != null && currentPassword.isNotEmpty)
+          'current_password': currentPassword,
+        'new_password': newPassword,
+      },
+      requiresAuth: true,
+    ) as Map<String, dynamic>;
+
+    return response['message'] as String? ?? 'Password updated successfully.';
+  }
+
+  /// Authenticated email and/or phone number update for a signed-in user.
+  Future<UserModel> updateContact({
+    String? email,
+    String? phoneNumber,
+    String? currentPassword,
+  }) async {
+    final cleanEmail = email?.trim();
+    final cleanPhone = phoneNumber?.trim();
+    final response = await _apiClient.put(
+      '/auth/contact',
+      body: {
+        if (cleanEmail != null && cleanEmail.isNotEmpty) 'email': cleanEmail,
+        if (cleanPhone != null && cleanPhone.isNotEmpty)
+          'phone_number': cleanPhone,
+        if (currentPassword != null && currentPassword.isNotEmpty)
+          'current_password': currentPassword,
+      },
+      requiresAuth: true,
+    ) as Map<String, dynamic>;
+
+    final updated = UserModel.fromJson(response);
+    if (updated.email.isNotEmpty) {
+      await _storageService.saveUserEmail(updated.email);
+    }
+    return updated;
+  }
+
   /// Clears stored JWT session credentials and third-party SDK caches.
   Future<void> logout() async {
     await _socialOAuthService.signOutAll();
@@ -210,6 +255,16 @@ class AuthRepository {
   Future<bool> hasValidSession() async {
     final token = await _storageService.getToken();
     return token != null && token.isNotEmpty;
+  }
+
+  /// Retrieves the live authenticated user account (email, phone, role).
+  Future<UserModel> getCurrentUser() async {
+    final response = await _apiClient.get('/auth/me', requiresAuth: true);
+    final user = UserModel.fromJson(response as Map<String, dynamic>);
+    if (user.email.isNotEmpty) {
+      await _storageService.saveUserEmail(user.email);
+    }
+    return user;
   }
 
   /// Retrieves the candidate profile.
@@ -223,6 +278,31 @@ class AuthRepository {
     final response = await _apiClient.put(
       '/profile',
       body: profile.toJson(),
+      requiresAuth: true,
+    );
+    return ProfileModel.fromJson(response as Map<String, dynamic>);
+  }
+
+  /// Uploads a new profile avatar image (base64 JPEG/PNG/WEBP) in real time.
+  Future<ProfileModel> uploadAvatar({
+    required String imageBase64,
+    String contentType = 'image/jpeg',
+  }) async {
+    final response = await _apiClient.post(
+      '/profile/avatar',
+      body: {
+        'image_base64': imageBase64,
+        'content_type': contentType,
+      },
+      requiresAuth: true,
+    );
+    return ProfileModel.fromJson(response as Map<String, dynamic>);
+  }
+
+  /// Removes the candidate's custom avatar photo and reverts to initials.
+  Future<ProfileModel> removeAvatar() async {
+    final response = await _apiClient.delete(
+      '/profile/avatar',
       requiresAuth: true,
     );
     return ProfileModel.fromJson(response as Map<String, dynamic>);

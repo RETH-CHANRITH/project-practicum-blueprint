@@ -6,7 +6,11 @@ import '../features/auth/providers/auth_provider.dart';
 import '../features/bookmarks/providers/bookmarks_provider.dart';
 import '../features/home/providers/jobs_provider.dart';
 import '../features/home/providers/location_provider.dart';
+import '../features/matching/providers/ai_chat_provider.dart';
 import '../features/matching/providers/matching_provider.dart';
+import '../features/profile/providers/apply_history_provider.dart';
+import '../features/profile/providers/preferences_provider.dart';
+import '../shared/widgets/theme_reveal_overlay.dart';
 import 'app_router.dart';
 
 /// Root Application Widget configuring global providers and routing.
@@ -21,14 +25,41 @@ class JobMatchApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => JobsProvider()),
         ChangeNotifierProvider(create: (_) => LocationProvider()),
         ChangeNotifierProvider(create: (_) => MatchingProvider()),
+        ChangeNotifierProvider(create: (_) => AiChatProvider()),
         ChangeNotifierProvider(create: (_) => BookmarksProvider()),
+        ChangeNotifierProvider(create: (_) => ApplyHistoryProvider()),
+        ChangeNotifierProvider(create: (_) => PreferencesProvider()..load()),
       ],
-      child: MaterialApp(
-        title: AppConfig.appName,
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.lightTheme,
-        initialRoute: AppRouter.splash,
-        onGenerateRoute: AppRouter.generateRoute,
+      child: Consumer<PreferencesProvider>(
+        builder: (context, prefs, _) => MaterialApp(
+          title: AppConfig.appName,
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light(prefs.accentColor),
+          darkTheme: AppTheme.dark(prefs.accentColor),
+          themeMode: prefs.themeMode,
+          themeAnimationDuration: Duration.zero,
+          builder: (context, child) {
+            final mq = MediaQuery.of(context);
+            return TweenAnimationBuilder<double>(
+              tween: Tween<double>(end: prefs.textScale),
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              builder: (context, animatedScale, innerChild) {
+                return MediaQuery(
+                  data: mq.copyWith(
+                    textScaler: TextScaler.linear(animatedScale),
+                  ),
+                  child: innerChild!,
+                );
+              },
+              child: ThemeRevealOverlay(
+                child: child ?? const SizedBox.shrink(),
+              ),
+            );
+          },
+          initialRoute: AppRouter.splash,
+          onGenerateRoute: AppRouter.generateRoute,
+        ),
       ),
     );
   }

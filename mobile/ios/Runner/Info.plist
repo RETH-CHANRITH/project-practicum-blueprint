@@ -90,6 +90,10 @@
 			</array>
 		</dict>
 	</dict>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>JobMatch uses your photo library so you can choose a profile picture.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>JobMatch uses your camera so you can take a profile picture.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>

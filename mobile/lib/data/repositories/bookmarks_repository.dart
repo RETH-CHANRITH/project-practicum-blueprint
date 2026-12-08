@@ -8,7 +8,7 @@ class BookmarksRepository {
   BookmarksRepository({ApiClient? apiClient})
       : _apiClient = apiClient ?? ApiClient();
 
-  /// Retrieves list of jobs bookmarked by the current authenticated user.
+  /// Retrieves list of jobs bookmarked by the current authenticated user.flutter
   Future<List<JobModel>> getBookmarks() async {
     final response = await _apiClient.get(
       '/saved-jobs',

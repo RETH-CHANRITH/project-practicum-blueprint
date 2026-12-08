@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/theme/app_theme_colors.dart';
 import '../../../shared/widgets/press_scale.dart';
 import '../utils/source_attribution_helper.dart';
 
@@ -51,38 +52,40 @@ class JobContactCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final rows = <Widget>[];
 
     void addRow(Widget row) {
       if (rows.isNotEmpty) {
         rows.add(
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 10),
-            child: Divider(height: 1, color: Color(0xFFF0F4FA)),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Divider(height: 1, color: p.divider),
           ),
         );
       }
       rows.add(row);
     }
 
+    final l10n = context.l10n;
     if (deadline != null && deadline!.isNotEmpty) {
       addRow(_InfoRow(
         icon: Icons.event_outlined,
-        label: 'Deadline',
+        label: l10n.t('Deadline', 'ថ្ងៃផុតកំណត់'),
         value: deadline!,
       ));
     }
     if (schedule != null && schedule!.isNotEmpty) {
       addRow(_InfoRow(
         icon: Icons.schedule_rounded,
-        label: 'Working Schedule',
+        label: l10n.t('Working Schedule', 'ម៉ោងធ្វើការ'),
         value: schedule!,
       ));
     }
     if (email != null && email!.isNotEmpty) {
       addRow(_InfoRow(
         icon: Icons.mail_outline_rounded,
-        label: 'Email',
+        label: l10n.t('Email', 'អ៊ីមែល'),
         value: email!,
         isLink: true,
         onTap: () => _launchUri(context, Uri(scheme: 'mailto', path: email!)),
@@ -92,7 +95,7 @@ class JobContactCard extends StatelessWidget {
       final cleanTel = phone!.replaceAll(RegExp(r'[\s\-]'), '');
       addRow(_InfoRow(
         icon: Icons.call_outlined,
-        label: 'Phone',
+        label: l10n.t('Phone', 'ទូរស័ព្ទ'),
         value: phone!,
         isLink: true,
         onTap: () => _launchUri(context, Uri(scheme: 'tel', path: cleanTel)),
@@ -114,7 +117,7 @@ class JobContactCard extends StatelessWidget {
       final host = Uri.tryParse(cleanUrl)?.host.replaceFirst('www.', '') ?? cleanUrl;
       addRow(_InfoRow(
         icon: Icons.language_rounded,
-        label: 'Company Website',
+        label: l10n.t('Company Website', 'គេហទំព័រក្រុមហ៊ុន'),
         value: host.isNotEmpty ? host : cleanUrl,
         isLink: true,
         onTap: () => _launchUri(context, Uri.parse(cleanUrl)),
@@ -130,7 +133,7 @@ class JobContactCard extends StatelessWidget {
     if (primaryLink != null) {
       addRow(_InfoRow(
         icon: Icons.open_in_new_rounded,
-        label: 'Application Portal',
+        label: l10n.t('Application Portal', 'តំណភ្ជាប់ដាក់ពាក្យ'),
         value: _friendlyPortalLabel(primaryLink),
         isLink: true,
         onTap: () => _launchUri(context, Uri.parse(primaryLink)),
@@ -145,7 +148,7 @@ class JobContactCard extends StatelessWidget {
       );
       addRow(_InfoRow(
         icon: Icons.verified_outlined,
-        label: 'Original Source',
+        label: l10n.t('Original Source', 'ប្រភពដើម'),
         value: creditLabel,
         isLink: true,
         onTap: () => _launchUri(context, Uri.parse(cleanSourceUrl)),
@@ -158,12 +161,12 @@ class JobContactCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: p.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE8EFF7)),
+        border: Border.all(color: p.border),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.03),
+            color: p.shadowColor,
             blurRadius: 14,
             offset: const Offset(0, 5),
           ),
@@ -178,21 +181,22 @@ class JobContactCard extends StatelessWidget {
                 width: 34,
                 height: 34,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEEF5FF),
+                  color: p.accentSoft,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.contact_mail_outlined,
                   size: 18,
-                  color: AppColors.primary,
+                  color: p.accent,
                 ),
               ),
               const SizedBox(width: 10),
               Text(
-                'Application & Contact',
+                context.l10n.applicationContact,
                 style: AppTextStyles.h3.copyWith(
                   fontSize: 16.5,
                   fontWeight: FontWeight.w800,
+                  color: p.textPrimary,
                 ),
               ),
             ],
@@ -222,9 +226,10 @@ class _InfoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final content = Row(
       children: [
-        Icon(icon, size: 18, color: AppColors.textSecondary),
+        Icon(icon, size: 18, color: p.textSecondary),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -235,7 +240,7 @@ class _InfoRow extends StatelessWidget {
                 style: AppTextStyles.caption.copyWith(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w500,
-                  color: AppColors.textSecondary,
+                  color: p.textSecondary,
                 ),
               ),
               const SizedBox(height: 2),
@@ -246,17 +251,17 @@ class _InfoRow extends StatelessWidget {
                 style: AppTextStyles.body.copyWith(
                   fontSize: 13.8,
                   fontWeight: FontWeight.w700,
-                  color: isLink ? AppColors.primary : AppColors.textPrimary,
+                  color: isLink ? p.accent : p.textPrimary,
                 ),
               ),
             ],
           ),
         ),
         if (isLink)
-          const Icon(
+          Icon(
             Icons.north_east_rounded,
             size: 16,
-            color: AppColors.primary,
+            color: p.accent,
           ),
       ],
     );
