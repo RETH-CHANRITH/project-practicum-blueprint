@@ -16,7 +16,7 @@ services:
     region: singapore
     plan: standard # 2 GB RAM — recommended for FastAPI + MiniLM semantic embeddings
     rootDir: backend
-    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    buildCommand: pip install --upgrade pip && pip install --index-url https://download.pytorch.org/whl/cpu torch && pip install -r requirements.txt
     startCommand: alembic upgrade head && uvicorn main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
     disk:
@@ -73,7 +73,7 @@ services:
     plan: starter
     schedule: "0 */2 * * *" # Runs every 2 hours (only bills for ~1-2 min per run)
     rootDir: backend
-    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    buildCommand: pip install --upgrade pip && pip install --index-url https://download.pytorch.org/whl/cpu torch && pip install -r requirements.txt
     startCommand: python -m app.worker --once
     envVars:
       - key: PYTHON_VERSION
