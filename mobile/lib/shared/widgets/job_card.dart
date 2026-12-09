@@ -45,7 +45,14 @@ class JobCard extends StatelessWidget {
     final formattedArrangement = formatWorkArrangement(job.workArrangement);
     final formattedLevel = formatExperienceLevel(job.experienceLevel);
     final cleanCategory = cleanJobCategory(job.jobCategory);
-    final skillTags = job.skills.take(2).toList();
+    final shownMatchSkillsLower = {
+      ...matchedSkills.take(3).map((s) => s.trim().toLowerCase()),
+      ...missingSkills.take(3).map((s) => s.trim().toLowerCase()),
+    };
+    final skillTags = job.skills
+        .where((s) => !shownMatchSkillsLower.contains(s.trim().toLowerCase()))
+        .take(2)
+        .toList();
 
     const double notchWidth = 148.0;
     const double notchHeight = 28.0;
@@ -231,7 +238,7 @@ class JobCard extends StatelessWidget {
                       ],
                       const SizedBox(height: 16),
                       Padding(
-                        padding: const EdgeInsets.only(right: 184),
+                        padding: const EdgeInsets.only(right: 162),
                         child: Row(
                           children: [
                             Flexible(

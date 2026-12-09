@@ -40,15 +40,11 @@ class MatchRecommendation {
 
     final rawMatchScore = (json['match_score'] as num?)?.toDouble();
     final int computedScore;
-    if (!hasRequiredSkills) {
-      // Zero-skill jobs only have compressed (cosine + 1) / 2 semantic score
-      // (~0.50 = unrelated, ~0.70 = weak text overlap). Never inflate them to
-      // a 70% green match; scale honest positive cosine by semantic weight.
-      final rawCosine = ((semanticSim - 0.5) * 2.0).clamp(0.0, 1.0);
-      computedScore = (rawCosine * 0.30 * 100).round();
-    } else if (ranking > 0.0) {
+    if (ranking > 0.0) {
       computedScore =
           ranking <= 1.0 ? (ranking * 100).round() : ranking.round();
+    } else if (!hasRequiredSkills) {
+      computedScore = (semanticSim.clamp(0.0, 1.0) * 100).round();
     } else if (rawMatchScore != null && rawMatchScore > 0.0) {
       computedScore = rawMatchScore <= 1.0
           ? (rawMatchScore * 100).round()

@@ -77,6 +77,11 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.models.models import JobListing, JobSkill, Profile, ProfileSkill, Skill
 from app.api.jobs import format_job_item
+from app.services.profile_alignment import (
+    candidate_prefers_soft_skill_domain,
+    compute_profile_alignment,
+    is_generic_soft_skill,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -611,6 +616,9 @@ def compute_ai_recommendations(
     candidate_skills_normalized: set[str] = {
         normalize_skill(s) for s in candidate_skills_lower
     }
+    prefers_soft_domain = candidate_prefers_soft_skill_domain(
+        candidate_profile, candidate_skill_names
+    )
 
     # ── 3. Fetch all active job listings (eager-load skills & company_ref to prevent N+1) ──
     active_jobs: List[JobListing] = (
@@ -637,6 +645,23 @@ def compute_ai_recommendations(
         job_skills_lower: set[str] = {s.strip().lower() for s in job_skill_names_raw}
         has_job_skills = bool(job_skills_lower)
 
+        # Strict per-user profile alignment (role/domain, location, experience level)
+        profile_score, role_score = compute_profile_alignment(
+            candidate_profile, candidate_skill_names, job
+        )
+
+        def _calibrate_semantic(raw_sem: float) -> float:
+            if model is None or raw_sem <= 0.0:
+                return 0.0
+            # Undo (cos+1)/2 inflation so unrelated text does not sit at 0.70+
+            honest_cos = max(0.0, min(1.0, (raw_sem - 0.5) * 2.0))
+            if candidate_profile is not None:
+                blended = (0.45 * honest_cos) + (0.55 * profile_score)
+                if role_score < 0.40:
+                    blended *= (0.35 + 0.65 * role_score)
+                return max(0.0, min(1.0, blended))
+            return raw_sem
+
         # ── Zero-skill jobs guard ──
         if not has_job_skills:
             # If min_score > 0, exclude zero-skill jobs as coverage is unknown (0.0)
@@ -644,9 +669,10 @@ def compute_ai_recommendations(
                 continue
 
             job_text = _build_job_text(job)
-            semantic = _compute_semantic_similarity(
+            raw_semantic = _compute_semantic_similarity(
                 candidate_text, job_text, candidate_emb=candidate_emb, job_id=job.id
             )
+            semantic = _calibrate_semantic(raw_semantic)
             # Rank by semantic similarity only (if w_semantic > 0, else 0.0)
             ranking = semantic if w_semantic > 0.0 else 0.0
 
@@ -666,7 +692,29 @@ def compute_ai_recommendations(
             continue
 
         # ── Regular jobs with skills ──
+        # Deduplicate matched and missing skills while preserving order
+        matched = list(dict.fromkeys(
+            s for s in job_skill_names_raw
+            if normalize_skill(s) in candidate_skills_normalized
+        ))
+        missing = list(dict.fromkeys(
+            s for s in job_skill_names_raw
+            if normalize_skill(s) not in candidate_skills_normalized
+        ))
+
         coverage = _compute_skill_coverage(candidate_skills_lower, job_skills_lower)
+
+        # Prevent generic soft/language skills alone (e.g. "Khmer Communication")
+        # from inflating unrelated jobs to 90%+ for users with a specific role.
+        if (
+            matched
+            and not prefers_soft_domain
+            and all(is_generic_soft_skill(s) for s in matched)
+        ):
+            if role_score < 0.40:
+                coverage *= 0.25
+            elif role_score < 0.70:
+                coverage *= 0.45
 
         # Apply min_score filter
         effective_coverage_score = int(round(coverage * 100))
@@ -674,9 +722,10 @@ def compute_ai_recommendations(
             continue
 
         job_text = _build_job_text(job)
-        semantic = _compute_semantic_similarity(
+        raw_semantic = _compute_semantic_similarity(
             candidate_text, job_text, candidate_emb=candidate_emb, job_id=job.id
         )
+        semantic = _calibrate_semantic(raw_semantic)
 
         # Ranking score:
         # If candidate has no skills, rank by semantic similarity only
@@ -696,16 +745,6 @@ def compute_ai_recommendations(
 
         if min_ranking > 0.0 and ranking < min_ranking:
             continue
-
-        # Deduplicate matched and missing skills while preserving order
-        matched = list(dict.fromkeys(
-            s for s in job_skill_names_raw
-            if normalize_skill(s) in candidate_skills_normalized
-        ))
-        missing = list(dict.fromkeys(
-            s for s in job_skill_names_raw
-            if normalize_skill(s) not in candidate_skills_normalized
-        ))
 
         display_coverage = round(coverage, 4)
 
