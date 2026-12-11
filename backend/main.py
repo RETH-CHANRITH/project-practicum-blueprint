@@ -6,7 +6,6 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import text
 from app.core.config import settings
 import app.models  # ensure all SQLAlchemy models are registered
 
@@ -31,17 +30,6 @@ def _warm_embeddings_background() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Ensure avatar_url column exists on existing PostgreSQL databases
-    try:
-        from app.core.database import engine
-        if engine.dialect.name == "postgresql":
-            with engine.begin() as conn:
-                conn.execute(
-                    text("ALTER TABLE profiles ADD COLUMN IF NOT EXISTS avatar_url TEXT")
-                )
-    except Exception as exc:
-        logger.warning("avatar_url column check skipped: %s", exc)
-
     if settings.WARM_EMBEDDINGS_ON_STARTUP:
         threading.Thread(
             target=_warm_embeddings_background,

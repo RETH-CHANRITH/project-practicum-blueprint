@@ -22,7 +22,6 @@ from app.services.job_classifier import (
 )
 from app.services.job_cleaner import clean_company_name, clean_job_title
 from app.services.logo_resolver import _is_valid_http_logo, resolve_company_logo_url
-from app.services.scheduler import _execute_scrape_sync, get_scheduler_status
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -327,62 +326,8 @@ def test_logo_resolver_preserves_valid_logos_and_blocks_non_company_domains(
 # 6. scheduler.py Strict 2-Stage Orchestration Unit Tests = 10 tests
 # ─────────────────────────────────────────────────────────────────────────────
 
-def test_scheduler_status_exposes_required_keys():
-    """Verify get_scheduler_status returns all admin observability fields."""
-    st = get_scheduler_status()
-    for key in ("is_running", "current_status", "last_scraped_at", "last_run_jobs_added", "last_sources", "last_error"):
-        assert key in st
 
 
-@pytest.mark.parametrize(
-    "staged_count,processed_count,dup_count,rej_count",
-    [
-        (0, 0, 0, 0),
-        (5, 5, 0, 0),
-        (10, 6, 3, 1),
-        (25, 18, 5, 2),
-        (50, 30, 12, 8),
-        (12, 0, 10, 2),
-        (8, 1, 0, 7),
-        (100, 80, 15, 5),
-        (3, 3, 0, 0),
-    ],
-)
-def test_scheduler_execute_sync_enforces_strict_stage1_then_stage2(
-    staged_count, processed_count, dup_count, rej_count
-):
-    """Verify _execute_scrape_sync ALWAYS calls Stage 1 with process_immediately=False before Stage 2."""
-    fake_db = MagicMock()
-    call_order = []
-
-    def fake_stage1(db, process_immediately=True):
-        call_order.append(("stage1", process_immediately))
-        return {
-            "results": [
-                {"name": "JobNet", "staged_pending": staged_count, "status": "success"}
-            ]
-        }
-
-    def fake_stage2(db, limit=200):
-        call_order.append(("stage2", limit))
-        return {
-            "status": "completed",
-            "scanned": staged_count,
-            "processed": processed_count,
-            "duplicates": dup_count,
-            "rejected": rej_count,
-            "failed": 0,
-        }
-
-    with patch("app.services.scheduler.SessionLocal", return_value=fake_db), \
-         patch("app.services.scraper.scrape_all_active_sources", side_effect=fake_stage1), \
-         patch("app.services.raw_processor.process_pending_raw_jobs", side_effect=fake_stage2):
-        res = _execute_scrape_sync()
-
-    assert call_order == [("stage1", False), ("stage2", 200)]
-    assert res["status"] == "success"
-    assert res["total_new_added"] == processed_count
-    fake_db.close.assert_called_once()
 
 
 # ─────────────────────────────────────────────────────────────────────────────

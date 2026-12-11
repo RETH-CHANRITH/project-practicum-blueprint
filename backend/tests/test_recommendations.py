@@ -84,13 +84,11 @@ class TestAdminScrapeEP13:
 
         token = _login(ADMIN_EMAIL, ADMIN_PASSWORD)
         mocked_result = {
-            "status": "success",
-            "new_jobs_added": 2,
-            "duplicates_skipped": 3,
-            "total_jobs": 218,
-            "channel": "internshipscambodia",
+            "label": "Telegram",
+            "connect": {"total_staged_pending": 5, "sources": [{"source": "telegram", "error": None}]},
+            "process": {"processed": 2, "duplicates": 3, "rejected": 0, "failed": 0},
         }
-        with patch("app.api.admin.scrape_and_ingest_telegram", return_value=mocked_result) as mock_scrape:
+        with patch("app.api.admin.run_scrape", return_value=mocked_result) as mock_scrape:
             res = client.post(
                 "/api/v1/admin/scrape",
                 headers=_headers(token),
@@ -606,25 +604,56 @@ class TestThesisRecommendationHardening:
            - ranking_score must equal semantic_similarity (ranking = semantic)
            - if min_score > 0, zero-skill jobs must be excluded
         """
-        token = _login(CANDIDATE_EMAIL, CANDIDATE_PASSWORD)
-        res = client.get("/api/v1/recommendations", headers=_headers(token), params={"min_score": 0})
-        assert res.status_code == 200, res.text
-        recs = res.json()
+        from app.core.database import SessionLocal
+        from app.models.models import JobListing, JobSkill
 
-        zero_skill_items = [r for r in recs if len(r["job"]["skills"]) == 0]
-        assert len(zero_skill_items) > 0, "Expected at least one zero-skill job in test database"
+        db = SessionLocal()
+        temp_job_id = None
+        try:
+            temp = JobListing(
+                title="General IT Trainee",
+                company="ZeroSkill Test Co",
+                location="Phnom Penh",
+                experience_level="entry",
+                job_type="full_time",
+                description="General software and web development trainee role in Phnom Penh.",
+                source="Web",
+                source_url="https://example.com/zero-skill-test-job-unique",
+                is_active=True,
+                duplicate_of=None,
+            )
+            db.add(temp)
+            db.commit()
+            db.refresh(temp)
+            temp_job_id = temp.id
+            # Guard against orphaned JobSkill rows in SQLite if an earlier test reused this ID
+            db.query(JobSkill).filter(JobSkill.job_id == temp_job_id).delete()
+            db.commit()
 
-        for item in zero_skill_items:
-            assert item["required_skill_coverage"] == 0.0
-            assert item["matched_skills"] == []
-            assert item["missing_skills"] == []
-            assert math.isclose(item["ranking_score"], item["semantic_similarity"], abs_tol=1e-4)
+            token = _login(CANDIDATE_EMAIL, CANDIDATE_PASSWORD)
+            res = client.get("/api/v1/recommendations", headers=_headers(token), params={"min_score": 0})
+            assert res.status_code == 200, res.text
+            recs = res.json()
 
-        # min_score > 0 should exclude all zero-skill jobs
-        res_min = client.get("/api/v1/recommendations", headers=_headers(token), params={"min_score": 10})
-        assert res_min.status_code == 200
-        for item in res_min.json():
-            assert len(item["job"]["skills"]) > 0, "Zero-skill jobs must be excluded when min_score > 0"
+            zero_skill_items = [r for r in recs if len(r["job"]["skills"]) == 0]
+            assert len(zero_skill_items) > 0, "Expected at least one zero-skill job in test database"
+
+            for item in zero_skill_items:
+                assert item["required_skill_coverage"] == 0.0
+                assert item["matched_skills"] == []
+                assert item["missing_skills"] == []
+                assert math.isclose(item["ranking_score"], item["semantic_similarity"], abs_tol=1e-4)
+
+            # min_score > 0 should exclude all zero-skill jobs
+            res_min = client.get("/api/v1/recommendations", headers=_headers(token), params={"min_score": 10})
+            assert res_min.status_code == 200
+            for item in res_min.json():
+                assert len(item["job"]["skills"]) > 0, "Zero-skill jobs must be excluded when min_score > 0"
+        finally:
+            if temp_job_id is not None:
+                db.query(JobListing).filter(JobListing.id == temp_job_id).delete()
+                db.commit()
+            db.close()
 
     def test_candidate_with_no_skills_ranks_by_semantic_only(self):
         """

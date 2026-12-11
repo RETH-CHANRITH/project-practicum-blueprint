@@ -25,7 +25,7 @@ from app.pipeline.tools.html import extract_job_block, parse_html
 from app.pipeline.tools.http import HttpClient
 from app.pipeline.tools.jsonld import extract_job_posting_jsonld
 from app.pipeline.tools.text_rules import detect_language
-from app.services.raw_staging import compute_raw_content_hash
+from app.pipeline.tools.raw_hash import compute_raw_content_hash
 
 BASE_URL = "https://www.jobnet.com.kh"
 DEFAULT_LIST_URL = f"{BASE_URL}/jobs"
@@ -58,11 +58,12 @@ def fetch(
             soup = parse_html(resp.text)
             for a in soup.find_all("a", href=True):
                 href = a["href"].strip()
-                low = href.lower()
-                if "/job/" in low or "/jobs/" in low:
-                    abs_url = urllib.parse.urljoin(BASE_URL, href).split("#")[0]
-                    if abs_url != DEFAULT_LIST_URL and abs_url not in urls_to_fetch:
-                        urls_to_fetch.append(abs_url)
+                abs_url = urllib.parse.urljoin(BASE_URL, href).split("#")[0]
+                path = urllib.parse.urlparse(abs_url).path.lower()
+                # Match actual JobNet job detail URLs (/job/<slug>/<id> or /job/<id>),
+                # skipping nav/category/login links like /jobs/job-functions or /job-seeker/...
+                if path.startswith("/job/") and "/job-seeker/" not in path and abs_url not in urls_to_fetch:
+                    urls_to_fetch.append(abs_url)
 
     for job_url in urls_to_fetch[:max_jobs]:
         if job_url in seen:

@@ -24,7 +24,7 @@ from app.models.models import RawScrapedJob
 from app.pipeline.tools.html import parse_html
 from app.pipeline.tools.http import HttpClient
 from app.pipeline.tools.text_rules import detect_language
-from app.services.raw_staging import compute_raw_content_hash
+from app.pipeline.tools.raw_hash import compute_raw_content_hash
 
 DEFAULT_CHANNELS = (
     "internshipscambodia",

@@ -15,20 +15,48 @@ Strict module rules:
 from __future__ import annotations
 
 from datetime import datetime
+import re
 from typing import Iterable, Iterator, List, Optional, Set
 import urllib.parse
+import xml.etree.ElementTree as ET
 
 from app.models.models import RawScrapedJob
 from app.pipeline.tools.html import extract_job_block, parse_html
 from app.pipeline.tools.http import HttpClient
 from app.pipeline.tools.jsonld import extract_job_posting_jsonld
 from app.pipeline.tools.text_rules import detect_language
-from app.services.raw_staging import compute_raw_content_hash
+from app.pipeline.tools.raw_hash import compute_raw_content_hash
 
 BASE_URL = "https://www.bongthom.com"
-DEFAULT_LIST_URL = f"{BASE_URL}/job_list.html"
+# BongThom's job_list.html is JS-rendered; its official RSS feed publishes live job_detail URLs.
+DEFAULT_LIST_URL = f"{BASE_URL}/rss.xml"
 
 client = HttpClient(delay=3.0, proxy=False)
+
+
+def _extract_links_from_listing(body: str) -> List[str]:
+    """Extract job_detail URLs from BongThom's RSS feed (or an HTML list page)."""
+    links: List[str] = []
+    text = (body or "").lstrip()
+    if text.startswith("<?xml") or "<rss" in text[:400].lower():
+        try:
+            root = ET.fromstring(text)
+            for item in root.findall(".//item/link"):
+                href = (item.text or "").strip()
+                if href and "job_detail" in href.lower() and href not in links:
+                    links.append(href.split("#")[0])
+            if links:
+                return links
+        except ET.ParseError:
+            pass
+    soup = parse_html(body)
+    for a in soup.find_all("a", href=True):
+        href = a["href"].strip()
+        if "job_detail" in href.lower() or "/jobs/" in href.lower():
+            abs_url = urllib.parse.urljoin(BASE_URL, href).split("#")[0]
+            if abs_url not in links:
+                links.append(abs_url)
+    return links
 
 
 def fetch(
@@ -53,13 +81,9 @@ def fetch(
                 if resp.stopped_by_rate_limit:
                     return
                 continue
-            soup = parse_html(resp.text)
-            for a in soup.find_all("a", href=True):
-                href = a["href"].strip()
-                if "job_detail" in href.lower() or "/jobs/" in href.lower():
-                    abs_url = urllib.parse.urljoin(BASE_URL, href).split("#")[0]
-                    if abs_url not in urls_to_fetch:
-                        urls_to_fetch.append(abs_url)
+            for abs_url in _extract_links_from_listing(resp.text):
+                if abs_url not in urls_to_fetch:
+                    urls_to_fetch.append(abs_url)
 
     for job_url in urls_to_fetch[:max_jobs]:
         if job_url in seen:
@@ -74,6 +98,8 @@ def fetch(
         block_html, visible_text = extract_job_block(soup)
         if not visible_text:
             continue
+        h1_el = soup.find("h1")
+        page_heading = h1_el.get_text(" ", strip=True) if h1_el else None
         final_url = resp.final_url or job_url
         yield RawScrapedJob(
             source_platform="bongthom",
@@ -86,6 +112,7 @@ def fetch(
                 "format": "html",
                 "html": block_html,
                 "json_ld": json_ld,
+                "heading": page_heading,
                 "url": final_url,
             },
             content_hash=compute_raw_content_hash("bongthom", final_url, final_url, visible_text),

@@ -17,7 +17,7 @@ Usage:
     # Re-run improved rules on existing raw_scraped_jobs without scraping again
     python -m app.worker --rerun
 
-    # Run continuously every SCRAPER_INTERVAL_MINUTES (default 120 min / 2 hours)
+    # Run continuously every SCRAPER_INTERVAL_MINUTES (default 15 min)
     python -m app.worker
 """
 
@@ -33,11 +33,11 @@ from typing import Any, Dict, List, Optional
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.pipeline.run import connect_all, process_pending, reset_to_pending
-from app.pipeline.sources import bongthom, jobnet, telegram
+from app.pipeline.sources import bongthom, jobnet, linkedin, telegram, web
 
 # Plug-in registry: to add a new source, add its folder in `app/pipeline/sources/`
 # and add one entry here. Shared pipeline stages never change.
-SOURCES = [telegram, bongthom, jobnet]
+SOURCES = [telegram, bongthom, jobnet, web, linkedin]
 
 logger = logging.getLogger("app.worker")
 
@@ -75,7 +75,14 @@ def run_worker_cycle(
 
         staged_summary: Dict[str, Any] = {"sources": [], "total_staged_pending": 0}
         if not skip_scrape and not rerun:
-            staged_summary = connect_all(db, selected_sources)
+            from app.services.scrape_service import load_dynamic_fetch_kwargs
+
+            dyn_kwargs = load_dynamic_fetch_kwargs(db)
+            staged_summary = (
+                connect_all(db, selected_sources, fetch_kwargs=dyn_kwargs)
+                if dyn_kwargs
+                else connect_all(db, selected_sources)
+            )
 
         proc_res = process_pending(
             db,

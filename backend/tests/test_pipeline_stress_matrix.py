@@ -33,7 +33,7 @@ from app.services.job_cleaner import (
     is_non_job_post,
 )
 from app.services.matching_engine import normalize_skill
-from app.services.raw_staging import (
+from app.pipeline.tools.raw_hash import (
     ALLOWED_PLATFORMS,
     compute_raw_content_hash,
     normalize_source_platform,

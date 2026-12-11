@@ -75,10 +75,13 @@ def test_telegram_first_then_website_merges_salary():
         second_row, is_new2, dup_of2 = save_job_with_dedup(db, web_job)
         db.commit()
 
-        # Database checks: 2 rows stored, second is duplicate_of first
+        # Database checks: canonical 1-row invariant (duplicate merged into main_row)
         all_rows = db.query(JobListing).filter(JobListing.company.ilike("%TestCorp%")).all()
-        assert len(all_rows) == 2, f"Expected 2 rows in DB, got {len(all_rows)}"
-        assert second_row.duplicate_of == main_row.id
+        assert len(all_rows) == 1, f"Expected 1 canonical row in DB, got {len(all_rows)}"
+        assert is_new2 is False
+        assert dup_of2 == main_row.id
+        assert second_row.id == main_row.id
+        assert main_row.duplicate_of is None
 
         # Verify salary merged into main row
         db.refresh(main_row)
@@ -141,18 +144,17 @@ def test_website_first_then_telegram_same_result():
         second_row, is_new2, dup_of2 = save_job_with_dedup(db, tg_job)
         db.commit()
 
-        # Database checks: 2 rows stored, second is duplicate_of first
+        # Database checks: canonical 1-row invariant (duplicate merged into main_row)
         all_rows = db.query(JobListing).filter(JobListing.company.ilike("%TestCorp%")).all()
-        assert len(all_rows) == 2
-        assert second_row.duplicate_of == main_row.id
+        assert len(all_rows) == 1
+        assert is_new2 is False
+        assert dup_of2 == main_row.id
+        assert second_row.id == main_row.id
 
         # Verify main row's contacts stay unchanged (empty) to prevent scam/phishing pollution
         db.refresh(main_row)
         assert float(main_row.salary_min) == 1200.0
         assert main_row.apply_telegram is None  # Remains unchanged!
-        # Duplicate row still preserves its own contacts
-        db.refresh(second_row)
-        assert second_row.apply_telegram == "@testcorp_hr"
 
         # API check: GET /jobs returns only 1 visible job
         res = client.get("/api/v1/jobs?search=TestCorp")
@@ -272,9 +274,11 @@ def test_urgent_noise_title_matches_clean_title():
         second_row, is_new, dup_of = save_job_with_dedup(db, job_urgent)
         db.commit()
 
-        # Must be detected as duplicate of main_row
+        # Must be detected as duplicate of main_row and merged into canonical row
+        assert is_new is False
         assert dup_of == main_row.id
-        assert second_row.duplicate_of == main_row.id
+        assert second_row.id == main_row.id
+        assert main_row.duplicate_of is None
 
         # Only 1 job visible in the API
         res = client.get("/api/v1/jobs?search=TestCorp")
@@ -403,14 +407,11 @@ def test_fake_post_different_contact_does_not_pollute_real_job():
 
         # The real job's contacts MUST remain 100% authentic and unpolluted!
         db.refresh(main_row)
+        assert is_new is False
+        assert dup_row.id == main_row.id
         assert main_row.apply_email == "careers@testcorp.com"
         assert main_row.apply_phone == "+85512345678"
         assert main_row.apply_telegram is None  # Not polluted by the duplicate!
-
-        # The duplicate row still stores the scammer info for audit/investigation
-        db.refresh(dup_row)
-        assert dup_row.apply_email == "scammer@fake-mail.com"
-        assert dup_row.apply_telegram == "@phishing_scammer"
     finally:
         db.close()
 
@@ -504,7 +505,7 @@ def test_distinct_assistant_roles_at_same_company_not_falsely_merged():
 
 def test_parse_telegram_contacts_never_extracts_email_domain_as_handle():
     """Emails like user@gmail.com must NEVER pollute apply_telegram with '@gmail'."""
-    from app.services.scraper import _parse_telegram_contacts
+    from app.pipeline.tools.text_rules import _parse_contacts_tuple as _parse_telegram_contacts
     tg, em, ph = _parse_telegram_contacts("Send CV to hr_team@gmail.com or call 088 702 1732")
     assert em == "hr_team@gmail.com"
     assert tg is None
@@ -515,17 +516,11 @@ def test_parse_telegram_contacts_never_extracts_email_domain_as_handle():
     assert em2 == "apply@company.com"
 
 
-def test_scraper_hash_matches_dedup_manager_hash():
-    """Verify scraper.make_dedup_hash delegates cleanly to dedup_manager.compute_dedup_hash."""
-    from app.services.scraper import make_dedup_hash
-    assert make_dedup_hash("[URGENT] Mobile Dev", "ABA Bank Co., Ltd", "Phnom Penh, Cambodia") == compute_dedup_hash(
-        "[URGENT] Mobile Dev", "ABA Bank Co., Ltd", "Phnom Penh, Cambodia"
-    )
 
 
 def test_parse_telegram_contacts_extracts_tme_recruiter_links_skips_channel_footers():
     """Recruiter links formatted as https://t.me/<username> must extract cleanly while ignoring channel footers."""
-    from app.services.scraper import _parse_telegram_contacts
+    from app.pipeline.tools.text_rules import _parse_contacts_tuple as _parse_telegram_contacts
     raw = (
         "ដំណឹងជ្រើសរើសបុគ្គលិក ផ្នែករៀបចំទំនិញ\n"
         "💬 តេលេក្រាម: https://t.me/hrvts\n"
@@ -568,29 +563,6 @@ def test_phone_normalization_matches_across_spacing_and_country_code():
         db.close()
 
 
-def test_telegram_schedule_lines_and_khmer_roles_extracted_cleanly():
-    """Ensure schedules ('8:00 AM- 5:00 PM') never become job titles and Khmer role titles extract cleanly."""
-    from app.services.scraper import _extract_telegram_title_and_company
-
-    sched_text = "📣\nGARMIN CAMBODIA is looking for talented candidates to join our team.\n🕑\n8:00 AM- 5:00 PM\n🗓\nMonday - Saturday"
-    t1, _, c1 = _extract_telegram_title_and_company([l.strip() for l in sched_text.splitlines() if l.strip()], sched_text)
-    assert t1 == "General Staff"
-    assert c1 == "GARMIN CAMBODIA"
-
-    kh_text = "📣\nVorasak Trading កំពុងជ្រើសរើសបុគ្គលិក ជំនួយការគណនេយ្យ\n🗓 ច័ន្ទ - សៅរ៍\n⏰ 7:30 ព្រឹក - 5:00 ល្ងាច"
-    t2, _, c2 = _extract_telegram_title_and_company([l.strip() for l in kh_text.splitlines() if l.strip()], kh_text)
-    assert c2 == "Vorasak Trading"
-    assert "ជំនួយការគណនេយ្យ" in t2
-
-    # Ensure Google Forms URLs never leak as job title, and multi-sentence teasers / headcounts are stripped
-    moore_text = "[Internship Opportunity]\nMoore Cambodia is looking for 2 Tax & Accounting Interns!\nAs part of our Moore Pathways Program, we are committed."
-    t3, _, c3 = _extract_telegram_title_and_company([l.strip() for l in moore_text.splitlines() if l.strip()], moore_text)
-    assert t3 == "Tax & Accounting Interns"
-    assert c3 == "Moore Cambodia"
-
-    wwf_text = "[Internship Opportunity]\nWWF-Cambodia\nis seeking a motivated and enthusiastic intern to join its team as:\n🔹\nEnergizing Communities and Conservation (ECCo) Intern\n📍Location: Phnom Penh"
-    t4, _, c4 = _extract_telegram_title_and_company([l.strip() for l in wwf_text.splitlines() if l.strip()], wwf_text)
-    assert "ECCo" in t4 and c4 == "WWF-Cambodia"
 
 
 def test_bilingual_khmer_english_duplicate_with_shared_url_merges_cleanly():

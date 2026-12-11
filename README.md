@@ -17,9 +17,9 @@ Update this section whenever you work on a phase. Your advisor reads it to follo
 
 | | |
 |---|---|
-| Now working on | Phase 6 — Flutter Client & Integration (Strict 2-stage Bronze→Gold `raw_scraped_jobs` → `job_listings` ETL pipeline with DB `CHECK` invariants & `EP-29`/`EP-30`; Multi-source scraping for Telegram, BongThom/Web & LinkedIn + modular Decodo Web Data API client `decodo_client.py` for allowlisted job portals + authorized LinkedIn client `linkedin_client.py`; 5,273 automated backend tests passing; Redesigned Home Screen SCR-03, Explore Jobs, Job Detail SCR-04, 5-tab capsule Nav Bar, 4-step Profile Wizard, Forgot Password EP-26–EP-28; Social OAuth: Google ✅ Facebook ✅ Telegram 🔲) |
+| Now working on | Phase 6 — Flutter Client & Integration (Unified 4-stage re-runnable pipeline `app/pipeline/` Connect → Parse → Normalize & Link → Dedup & Save with standalone worker `python -m app.worker` (15-min interval) and plug-in sources: Telegram, BongThom, JobNet, generic Web & authorized LinkedIn; legacy `scraper.py`/`raw_processor.py`/`raw_staging.py`/`scheduler.py` removed; Alembic-only schema & isolated `pytest` DB; 5,272 automated backend tests passing; Redesigned Home Screen SCR-03, Explore Jobs, Job Detail SCR-04, 5-tab capsule Nav Bar, 4-step Profile Wizard, Forgot Password EP-26–EP-28; Social OAuth: Google ✅ Facebook ✅ Telegram 🔲) |
 | Blockers | None |
-| Last updated | 2026-12-05 |
+| Last updated | 2026-12-11 |
 
 | Phase | Planned due | Status | Submitted on |
 |---|---|---|---|

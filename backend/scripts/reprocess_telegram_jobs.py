@@ -1,8 +1,9 @@
 """
 backend/scripts/reprocess_telegram_jobs.py
 ==========================================
-Reprocesses pending or failed rows in the unified `raw_scraped_jobs` table
-through Stage 2 (`raw_processor.py`) into clean `job_listings`.
+Reprocesses pending or failed rows in `raw_scraped_jobs` through the shared
+pipeline (parse -> normalize/link -> dedup/save) without scraping again.
+Equivalent to: `python -m app.worker --process-only` after resetting failed rows.
 """
 
 from __future__ import annotations
@@ -14,24 +15,21 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app.core.database import SessionLocal
 from app.models.models import RawScrapedJob
-from app.services.raw_processor import process_pending_raw_jobs
+from app.pipeline.run import process_pending
+from app.worker import SOURCES
 
 
 def main() -> None:
     db = SessionLocal()
     try:
-        # Reset any failed rows back to pending for a clean retry
         reset_count = (
             db.query(RawScrapedJob)
             .filter(RawScrapedJob.processing_status == "failed")
-            .update(
-                {"processing_status": "pending", "rejection_reason": None},
-                synchronize_session=False,
-            )
+            .update({"processing_status": "pending", "rejection_reason": None}, synchronize_session=False)
         )
         db.commit()
-        res = process_pending_raw_jobs(db, limit=500)
-        print(f"Reset failed rows: {reset_count} | Stage 2 result: {res}")
+        res = process_pending(db, sources=SOURCES, limit=500)
+        print(f"Reset failed rows: {reset_count} | Pipeline result: {res}")
     finally:
         db.close()
 

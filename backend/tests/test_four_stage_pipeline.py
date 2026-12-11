@@ -107,7 +107,9 @@ JOBNET_NO_DATE_NO_LOCATION_HTML = """
 
 
 def test_sources_registry_contains_three_core_plugins():
-    assert SOURCES == [telegram, bongthom, jobnet]
+    from app.pipeline.sources import linkedin, web
+
+    assert SOURCES == [telegram, bongthom, jobnet, web, linkedin]
 
 
 @pytest.mark.parametrize("status_code", [429, 503])

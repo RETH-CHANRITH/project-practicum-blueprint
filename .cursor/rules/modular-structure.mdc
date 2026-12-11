@@ -27,7 +27,10 @@ Always keep responsibilities strictly separated into their dedicated folders and
 - `app/models/` — SQLAlchemy ORM tables.
 - `app/schemas/` — Pydantic request/response contracts.
 - `app/api/` — Route handlers only (thin HTTP layer).
-- `app/services/` — Business logic, scrapers, deduplication, classification, and AI matching (one focused service file per integration/client, e.g., `decodo_client.py`, `linkedin_client.py`).
+- `app/services/` — Business logic, deduplication, classification, and AI matching (one focused service file per integration/client, e.g., `decodo_client.py`, `linkedin_client.py`).
+- `app/pipeline/` — The re-runnable ingest pipeline (connect → parse → normalize/link → dedup/save). `run.py` orchestrates; shared stages (`normalize.py`, `link.py`, `dedup.py`, `save.py`, `parsed_post.py`) never name a source; `tools/` holds shared fetch/parse helpers; `sources/<name>/` holds one plug-in per source with only `fetch.py` and `parse.py` (never touches the DB).
+- `app/worker.py` — Standalone scraping worker (`python -m app.worker`). The API server never scrapes.
+- Database schema changes go through Alembic migrations only — never `create_all` or `ALTER TABLE` at app start-up.
 
 ## Permanent Git & Safety Rules (NEVER Violate)
 - **NEVER run `git commit` or `git push` unless the user explicitly asks to commit or push.** Always wait for explicit approval and stage only the exact files/folders the user specifies.

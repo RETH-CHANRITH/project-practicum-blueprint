@@ -69,6 +69,7 @@ import hashlib
 import logging
 import math
 import re
+import threading
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
@@ -92,6 +93,7 @@ logger = logging.getLogger(__name__)
 _EMBEDDING_MODEL_NAME = "paraphrase-multilingual-MiniLM-L12-v2"
 _embedding_model = None  # loaded lazily on first call
 _model_load_failed = False  # ensures ERROR is logged only once
+_model_load_lock = threading.Lock()
 
 
 def _get_embedding_model():
@@ -106,18 +108,23 @@ def _get_embedding_model():
     if _model_load_failed:
         return None
 
-    try:
-        from sentence_transformers import SentenceTransformer
-        logger.info("Loading embedding model: %s …", _EMBEDDING_MODEL_NAME)
-        _embedding_model = SentenceTransformer(_EMBEDDING_MODEL_NAME)
-        logger.info("Embedding model loaded successfully.")
-    except Exception as exc:
-        _model_load_failed = True
-        logger.error(
-            "Embedding model (%s) failed to load. Semantic similarity is disabled and ranking is skills-only. Error: %s",
-            _EMBEDDING_MODEL_NAME, exc
-        )
-        _embedding_model = None
+    with _model_load_lock:
+        if _embedding_model is not None:
+            return _embedding_model
+        if _model_load_failed:
+            return None
+        try:
+            from sentence_transformers import SentenceTransformer
+            logger.info("Loading embedding model: %s …", _EMBEDDING_MODEL_NAME)
+            _embedding_model = SentenceTransformer(_EMBEDDING_MODEL_NAME)
+            logger.info("Embedding model loaded successfully.")
+        except Exception as exc:
+            _model_load_failed = True
+            logger.error(
+                "Embedding model (%s) failed to load. Semantic similarity is disabled and ranking is skills-only. Error: %s",
+                _EMBEDDING_MODEL_NAME, exc
+            )
+            _embedding_model = None
 
     return _embedding_model
 

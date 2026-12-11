@@ -18,8 +18,6 @@ from app.core.config import settings
 from app.core.database import Base
 from app.models.models import JobListing, RawScrapedJob
 from app.services import linkedin_client
-from app.services import scraper as scraper_service
-from app.services.raw_processor import process_pending_raw_jobs
 
 
 @compiles(JSONB, "sqlite")
@@ -179,76 +177,5 @@ def test_authorized_linkedin_timeout_and_token_redaction(monkeypatch):
     assert "[REDACTED]" in (res_err.error or "")
 
 
-def test_ingest_authorized_linkedin_bronze_to_gold_and_dedup(monkeypatch, isolated_db):
-    monkeypatch.setattr(settings, "LINKEDIN_PARTNER_API_ENABLED", True)
-    monkeypatch.setattr(settings, "LINKEDIN_API_BASE_URL", "https://api.linkedin.com/v2/partnerJobs")
-    monkeypatch.setattr(settings, "LINKEDIN_ACCESS_TOKEN", "oauth-partner-token-xyz")
-    monkeypatch.setattr(scraper_service, "enrich_companies_safely", lambda db: None)
-
-    mock_resp = MagicMock()
-    mock_resp.status_code = 200
-    mock_resp.json.return_value = SAMPLE_AUTHORIZED_FEED_RESPONSE
-
-    with patch("app.services.linkedin_client.requests.get", return_value=mock_resp):
-        first = scraper_service.ingest_authorized_linkedin_jobs(
-            isolated_db,
-            location="Cambodia",
-            max_jobs=10,
-            process_immediately=True,
-        )
-        second = scraper_service.ingest_authorized_linkedin_jobs(
-            isolated_db,
-            location="Cambodia",
-            max_jobs=10,
-            process_immediately=True,
-        )
-
-    assert first["status"] == "success"
-    assert first["new_jobs_added"] == 2
-    assert first["filtered_non_cambodia"] == 1
-    assert second["new_jobs_added"] == 0
-    assert second["duplicates_skipped"] == 2
-
-    gold_jobs = isolated_db.query(JobListing).order_by(JobListing.id.asc()).all()
-    raw_jobs = isolated_db.query(RawScrapedJob).all()
-    assert len(gold_jobs) == 2
-    assert len(raw_jobs) == 2
-    assert {j.title for j in gold_jobs} == {"Flutter Mobile Developer", "Data Analyst"}
-    assert all(j.source == "LinkedIn" for j in gold_jobs)
-    assert all(r.processing_status == "processed" and r.processed_job_id is not None for r in raw_jobs)
-
-    data_analyst = next(j for j in gold_jobs if j.title == "Data Analyst")
-    assert float(data_analyst.salary_min) == 700.0
-    assert float(data_analyst.salary_max) == 1000.0
-    assert "Siem Reap" in (data_analyst.normalized_location or data_analyst.location)
 
 
-def test_ingest_authorized_linkedin_two_stage_bronze_then_gold(monkeypatch, isolated_db):
-    monkeypatch.setattr(settings, "LINKEDIN_PARTNER_API_ENABLED", True)
-    monkeypatch.setattr(settings, "LINKEDIN_API_BASE_URL", "")
-    monkeypatch.setattr(settings, "LINKEDIN_ACCESS_TOKEN", "")
-    monkeypatch.setattr(settings, "LINKEDIN_AUTHORIZED_FEED_URL", "https://partners.example.com/linkedin-kh.json")
-    monkeypatch.setattr(scraper_service, "enrich_companies_safely", lambda db: None)
-
-    mock_resp = MagicMock()
-    mock_resp.status_code = 200
-    mock_resp.json.return_value = SAMPLE_AUTHORIZED_FEED_RESPONSE
-
-    with patch("app.services.linkedin_client.requests.get", return_value=mock_resp):
-        stage1 = scraper_service.ingest_authorized_linkedin_jobs(
-            isolated_db,
-            location="Cambodia",
-            max_jobs=10,
-            process_immediately=False,
-        )
-
-    assert stage1["status"] == "staged_pending"
-    assert stage1["staged_pending"] == 2
-    assert isolated_db.query(JobListing).count() == 0
-    assert isolated_db.query(RawScrapedJob).filter(RawScrapedJob.processing_status == "pending").count() == 2
-
-    # Stage 2: promote pending Bronze rows to Gold via existing raw_processor
-    stage2 = process_pending_raw_jobs(isolated_db, limit=10)
-    assert stage2["processed"] == 2
-    assert isolated_db.query(JobListing).count() == 2
-    assert isolated_db.query(RawScrapedJob).filter(RawScrapedJob.processing_status == "processed").count() == 2

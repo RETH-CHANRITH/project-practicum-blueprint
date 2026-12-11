@@ -15,8 +15,9 @@ from app.schemas.schemas import (
     ProcessRawJobsRequest,
     ProcessRawJobsResponse,
 )
-from app.services.raw_processor import process_pending_raw_jobs
-from app.services.raw_staging import ALLOWED_STATUSES, normalize_source_platform
+from app.pipeline.run import process_pending
+from app.pipeline.tools.raw_hash import ALLOWED_STATUSES, normalize_source_platform
+from app.services.scrape_service import pipeline_status, run_scrape
 
 router = APIRouter(prefix="/admin", tags=["Admin & Data Scraping"])
 
@@ -50,8 +51,7 @@ def get_admin_stats(
         if match:
             telegram_channels.add(f"@{match.group(1)}")
 
-    from app.services.scheduler import get_scheduler_status
-    sched = get_scheduler_status()
+    sched = pipeline_status(db)
 
     return AdminStatsResponse(
         total_candidates=total_candidates,
@@ -66,15 +66,17 @@ def get_admin_stats(
     )
 
 from app.services.importer import import_from_json_file
-from app.services.scraper import (
-    scrape_all_active_sources,
-    scrape_and_ingest_bongthom,
-    scrape_and_ingest_linkedin,
-    scrape_and_ingest_telegram,
-    scrape_and_ingest_web_portal,
-    scrape_and_ingest_web_url,
-)
 import os
+
+_DATASET_FILES = {
+    "khmer24": "Khmer24_com.json",
+    "cambojob": "cambojob_com.json",
+    "workingna": "workingna_com.json",
+    "aseanworks": "AseanWorks_com.json",
+    "forval": "forval_com.json",
+    "pphr": "pphr_com.json",
+}
+
 
 @router.post("/scrape", response_model=ScrapeResponse, status_code=status.HTTP_200_OK)
 def trigger_scrape(
@@ -83,173 +85,71 @@ def trigger_scrape(
     db: Session = Depends(get_db)
 ):
     """
-    EP-13: Trigger live data ingestion from specified sources:
-    - Public LinkedIn Cambodia ('linkedin', 'linkedin:developer', or LinkedIn search URL)
-    - Web job URL (e.g. https://www.bongthom.com/job/123 or public LinkedIn job view URL)
-    - Telegram channel / URL (e.g. 'internshipscambodia', '@channel', 'https://t.me/s/...')
-    - Historical dataset ('khmer24', 'bongthom', 'jobnet', 'cambojob', etc.)
+    EP-13: Trigger ingestion NOW through the shared 4-stage pipeline (same path as
+    `python -m app.worker`). `source` may be:
+    - 'all', 'telegram', 'bongthom', 'jobnet', 'web', 'linkedin' (authorized API/feed only)
+    - 'linkedin:<keywords>' (authorized API/feed only)
+    - a public job-site URL (listing or single job page; robots.txt respected)
+    - a Telegram channel ('@name', 'name' or a t.me link)
+    - a local historical dataset key (e.g. 'khmer24')
     Admin privileges required.
     """
     src_clean = request.source.strip()
     src_lower = src_clean.lower()
-    poc_dir = os.getenv(
-        "POC_DATA_DIR",
-        os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "data")),
-    )
 
-    # 0. Unified 4-stage pipeline route (same path as `python -m app.worker`):
-    #    fetch -> save raw row -> parse -> normalize & link -> dedup & save.
-    if src_lower in {"all", "telegram", "bongthom", "jobnet"}:
-        from app.pipeline.run import connect_all, process_pending
-        from app.worker import SOURCES
-
-        selected = (
-            list(SOURCES)
-            if src_lower == "all"
-            else [s for s in SOURCES if getattr(s, "NAME", "").lower() == src_lower]
+    # Local historical dataset imports (file-based, not scraping)
+    if src_lower in _DATASET_FILES:
+        poc_dir = os.getenv(
+            "POC_DATA_DIR",
+            os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "data")),
         )
-        conn_res = connect_all(db, selected)
-        proc_res = (
-            process_pending(
-                db,
-                sources=selected,
-                limit=200,
-                source_platform=None if src_lower == "all" else src_lower,
-            )
-            if request.process_immediately
-            else {"processed": 0, "duplicates": 0, "rejected": 0, "failed": 0}
-        )
-        label = "All Active Sources" if src_lower == "all" else src_clean.title()
-        return ScrapeResponse(
-            status="success",
-            source=label,
-            new_jobs_added=int(proc_res.get("processed", 0)),
-            duplicates_skipped=int(proc_res.get("duplicates", 0)),
-            total_jobs=db.query(JobListing).count(),
-            channel=None,
-            message=(
-                f"{label} 4-stage pipeline: {conn_res.get('total_staged_pending', 0)} staged, "
-                f"{proc_res.get('processed', 0)} processed, {proc_res.get('duplicates', 0)} duplicates, "
-                f"{proc_res.get('rejected', 0)} rejected."
-            ),
-        )
-
-    # 1. Public LinkedIn Cambodia guest scraper ('linkedin', 'linkedin:<keywords>', or search URL)
-    if (
-        src_lower == "linkedin"
-        or src_lower.startswith("linkedin:")
-        or "linkedin.com/jobs/search" in src_lower
-    ):
-        keywords = None
-        search_url = None
-        if src_lower.startswith("linkedin:"):
-            keywords = src_clean.split(":", 1)[1].strip() or None
-        elif "linkedin.com/jobs/search" in src_lower:
-            search_url = src_clean
-
-        li_res = scrape_and_ingest_linkedin(
-            db=db,
-            keywords=keywords,
-            search_url=search_url,
-            dry_run=request.dry_run,
-            process_immediately=request.process_immediately,
-        )
-        return ScrapeResponse(
-            status=li_res.get("status", "success"),
-            source="LinkedIn",
-            new_jobs_added=li_res.get("new_jobs_added", 0),
-            duplicates_skipped=li_res.get("duplicates_skipped", 0),
-            total_jobs=li_res.get("total_jobs", db.query(JobListing).count()),
-            channel=None,
-            saved_job=li_res.get("job"),
-            message=li_res.get("message"),
-        )
-
-    # 2. Direct Web Scraping: Supports ANY public job URL or listing/careers portal URL
-    if (src_lower.startswith("http://") or src_lower.startswith("https://")) and "t.me" not in src_lower:
-        try:
-            url_path = src_lower.split("?", 1)[0].rstrip("/")
-            is_portal_list = (
-                url_path.endswith(("/jobs", "/careers", "/vacancies", ".com", ".com.kh", ".org", ".org.kh"))
-                or "/jobs/search" in url_path
-            )
-            web_res = (
-                scrape_and_ingest_web_portal(db=db, portal_url=src_clean, process_immediately=request.process_immediately)
-                if is_portal_list
-                else scrape_and_ingest_web_url(db=db, web_url=src_clean, process_immediately=request.process_immediately)
-            )
-        except Exception as exc:
+        filepath = os.path.join(poc_dir, _DATASET_FILES[src_lower])
+        if not os.path.exists(filepath):
             return ScrapeResponse(
-                status="error",
-                source="Web",
+                status="unavailable",
+                source=src_lower.capitalize(),
                 new_jobs_added=0,
                 duplicates_skipped=0,
                 total_jobs=db.query(JobListing).count(),
                 channel=None,
-                message=f"Could not fetch URL cleanly: {exc}",
+                message=f"Local dataset file {_DATASET_FILES[src_lower]} not found.",
             )
+        res = import_from_json_file(db, filepath, dry_run=request.dry_run)
         return ScrapeResponse(
-            status=web_res.get("status", "success"),
-            source=web_res.get("source", "Web"),
-            new_jobs_added=web_res.get("new_jobs_added", 0),
-            duplicates_skipped=web_res.get("duplicates_skipped", 0),
-            total_jobs=web_res.get("total_jobs", db.query(JobListing).count()),
+            status="completed" if not request.dry_run else "dry_run",
+            source=src_lower.capitalize(),
+            new_jobs_added=res["inserted"],
+            duplicates_skipped=res["updated"],
+            total_jobs=db.query(JobListing).count(),
             channel=None,
-            saved_job=web_res.get("job"),
-            message=web_res.get("message"),
         )
 
-    # 2. Local POC dataset imports (if file exists)
-    source_files = {
-        "khmer24": "Khmer24_com.json",
-        "bongthom": "BongThom_com.json",
-        "jobnet": "JobNet_com_kh.json",
-        "cambojob": "cambojob_com.json",
-        "workingna": "workingna_com.json",
-        "aseanworks": "AseanWorks_com.json",
-        "forval": "forval_com.json",
-        "pphr": "pphr_com.json",
-        "all": "jobs_all.json",
-    }
-
-    matched_key = None
-    for key in source_files:
-        if key == src_lower or f"{key}.com" in src_lower:
-            matched_key = key
-            break
-
-    if matched_key:
-        filepath = os.path.join(poc_dir, source_files[matched_key])
-        if os.path.exists(filepath):
-            res = import_from_json_file(db, filepath, dry_run=request.dry_run)
-            total_jobs = db.query(JobListing).count()
-            return ScrapeResponse(
-                status="completed" if not request.dry_run else "dry_run",
-                source=matched_key.capitalize(),
-                new_jobs_added=res["inserted"],
-                duplicates_skipped=res["updated"],
-                total_jobs=total_jobs,
-                channel=None
-            )
+    if request.dry_run:
         return ScrapeResponse(
-            status="unavailable",
-            source=matched_key.capitalize(),
+            status="dry_run",
+            source=src_clean or "all",
             new_jobs_added=0,
             duplicates_skipped=0,
             total_jobs=db.query(JobListing).count(),
             channel=None,
-            message=f"Local dataset file {source_files[matched_key]} not found; provide a live job URL or Telegram channel instead.",
+            message="Dry run: nothing fetched or saved.",
         )
 
-    # 3. Default to live Telegram scraping
-    tg_result = scrape_and_ingest_telegram(db=db, channel_or_url=src_clean, process_immediately=request.process_immediately)
+    result = run_scrape(db, src_clean, process_immediately=request.process_immediately)
+    conn, proc = result["connect"], result["process"]
+    errors = [f"{r['source']}: {r['error']}" for r in conn.get("sources", []) if r.get("error")]
     return ScrapeResponse(
-        status=tg_result.get("status", "success"),
-        source="Telegram",
-        new_jobs_added=tg_result.get("new_jobs_added", 0),
-        duplicates_skipped=tg_result.get("duplicates_skipped", 0),
-        total_jobs=tg_result.get("total_jobs", db.query(JobListing).count()),
-        channel=tg_result.get("channel")
+        status="success" if not errors else "partial",
+        source=result["label"],
+        new_jobs_added=int(proc.get("processed", 0)),
+        duplicates_skipped=int(proc.get("duplicates", 0)),
+        total_jobs=db.query(JobListing).count(),
+        channel=None,
+        message=(
+            f"{result['label']} pipeline: {conn.get('total_staged_pending', 0)} staged, "
+            f"{proc.get('processed', 0)} processed, {proc.get('duplicates', 0)} duplicates, "
+            f"{proc.get('rejected', 0)} rejected." + (f" Errors: {'; '.join(errors)}" if errors else "")
+        ),
     )
 
 
@@ -302,9 +202,12 @@ def trigger_process_raw_jobs(
     normalizing, classifying, deduplicating, and loading clean records into `job_listings`.
     Admin privileges required.
     """
-    result = process_pending_raw_jobs(
+    from app.worker import SOURCES
+
+    result = process_pending(
         db,
+        sources=SOURCES,
         limit=request.limit,
         source_platform=request.source_platform,
     )
-    return ProcessRawJobsResponse(**result)
+    return ProcessRawJobsResponse(status="completed", **result)

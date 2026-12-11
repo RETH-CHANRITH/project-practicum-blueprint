@@ -35,7 +35,7 @@ from app.pipeline.normalize import normalize
 from app.pipeline.parsed_post import NotAJob, ParsedPost
 from app.pipeline.run import connect_all, process_pending, reset_to_pending
 from app.pipeline.sources import bongthom, jobnet, telegram
-from app.services.raw_staging import compute_raw_content_hash
+from app.pipeline.tools.raw_hash import compute_raw_content_hash
 
 
 @compiles(JSONB, "sqlite")

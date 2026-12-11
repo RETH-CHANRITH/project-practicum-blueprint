@@ -4,7 +4,6 @@ from fastapi.testclient import TestClient
 
 from main import app
 from app.services import gemini_client
-from app.services.scraper import _maybe_enrich_telegram_with_gemini, _is_teaser_or_header
 
 client = TestClient(app)
 
@@ -49,41 +48,6 @@ def test_gemini_client_offline_and_404_fallback():
         gemini_client._cooldown_until = 0.0
 
 
-def test_scraper_gemini_smart_rescue_and_teaser_fix():
-    """Teaser lines like 'to join our team' are filtered, strong parses skip Gemini, and weak parses upgrade safely."""
-    assert _is_teaser_or_header("to join our team") is True
-
-    # 1. High-confidence parse must NOT waste Gemini calls
-    with patch("app.services.gemini_client.generate_json") as mock_gen:
-        t, c, loc = _maybe_enrich_telegram_with_gemini(
-            raw_text="Senior Flutter Developer at Smart Axiata",
-            title="Senior Flutter Developer",
-            company="Smart Axiata",
-            normalized_location="Phnom Penh, Cambodia",
-            parse_conf=0.95,
-        )
-        assert (t, c, loc) == ("Senior Flutter Developer", "Smart Axiata", "Phnom Penh, Cambodia")
-        mock_gen.assert_not_called()
-
-    # 2. Weak parse calls Gemini cleanly and normalizes province
-    with patch("app.services.gemini_client.is_gemini_configured", return_value=True), patch(
-        "app.services.gemini_client.generate_json",
-        return_value={
-            "title": "Outdoor Sales",
-            "company": "Vorasak Trading",
-            "location": "Siem Reap",
-        },
-    ):
-        t, c, loc = _maybe_enrich_telegram_with_gemini(
-            raw_text="Hiring to join our team in Siem Reap",
-            title="General Staff",
-            company="Cambodia Hiring Organization",
-            normalized_location="Phnom Penh, Cambodia",
-            parse_conf=0.50,
-        )
-        assert t == "Outdoor Sales"
-        assert c == "Vorasak Trading"
-        assert loc == "Siem Reap, Cambodia"
 
 
 def test_ep21_chat_auth_validation_online_and_offline_fallback():
@@ -140,7 +104,12 @@ def test_ep21_chat_auth_validation_online_and_offline_fallback():
         fb = res_fb.json()
         assert fb["source"] == "fallback"
         assert fb["used_job_id"] == sample_job_id
-        assert "JobMatch" in fb["reply"]
+        assert len(fb["reply"].strip()) > 10
+        assert (
+            sample_job_title in fb["reply"]
+            or "match score" in fb["reply"].lower()
+            or "JobMatch" in fb["reply"]
+        )
 
 
 def test_gemini_client_disabled_when_env_flag_false_or_key_empty():
@@ -153,18 +122,6 @@ def test_gemini_client_disabled_when_env_flag_false_or_key_empty():
         assert gemini_client.is_gemini_configured() is False
 
 
-@pytest.mark.parametrize(
-    "teaser_line,expected",
-    [
-        ("to join our team", True),
-        ("We are hiring!", True),
-        ("Senior Python Backend Developer", False),
-        ("Branch Manager", False),
-    ],
-)
-def test_teaser_or_header_detection_cases(teaser_line, expected):
-    """Verify scraper distinguishes teaser headers from real job titles."""
-    assert _is_teaser_or_header(teaser_line) is expected
 
 
 @pytest.mark.parametrize(

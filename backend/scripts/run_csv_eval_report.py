@@ -36,7 +36,7 @@ from app.services.job_cleaner import (  # noqa: E402
     clean_job_title,
     is_non_job_post,
 )
-from app.services.scraper import _normalize_location, _parse_salary_from_text  # noqa: E402
+from app.pipeline.tools.text_rules import _normalize_location, _parse_salary_from_text  # noqa: E402
 
 DEFAULT_INPUT = ROOT / "tests" / "data" / "jobmatch_eval_dataset.csv"
 DEFAULT_OUTPUT = ROOT / "tests" / "data" / "jobmatch_eval_results.csv"

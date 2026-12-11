@@ -106,8 +106,13 @@ def connect_source(
     db: Session,
     source: Any,
     since: Optional[datetime] = None,
+    fetch_kwargs: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Run Stage 1 (`source.fetch(since)`) for one source and persist yielded rows."""
+    """Run Stage 1 (`source.fetch(since)`) for one source and persist yielded rows.
+
+    `fetch_kwargs` passes extra, source-specific arguments (e.g. `channels=[...]`,
+    `urls=[...]`); only those accepted by the source's `fetch` signature are used.
+    """
     name = getattr(source, "NAME", "unknown")
     effective_since = since if since is not None else _last_seen_for_source(db, name)
     inserted = 0
@@ -120,6 +125,9 @@ def connect_source(
         sig = inspect.signature(source.fetch)
         if "known_ids" in sig.parameters:
             kwargs["known_ids"] = _known_ids_for_source(db, name)
+        for key, val in (fetch_kwargs or {}).items():
+            if key in sig.parameters:
+                kwargs[key] = val
         for raw_row in source.fetch(**kwargs):
             outcome = _persist_yielded_raw_row(db, raw_row)
             if outcome == "inserted":
@@ -147,12 +155,13 @@ def connect_all(
     db: Session,
     sources: Sequence[Any],
     since: Optional[datetime] = None,
+    fetch_kwargs: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Run Stage 1 across all given sources independently (one failure never stops others)."""
     results: List[Dict[str, Any]] = []
     total_staged = 0
     for src in sources:
-        res = connect_source(db, src, since=since)
+        res = connect_source(db, src, since=since, fetch_kwargs=fetch_kwargs)
         results.append(res)
         total_staged += int(res["staged_pending"])
     return {

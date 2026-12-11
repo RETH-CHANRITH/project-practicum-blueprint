@@ -21,16 +21,7 @@ from app.services.job_cleaner import (
     is_non_job_post,
     recover_title_from_description,
 )
-from app.services.raw_processor import process_pending_raw_jobs
-from app.services.raw_staging import (
-    compute_raw_content_hash,
-    mark_raw_job_failed,
-    mark_raw_job_processed,
-    mark_raw_job_rejected,
-    normalize_source_platform,
-    stage_raw_job,
-)
-from app.services.scraper import scrape_and_ingest_web_url
+from app.pipeline.tools.raw_hash import compute_raw_content_hash, normalize_source_platform
 
 client = TestClient(app)
 
@@ -134,104 +125,6 @@ def test_db_check_constraints_enforce_strict_invariants():
         db.close()
 
 
-def test_stage1_idempotency_and_stage2_clean_vs_reject_vs_duplicate():
-    """Verify Stage 1 lands untouched pending rows and Stage 2 strictly separates
-    clean jobs (-> job_listings), duplicates, and rejected non-jobs/stubs."""
-    db = SessionLocal()
-    try:
-        clean_raw_text = (
-            f"{TEST_MARKER} Tech Cambodia is urgently hiring a Senior Backend Python Developer "
-            "in Phnom Penh. Requirements: Python, FastAPI, PostgreSQL, Docker, REST API. "
-            "Salary: $1200 - $1800 per month. Send CV to hr@rawpipelinetest.com.kh."
-        )
-        # Stage 1: valid job (first time -> new, second time -> idempotent same row)
-        raw1, is_new1 = stage_raw_job(
-            db,
-            source_platform="bongthom",
-            source_name=f"BongThom_{TEST_MARKER}",
-            external_id=f"bt_{TEST_MARKER}_1",
-            source_url=f"https://www.bongthom.com/job/{TEST_MARKER}-1",
-            raw_title=f"URGENT! Senior Backend Python Developer with {TEST_MARKER} Tech Cambodia",
-            raw_company="Cambodia Hiring Organization",
-            raw_location="Phnom Penh",
-            raw_salary="$1200 - $1800 / month",
-            raw_text=clean_raw_text,
-        )
-        assert is_new1 is True
-        assert raw1.processing_status == "pending"
-        assert raw1.processed_job_id is None
-
-        raw1_again, is_new1_again = stage_raw_job(
-            db,
-            source_platform="bongthom",
-            source_name=f"BongThom_{TEST_MARKER}",
-            external_id=f"bt_{TEST_MARKER}_1",
-            source_url=f"https://www.bongthom.com/job/{TEST_MARKER}-1",
-            raw_title="MUTATED TITLE SHOULD BE IGNORED",
-            raw_text=clean_raw_text,
-        )
-        assert is_new1_again is False
-        assert raw1_again.id == raw1.id
-        assert "URGENT!" in raw1_again.raw_title  # raw row remained immutable
-
-        # Stage 1: stub description -> must be rejected by Stage 2
-        raw_stub, _ = stage_raw_job(
-            db,
-            source_platform="telegram",
-            source_name=f"TG_{TEST_MARKER}",
-            external_id=f"tg_{TEST_MARKER}_stub",
-            raw_title="Short Post",
-            raw_text="Hiring now! Call 012345678.",
-        )
-
-        # Stage 1: duplicate of raw1 from a different source_url -> must be marked duplicate
-        raw_dup, _ = stage_raw_job(
-            db,
-            source_platform="telegram",
-            source_name=f"TG_{TEST_MARKER}",
-            external_id=f"tg_{TEST_MARKER}_dup",
-            source_url=f"https://t.me/test/{TEST_MARKER}_dup",
-            raw_title="Senior Backend Python Developer",
-            raw_company=f"{TEST_MARKER} Tech Cambodia",
-            raw_location="Phnom Penh",
-            raw_text=clean_raw_text + " Apply today!",
-        )
-        db.commit()
-
-        # Run Stage 2 processor on pending rows
-        res = process_pending_raw_jobs(db, limit=50)
-        assert res["status"] == "completed"
-        assert res["scanned"] >= 3
-        assert res["processed"] >= 1
-        assert res["rejected"] >= 1
-        assert res["duplicates"] >= 1
-
-        db.refresh(raw1)
-        db.refresh(raw_stub)
-        db.refresh(raw_dup)
-
-        # Verify clean job landed in job_listings with strict lineage
-        assert raw1.processing_status == "processed"
-        assert raw1.processed_job_id is not None
-        assert raw1.processed_at is not None
-
-        clean_job = db.query(JobListing).filter(JobListing.id == raw1.processed_job_id).first()
-        assert clean_job is not None
-        assert "URGENT" not in clean_job.title
-        assert clean_job.company == f"{TEST_MARKER} Tech Cambodia"
-        assert float(clean_job.salary_min) == 1200.0
-        assert float(clean_job.salary_max) == 1800.0
-
-        # Verify stub was rejected and NEVER entered job_listings
-        assert raw_stub.processing_status == "rejected"
-        assert raw_stub.processed_job_id is None
-        assert raw_stub.rejection_reason == "stub_description"
-
-        # Verify duplicate linked back to clean job
-        assert raw_dup.processing_status == "duplicate"
-        assert raw_dup.processed_job_id is not None
-    finally:
-        db.close()
 
 
 def test_admin_raw_jobs_endpoints_and_rbac():
@@ -253,6 +146,26 @@ def test_admin_raw_jobs_endpoints_and_rbac():
         headers={"Authorization": f"Bearer {cand_token}"},
     )
     assert r_cand_post.status_code == 403
+
+    # Seed at least one raw row so EP-29 total >= 1 is self-contained on a fresh DB
+    db = SessionLocal()
+    try:
+        if db.query(RawScrapedJob).count() == 0:
+            raw_text = "Hiring Junior Backend Engineer in Phnom Penh with Python and FastAPI."
+            db.add(
+                RawScrapedJob(
+                    source_platform="telegram",
+                    source_name="Telegram",
+                    external_id="rbac_seed_1",
+                    source_url="https://t.me/test/rbac_seed_1",
+                    raw_text=raw_text,
+                    content_hash=compute_raw_content_hash("telegram", "rbac_seed_1", "https://t.me/test/rbac_seed_1", raw_text),
+                    processing_status="pending",
+                )
+            )
+            db.commit()
+    finally:
+        db.close()
 
     # Admin receives 200 with counts_by_status and items
     r_admin_get = client.get(
@@ -320,80 +233,6 @@ def test_jobnet_cleaner_and_classifier_hardening():
     assert pm["job_category"] == "Engineering"
 
 
-def test_stage1_only_web_scrape_decoupled_from_stage2():
-    """Verify process_immediately=False lands strictly in raw_scraped_jobs (pending)
-    with 0 writes to job_listings, and Stage 2 promotes cleanly with verified lineage."""
-    sample_url = f"https://www.jobnet.com.kh/jobs/detail/{TEST_MARKER.lower()}-991"
-    fake_html = f"""
-    <html><head>
-    <script type="application/ld+json">
-    {{
-      "@context": "https://schema.org/",
-      "@type": "JobPosting",
-      "title": "Data Warehouse Administration Officer ( Urgent) in Kratie",
-      "description": "<p>{TEST_MARKER} Bank is hiring a Data Warehouse Administration Officer to manage SQL, ETL pipelines, Python scripts, and PostgreSQL analytics in Phnom Penh. Salary $1,400 - $2,000 per month.</p>",
-      "hiringOrganization": {{
-        "@type": "Organization",
-        "name": "{TEST_MARKER} Bank, Chamkar Mon | Phnom Penh"
-      }},
-      "jobLocation": {{
-        "@type": "Place",
-        "address": {{
-          "@type": "PostalAddress",
-          "addressLocality": "Phnom Penh",
-          "addressCountry": "KH"
-        }}
-      }},
-      "employmentType": "FULL_TIME"
-    }}
-    </script>
-    </head><body></body></html>
-    """.encode("utf-8")
-
-    mock_resp = MagicMock()
-    mock_resp.__enter__.return_value.read.return_value = fake_html
-
-    db = SessionLocal()
-    try:
-        before_gold_count = db.query(JobListing).count()
-
-        with patch("app.services.scraper.urllib.request.urlopen", return_value=mock_resp), \
-             patch("app.services.scraper._validate_public_http_url", return_value=(sample_url, None)):
-            res = scrape_and_ingest_web_url(
-                db,
-                sample_url,
-                run_enrichment=False,
-                process_immediately=False,
-            )
-
-        assert res["status"] == "staged_pending"
-        assert res["new_jobs_added"] == 0
-        assert res["staged_pending"] == 1
-        assert db.query(JobListing).count() == before_gold_count
-
-        raw_row = db.query(RawScrapedJob).filter(RawScrapedJob.source_url == sample_url).first()
-        assert raw_row is not None
-        assert raw_row.processing_status == "pending"
-        assert raw_row.processed_job_id is None
-
-        # Stage 2 promotes the staged pending row into clean master job_listings
-        stage2 = process_pending_raw_jobs(db, limit=25)
-        assert stage2["status"] == "completed"
-        assert stage2["processed"] >= 1
-        assert stage2["failed"] == 0
-
-        db.refresh(raw_row)
-        assert raw_row.processing_status == "processed"
-        assert raw_row.processed_job_id is not None
-
-        gold_job = db.query(JobListing).filter(JobListing.id == raw_row.processed_job_id).first()
-        assert gold_job is not None
-        assert gold_job.title == "Data Warehouse Administration Officer"
-        assert gold_job.company == f"{TEST_MARKER} Bank"
-        assert gold_job.job_category == "Information Technology"
-        assert gold_job.job_subcategory == "Data Analysis"
-    finally:
-        db.close()
 
 
 @pytest.mark.parametrize(
@@ -498,106 +337,8 @@ def test_recover_title_from_description_cases(description, expected_title):
     assert expected_title.lower() in recovered.lower()
 
 
-def test_raw_staging_status_transitions_preserve_processed_and_audit_failures():
-    """Verify mark_raw_job_processed preserves 'processed' on rescrape of same job,
-    marks 'duplicate' on a second raw row, and records rejected/failed reasons cleanly."""
-    db = SessionLocal()
-    try:
-        job = JobListing(
-            title="Pipeline Transition Engineer",
-            company=f"{TEST_MARKER} Transitions Co",
-            location="Phnom Penh",
-            normalized_location="Phnom Penh, Cambodia",
-            description="Testing strict status transitions in raw_staging.",
-            source="Web",
-            source_url=f"https://example.com/jobs/{TEST_MARKER}-trans",
-        )
-        db.add(job)
-        db.flush()
-
-        raw_a, _ = stage_raw_job(
-            db,
-            source_platform="web",
-            source_name=f"Trans_{TEST_MARKER}",
-            raw_title="Pipeline Transition Engineer",
-            raw_text="Full description for transition test A.",
-        )
-        mark_raw_job_processed(db, raw_a, job_id=job.id, is_duplicate=False)
-        assert raw_a.processing_status == "processed"
-        assert raw_a.processed_job_id == job.id
-
-        # Rescraping the same canonical job must NOT downgrade 'processed' to 'duplicate'
-        mark_raw_job_processed(db, raw_a, job_id=job.id, is_duplicate=True)
-        assert raw_a.processing_status == "processed"
-
-        # A distinct raw row mapping to the same job becomes 'duplicate'
-        raw_b, _ = stage_raw_job(
-            db,
-            source_platform="telegram",
-            source_name=f"Trans_{TEST_MARKER}",
-            raw_title="Pipeline Transition Engineer Repost",
-            raw_text="Full description for transition test B repost.",
-        )
-        mark_raw_job_processed(db, raw_b, job_id=job.id, is_duplicate=True)
-        assert raw_b.processing_status == "duplicate"
-        assert raw_b.processed_job_id == job.id
-
-        # Rejected and failed helpers record reasons
-        raw_c, _ = stage_raw_job(
-            db,
-            source_platform="telegram",
-            source_name=f"Trans_{TEST_MARKER}",
-            raw_title="Volunteer",
-            raw_text="Volunteer event announcement.",
-        )
-        mark_raw_job_rejected(db, raw_c, reason="volunteer_title")
-        assert raw_c.processing_status == "rejected"
-        assert raw_c.rejection_reason == "volunteer_title"
-
-        raw_d, _ = stage_raw_job(
-            db,
-            source_platform="web",
-            source_name=f"Trans_{TEST_MARKER}",
-            raw_title="Error Case",
-            raw_text="Simulated transient parser failure.",
-        )
-        mark_raw_job_failed(db, raw_d, error="simulated_parse_error")
-        assert raw_d.processing_status == "failed"
-        assert "simulated_parse_error" in (raw_d.rejection_reason or "")
-    finally:
-        db.rollback()
-        db.close()
 
 
-def test_stage2_rejects_volunteer_and_generic_posts_without_polluting_gold():
-    """Verify Stage 2 blocks volunteer and generic-title raw posts from ever entering job_listings."""
-    db = SessionLocal()
-    try:
-        before_gold = db.query(JobListing).count()
-        raw_vol, _ = stage_raw_job(
-            db,
-            source_platform="telegram",
-            source_name=f"Vol_{TEST_MARKER}",
-            raw_title="Event Volunteer",
-            raw_company=f"{TEST_MARKER} Youth Org",
-            raw_text=(
-                "We are looking for enthusiastic volunteers to help organize our weekend community "
-                "charity event in Phnom Penh. Certificate and lunch provided."
-            ),
-        )
-        db.commit()
-
-        res = process_pending_raw_jobs(db, limit=25)
-        assert res["status"] == "completed"
-        assert res["rejected"] >= 1
-        assert db.query(JobListing).count() == before_gold
-
-        db.refresh(raw_vol)
-        assert raw_vol.processing_status == "rejected"
-        assert raw_vol.processed_job_id is None
-        assert raw_vol.rejection_reason is not None
-    finally:
-        db.close()
 
 
 def test_admin_raw_jobs_unauthenticated_and_filters():

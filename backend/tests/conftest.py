@@ -8,6 +8,7 @@ Shared pytest fixtures so tests run on a fresh, isolated test database with
 from __future__ import annotations
 
 import os
+import tempfile
 from typing import Generator
 import pytest
 from fastapi.testclient import TestClient
@@ -17,7 +18,14 @@ from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.core.database import Base, get_db
+# Point the app's global engine (SessionLocal / get_db) at an isolated throwaway
+# SQLite file BEFORE the app is imported, so tests never need live PostgreSQL and
+# never touch the development database. Override with TEST_DATABASE_URL.
+_TEST_DB_FILE = os.path.join(tempfile.gettempdir(), "jobmatch_pytest.sqlite3")
+os.environ["DATABASE_URL"] = os.getenv("TEST_DATABASE_URL") or f"sqlite:///{_TEST_DB_FILE}"
+
+from app.core.database import Base, get_db, engine as _global_engine
+import app.models  # noqa: F401  (register all tables)
 from main import app
 
 
@@ -61,3 +69,18 @@ def test_client(test_db: Session) -> Generator[TestClient, None, None]:
             yield client
     finally:
         app.dependency_overrides.pop(get_db, None)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _isolated_global_database() -> Generator[None, None, None]:
+    """Create all tables on the isolated global engine once per test session."""
+    Base.metadata.drop_all(bind=_global_engine)
+    Base.metadata.create_all(bind=_global_engine)
+    # Many API tests expect the standard demo data (sources, jobs, demo users).
+    from seed import seed_database
+    seed_database()
+    yield
+    Base.metadata.drop_all(bind=_global_engine)
+    _global_engine.dispose()
+    if os.path.exists(_TEST_DB_FILE):
+        os.remove(_TEST_DB_FILE)

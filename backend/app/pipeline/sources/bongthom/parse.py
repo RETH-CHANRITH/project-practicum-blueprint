@@ -81,6 +81,8 @@ def parse(raw: RawScrapedJob) -> ParsedPost:
             h1 = soup.find("h1")
             if h1:
                 title = h1.get_text(" ", strip=True) or None
+        if not title and payload.get("heading"):
+            title = str(payload["heading"]).strip() or None
 
         dl = extract_definition_list(soup)
         if dl:

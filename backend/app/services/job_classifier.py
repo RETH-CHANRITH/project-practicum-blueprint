@@ -378,15 +378,20 @@ _it_subcat_anchor_labels: Optional[list] = None
 
 
 def _get_minilm_model():
-    """Return cached local SentenceTransformer singleton, loading once per process."""
+    """Return shared process-wide SentenceTransformer singleton (thread-safe, saves RAM)."""
     global _minilm_model, _minilm_load_failed
     if _minilm_model is not None:
         return _minilm_model
     if _minilm_load_failed:
         return None
     try:
-        from sentence_transformers import SentenceTransformer
-        _minilm_model = SentenceTransformer("paraphrase-multilingual-MiniLM-L12-v2")
+        from app.services.matching_engine import _get_embedding_model
+
+        model = _get_embedding_model()
+        if model is None:
+            _minilm_load_failed = True
+            return None
+        _minilm_model = model
         return _minilm_model
     except Exception as exc:
         _minilm_load_failed = True

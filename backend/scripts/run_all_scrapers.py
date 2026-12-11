@@ -3,9 +3,8 @@ backend/scripts/run_all_scrapers.py
 ===================================
 Unified multi-source live scraper runner for JobMatch Cambodia.
 
-Reads every active record from PostgreSQL `sources` (Telegram channels,
-Web portals like BongThom / any public website, and LinkedIn Cambodia),
-runs them through `job_cleaner` + `job_classifier` + `dedup_manager`,
+Runs one full worker cycle over every plug-in source (Telegram, BongThom, JobNet,
+generic web, authorized LinkedIn) via the shared pipeline,
 then enriches companies and backfills genuine company logos.
 
 Usage:
@@ -22,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app.core.database import SessionLocal
 from app.models.models import JobListing
-from app.services.scraper import scrape_all_active_sources
+from app.worker import run_worker_cycle
 from scripts.backfill_company_logos import main as backfill_logos
 
 
@@ -30,14 +29,14 @@ def main() -> None:
     db = SessionLocal()
     try:
         print("=== MULTI-SOURCE LIVE SCRAPE (ALL ACTIVE SOURCES) ===")
-        summary = scrape_all_active_sources(db)
-        print(f"  Summary: {summary.get('message')}", flush=True)
-        for row in summary.get("results", []):
-            print(
-                f"  - [{row['platform_type']}] {row['name']} ({row['code']}): "
-                f"status={row['status']} +{row['new_jobs_added']} dups={row['duplicates_skipped']}",
-                flush=True,
-            )
+        summary = run_worker_cycle(process_limit=500)
+        print(
+            f"  Summary: staged={summary['staged_pending']} processed={summary['processed']} "
+            f"duplicates={summary['duplicates']} rejected={summary['rejected']} failed={summary['failed']}",
+            flush=True,
+        )
+        for row in summary.get("sources", []):
+            print(f"  - {row.get('source')}: staged={row.get('staged_pending', 0)} error={row.get('error')}", flush=True)
     finally:
         db.close()
 

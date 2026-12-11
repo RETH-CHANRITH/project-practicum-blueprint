@@ -18,7 +18,6 @@ from app.core.config import settings
 from app.core.database import Base
 from app.models.models import JobListing, RawScrapedJob
 from app.services import decodo_client
-from app.services import scraper as scraper_service
 
 
 @compiles(JSONB, "sqlite")
@@ -214,44 +213,3 @@ def test_proxy_mode_is_disabled_in_initial_web_api_only_release(monkeypatch):
     mock_get.assert_not_called()
 
 
-def test_scraper_web_url_uses_decodo_for_authorized_source_and_bronze_to_gold_etl(monkeypatch, isolated_db):
-    monkeypatch.setattr(settings, "DECODO_ENABLED", True)
-    monkeypatch.setattr(settings, "DECODO_MODE", "web_api")
-    monkeypatch.setattr(settings, "DECODO_API_KEY", "decodo-test-key")
-    monkeypatch.setattr(settings, "DECODO_ALLOWED_DOMAINS", "camhr.com")
-    monkeypatch.setattr(scraper_service, "enrich_companies_safely", lambda db: None)
-
-    mock_resp = MagicMock()
-    mock_resp.status_code = 200
-    mock_resp.headers = {"Content-Type": "application/json"}
-    mock_resp.json.return_value = {"data": {"html": SAMPLE_AUTHORIZED_JOB_HTML}}
-
-    with patch("app.services.decodo_client.requests.post", return_value=mock_resp) as mock_post:
-        first = scraper_service.scrape_and_ingest_web_url(
-            isolated_db,
-            "https://camhr.com/jobs/senior-backend-engineer-1001",
-            run_enrichment=False,
-            process_immediately=True,
-        )
-        second = scraper_service.scrape_and_ingest_web_url(
-            isolated_db,
-            "https://camhr.com/jobs/senior-backend-engineer-1001",
-            run_enrichment=False,
-            process_immediately=True,
-        )
-
-    assert mock_post.call_count == 2
-    assert first["status"] == "success"
-    assert first["new_jobs_added"] == 1
-    assert second["new_jobs_added"] == 0
-    assert second["duplicates_skipped"] == 1
-
-    # Verify Bronze (raw_scraped_jobs) and Gold (job_listings) populated cleanly
-    gold_jobs = isolated_db.query(JobListing).all()
-    raw_jobs = isolated_db.query(RawScrapedJob).all()
-    assert len(gold_jobs) == 1
-    assert len(raw_jobs) == 1
-    assert gold_jobs[0].title == "Senior Backend Engineer"
-    assert gold_jobs[0].company == "CamTech Solutions Co., Ltd."
-    assert raw_jobs[0].processed_job_id == gold_jobs[0].id
-    assert raw_jobs[0].processing_status == "processed"

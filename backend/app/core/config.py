@@ -18,7 +18,9 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440  # 24 hours
     
     # Standalone Worker Schedule (run via `python -m app.worker`; never inside uvicorn API server)
-    SCRAPER_INTERVAL_MINUTES: int = 120  # default: run worker cycle every 2 hours
+    SCRAPER_INTERVAL_MINUTES: int = 15   # worker cycle interval (near real-time; minimum 1 minute)
+    # Comma-separated public job-site URLs (listing or single job pages) for the generic `web` source
+    WEB_SOURCE_URLS: str = ""
     AUTO_SCRAPER_ENABLED: bool = False   # kept False: API server never scrapes in-process
 
     # Recommendation Engine
