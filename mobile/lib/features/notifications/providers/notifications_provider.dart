@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../../data/models/app_notification.dart';
 import '../../../data/models/job_model.dart';
 import '../../../data/models/match_recommendation.dart';
+import '../../../data/services/local_notification_service.dart';
 import '../../../data/services/notification_storage.dart';
 
 /// Real-time in-app notification state manager.
@@ -17,6 +18,7 @@ class NotificationsProvider extends ChangeNotifier {
   static const Duration _bannerDuration = Duration(seconds: 5);
 
   final NotificationStorage _storage;
+  final LocalNotificationService _localNotifications;
 
   List<AppNotification> _items = [];
   Set<int> _seenHighMatchJobIds = {};
@@ -26,8 +28,18 @@ class NotificationsProvider extends ChangeNotifier {
   Timer? _bannerTimer;
   Timer? _pollTimer;
 
-  NotificationsProvider({NotificationStorage? storage})
-      : _storage = storage ?? NotificationStorage();
+  NotificationsProvider({
+    NotificationStorage? storage,
+    LocalNotificationService? localNotifications,
+  })  : _storage = storage ?? NotificationStorage(),
+        _localNotifications = localNotifications ?? LocalNotificationService();
+
+  /// Initializes native iOS Notification Center & Android System Notifications.
+  Future<void> initNativeNotifications({
+    void Function(String? payload)? onTapPayload,
+  }) async {
+    await _localNotifications.init(onTapPayload: onTapPayload);
+  }
 
   List<AppNotification> get items => List.unmodifiable(_items);
   bool get isLoading => _isLoading;
@@ -225,6 +237,14 @@ class NotificationsProvider extends ChangeNotifier {
       _activeBanner = null;
       notifyListeners();
     });
+
+    // Also fire a real native iOS Notification Center / Android OS notification.
+    _localNotifications.show(
+      id: notification.id.hashCode,
+      title: notification.title,
+      body: notification.message,
+      payload: notification.job?.id.toString() ?? notification.id,
+    );
   }
 
   void dismissBanner() {
@@ -286,6 +306,19 @@ class NotificationsProvider extends ChangeNotifier {
     if (_loadedUserId != null) {
       await _storage.saveItems(_loadedUserId!, _items);
     }
+  }
+
+  /// Finds a stored notification matching a native OS notification [payload]
+  /// (either its job ID or notification ID).
+  AppNotification? findByPayload(String? payload) {
+    if (payload == null || payload.trim().isEmpty) return null;
+    final clean = payload.trim();
+    for (final item in _items) {
+      if (item.id == clean || item.job?.id.toString() == clean) {
+        return item;
+      }
+    }
+    return null;
   }
 
   /// Clears in-memory state on sign-out (stored per-user data remains safe).

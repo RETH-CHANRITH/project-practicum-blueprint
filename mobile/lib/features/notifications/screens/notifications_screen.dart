@@ -126,157 +126,188 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
               child: Column(
                 children: [
-                  Row(
-                    children: [
-                      // Circular Back Button
-                      PressScale(
-                        onTap: () {
-                          HapticFeedback.lightImpact();
-                          Navigator.of(context).maybePop();
-                        },
-                        child: Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: p.surface,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: p.border),
-                          ),
-                          alignment: Alignment.center,
-                          child: Icon(
-                            Icons.arrow_back_ios_new_rounded,
-                            size: 16,
-                            color: p.textPrimary,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-
-                      // Title + subtle unread subtitle
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              l10n.t('Notifications', 'ការជូនដំណឹង'),
-                              style: AppTextStyles.h2.copyWith(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.4,
+                  SizedBox(
+                    height: 44,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        // Left: Circular Back Button
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: PressScale(
+                            onTap: () {
+                              HapticFeedback.lightImpact();
+                              Navigator.of(context).maybePop();
+                            },
+                            child: Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: p.surface,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: p.border),
+                              ),
+                              alignment: Alignment.center,
+                              child: Icon(
+                                Icons.arrow_back_ios_new_rounded,
+                                size: 16,
                                 color: p.textPrimary,
                               ),
                             ),
-                            AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 200),
-                              child: Text(
-                                notifProvider.unreadCount > 0
-                                    ? l10n.t(
-                                        '${notifProvider.unreadCount} unread updates',
-                                        '${notifProvider.unreadCount} មិនទាន់អាន',
-                                      )
-                                    : l10n.t('All caught up', 'បានអានទាំងអស់'),
-                                key: ValueKey(
-                                  '${notifProvider.unreadCount}_${l10n.isKhmer}',
-                                ),
-                                style: AppTextStyles.caption.copyWith(
-                                  fontSize: 12,
-                                  color: p.textSecondary,
+                          ),
+                        ),
+
+                        // Center: Title + subtle unread subtitle
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 96),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                l10n.t('Notifications', 'ការជូនដំណឹង'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: AppTextStyles.h2.copyWith(
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.35,
+                                  color: p.textPrimary,
                                 ),
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      // Compact Live Alerts Toggle Button (replaces chunky green box)
-                      PressScale(
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          final next = !alertsEnabled;
-                          prefs?.setJobNotifications(next);
-                          if (next) {
-                            notifProvider.showLiveAlertsEnabledBanner(
-                              isKhmer: l10n.isKhmer,
-                            );
-                          }
-                        },
-                        child: Tooltip(
-                          message: alertsEnabled
-                              ? l10n.t('Mute live alerts', 'ផ្អាកការជូនដំណឹង')
-                              : l10n.t('Enable live alerts', 'បើកការជូនដំណឹង'),
-                          child: Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: p.surface,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: p.border),
-                            ),
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                Icon(
-                                  alertsEnabled
-                                      ? Icons.notifications_active_outlined
-                                      : Icons.notifications_off_outlined,
-                                  size: 19,
-                                  color: alertsEnabled
-                                      ? p.accent
-                                      : p.textMuted,
+                              AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 200),
+                                child: Text(
+                                  notifProvider.unreadCount > 0
+                                      ? l10n.t(
+                                          '${notifProvider.unreadCount} unread updates',
+                                          '${notifProvider.unreadCount} មិនទាន់អាន',
+                                        )
+                                      : l10n.t('All caught up', 'បានអានទាំងអស់'),
+                                  key: ValueKey(
+                                    '${notifProvider.unreadCount}_${l10n.isKhmer}',
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: AppTextStyles.caption.copyWith(
+                                    fontSize: 11.5,
+                                    color: p.textSecondary,
+                                  ),
                                 ),
-                                Positioned(
-                                  top: 9,
-                                  right: 9,
-                                  child: AnimatedContainer(
-                                    duration: const Duration(milliseconds: 220),
-                                    width: 7,
-                                    height: 7,
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        // Right: Live Alerts Toggle + Mark-All-Read
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              PressScale(
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  final next = !alertsEnabled;
+                                  prefs?.setJobNotifications(next);
+                                  if (next) {
+                                    notifProvider.showLiveAlertsEnabledBanner(
+                                      isKhmer: l10n.isKhmer,
+                                    );
+                                  }
+                                },
+                                child: Tooltip(
+                                  message: alertsEnabled
+                                      ? l10n.t(
+                                          'Mute live alerts',
+                                          'ផ្អាកការជូនដំណឹង',
+                                        )
+                                      : l10n.t(
+                                          'Enable live alerts',
+                                          'បើកការជូនដំណឹង',
+                                        ),
+                                  child: Container(
+                                    width: 40,
+                                    height: 40,
                                     decoration: BoxDecoration(
-                                      color: alertsEnabled
-                                          ? AppColors.success
-                                          : p.textMuted.withValues(alpha: 0.4),
+                                      color: p.surface,
                                       shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: p.surface,
-                                        width: 1.2,
+                                      border: Border.all(color: p.border),
+                                    ),
+                                    child: Stack(
+                                      alignment: Alignment.center,
+                                      children: [
+                                        Icon(
+                                          alertsEnabled
+                                              ? Icons
+                                                  .notifications_active_outlined
+                                              : Icons
+                                                  .notifications_off_outlined,
+                                          size: 19,
+                                          color: alertsEnabled
+                                              ? p.accent
+                                              : p.textMuted,
+                                        ),
+                                        Positioned(
+                                          top: 9,
+                                          right: 9,
+                                          child: AnimatedContainer(
+                                            duration: const Duration(
+                                              milliseconds: 220,
+                                            ),
+                                            width: 7,
+                                            height: 7,
+                                            decoration: BoxDecoration(
+                                              color: alertsEnabled
+                                                  ? AppColors.success
+                                                  : p.textMuted
+                                                      .withValues(alpha: 0.4),
+                                              shape: BoxShape.circle,
+                                              border: Border.all(
+                                                color: p.surface,
+                                                width: 1.2,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (notifProvider.hasUnread) ...[
+                                const SizedBox(width: 8),
+                                PressScale(
+                                  onTap: () {
+                                    HapticFeedback.selectionClick();
+                                    notifProvider.markAllAsRead();
+                                  },
+                                  child: Tooltip(
+                                    message:
+                                        l10n.t('Mark all read', 'អានទាំងអស់'),
+                                    child: Container(
+                                      width: 40,
+                                      height: 40,
+                                      decoration: BoxDecoration(
+                                        color: p.accentSoft,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: Icon(
+                                        Icons.done_all_rounded,
+                                        size: 19,
+                                        color: p.accent,
                                       ),
                                     ),
                                   ),
                                 ),
                               ],
-                            ),
-                          ),
-                        ),
-                      ),
-
-                      // Clean Mark-All-Read Action Button
-                      if (notifProvider.hasUnread) ...[
-                        const SizedBox(width: 8),
-                        PressScale(
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            notifProvider.markAllAsRead();
-                          },
-                          child: Tooltip(
-                            message: l10n.t('Mark all read', 'អានទាំងអស់'),
-                            child: Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                color: p.accentSoft,
-                                shape: BoxShape.circle,
-                              ),
-                              alignment: Alignment.center,
-                              child: Icon(
-                                Icons.done_all_rounded,
-                                size: 19,
-                                color: p.accent,
-                              ),
-                            ),
+                            ],
                           ),
                         ),
                       ],
-                    ],
+                    ),
                   ),
                   const SizedBox(height: 16),
 

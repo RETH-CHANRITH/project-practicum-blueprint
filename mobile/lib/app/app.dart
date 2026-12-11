@@ -33,7 +33,28 @@ class JobMatchApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => AiChatProvider()),
         ChangeNotifierProvider(create: (_) => BookmarksProvider()),
         ChangeNotifierProvider(create: (_) => ApplyHistoryProvider()),
-        ChangeNotifierProvider(create: (_) => NotificationsProvider()),
+        ChangeNotifierProvider(
+          create: (_) {
+            final provider = NotificationsProvider();
+            provider.initNativeNotifications(
+              onTapPayload: (payload) {
+                final match = provider.findByPayload(payload);
+                if (match != null) {
+                  provider.markAsRead(match.id);
+                  if (match.job != null) {
+                    navigatorKey.currentState?.pushNamed(
+                      AppRouter.jobDetail,
+                      arguments: match.job,
+                    );
+                    return;
+                  }
+                }
+                navigatorKey.currentState?.pushNamed(AppRouter.notifications);
+              },
+            );
+            return provider;
+          },
+        ),
         ChangeNotifierProvider(create: (_) => PreferencesProvider()..load()),
       ],
       child: Consumer<PreferencesProvider>(
