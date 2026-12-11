@@ -1,0 +1,253 @@
+"""
+backend/tests/test_proxy_config.py
+==================================
+Unit tests for optional per-source HTTP/HTTPS proxy configuration,
+credential-safe logging, polite block detection (Cloudflare/login/403/429/503/robots),
+and compliant Khmer24 + LinkedIn preservation in `worker.SOURCES`.
+"""
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+from app import worker
+from app.core.config import Settings
+from app.pipeline.sources import bongthom, jobnet, khmer24, linkedin, telegram, web
+from app.pipeline.tools.http import HttpClient
+from app.pipeline.tools.proxy import _mask_proxy_url, fetch_via_proxy, sanitize_proxy_text
+
+
+BACKEND_ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_proxy_defaults_off_and_direct_http_for_all_sources():
+    defaults = Settings(_env_file=None)
+    assert defaults.PROXY_ENABLED is False
+    assert defaults.PROXY_URL == ""
+    assert defaults.PROXY_ENABLED_SOURCES == ""
+    for src in ("telegram", "bongthom", "jobnet", "web", "khmer24", "linkedin"):
+        assert defaults.is_proxy_enabled_for(src) is False
+
+
+def test_per_source_proxy_opt_in_and_linkedin_always_excluded():
+    cfg = Settings(
+        _env_file=None,
+        PROXY_ENABLED=True,
+        PROXY_URL="http://user:secret@proxy.example.com:8080",
+        PROXY_ENABLED_SOURCES="bongthom, jobnet, linkedin",
+    )
+    assert cfg.is_proxy_enabled_for("bongthom") is True
+    assert cfg.is_proxy_enabled_for("JobNet") is True
+    assert cfg.is_proxy_enabled_for("telegram") is False
+    assert cfg.is_proxy_enabled_for("web") is False
+    assert cfg.is_proxy_enabled_for("khmer24") is False
+    assert cfg.is_proxy_enabled_for("linkedin") is False
+
+
+def test_mask_proxy_url_hides_credentials():
+    assert _mask_proxy_url("http://myuser:mypass123@proxy.example.com:8080") == "http://***@proxy.example.com:8080"
+    assert _mask_proxy_url("https://proxy.example.com:8443") == "https://proxy.example.com:8443"
+    assert _mask_proxy_url("") == ""
+
+
+def test_http_client_proxy_routes_via_proxy_url_and_checks_robots_first(caplog):
+    cfg = Settings(
+        _env_file=None,
+        PROXY_ENABLED=True,
+        PROXY_URL="http://proxyuser:supersecret@proxy.example.com:8080",
+        PROXY_ENABLED_SOURCES="bongthom",
+    )
+    client = HttpClient(delay=0.0, proxy=True, respect_robots=True)
+    mock_resp = MagicMock(status_code=200, text="<html><body>OK</body></html>")
+
+    with (
+        patch("app.pipeline.tools.proxy.settings", cfg),
+        patch.object(client, "is_allowed_by_robots", return_value=True) as mock_robots,
+        patch("app.pipeline.tools.proxy.requests.get", return_value=mock_resp) as mock_get,
+        caplog.at_level(logging.DEBUG),
+    ):
+        res = client.get("https://www.bongthom.com/job_detail/1.html")
+
+    mock_robots.assert_called_once_with("https://www.bongthom.com/job_detail/1.html")
+    mock_get.assert_called_once()
+    _, kwargs = mock_get.call_args
+    assert kwargs["proxies"] == {
+        "http": "http://proxyuser:supersecret@proxy.example.com:8080",
+        "https": "http://proxyuser:supersecret@proxy.example.com:8080",
+    }
+    assert res.ok is True
+    assert "supersecret" not in caplog.text
+
+
+def test_http_client_stops_politely_on_cloudflare_and_login_walls():
+    client = HttpClient(delay=0.0, max_retries=2, proxy=False, respect_robots=False)
+
+    cf_resp = MagicMock(
+        status_code=200,
+        url="https://www.khmer24.com/en/jobs",
+        text="<html><title>Just a moment...</title><div id='cf-browser-verification'>Checking your browser before accessing</div></html>",
+    )
+    with patch("app.pipeline.tools.http.requests.get", return_value=cf_resp) as mock_get:
+        res_cf = client.get("https://www.khmer24.com/en/jobs")
+    assert res_cf.ok is False
+    assert res_cf.error == "cloudflare_challenge_detected"
+    assert mock_get.call_count == 1
+
+    login_resp = MagicMock(
+        status_code=200,
+        url="https://example.com/jobs/1",
+        text="<html><body>Please log in to continue viewing jobs</body></html>",
+    )
+    with patch("app.pipeline.tools.http.requests.get", return_value=login_resp) as mock_get:
+        res_login = client.get("https://example.com/jobs/1")
+    assert res_login.ok is False
+    assert res_login.error == "login_required"
+    assert mock_get.call_count == 1
+
+
+def test_khmer24_plugin_preserved_in_sources_and_skips_cleanly_when_blocked(caplog):
+    assert [s.NAME for s in worker.SOURCES] == [
+        "telegram",
+        "bongthom",
+        "jobnet",
+        "web",
+        "linkedin",
+        "khmer24",
+    ]
+    assert linkedin in worker.SOURCES
+    assert khmer24 in worker.SOURCES
+
+    blocked_client = MagicMock()
+    blocked_client.get.return_value = MagicMock(
+        ok=False,
+        status_code=403,
+        text=None,
+        error="cloudflare_challenge_detected",
+        stopped_by_rate_limit=False,
+    )
+    with caplog.at_level(logging.WARNING):
+        rows = list(khmer24.fetch(http_client=blocked_client))
+
+    assert rows == []
+    assert "Khmer24 source skipped safely" in caplog.text
+
+
+def test_khmer24_parses_mocked_job_detail_page():
+    html = """
+    <html><head>
+      <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "JobPosting",
+        "title": "Junior Flutter Developer",
+        "hiringOrganization": {"@type": "Organization", "name": "Phnom Penh Tech Co."},
+        "jobLocation": {"@type": "Place", "address": {"addressLocality": "Phnom Penh"}},
+        "description": "Build Flutter mobile apps for Cambodian job seekers."
+      }
+      </script>
+    </head><body><article><h1>Junior Flutter Developer</h1><p>Phnom Penh Tech Co.</p></article></body></html>
+    """
+    mock_client = MagicMock()
+    mock_client.get.return_value = MagicMock(
+        ok=True,
+        status_code=200,
+        text=html,
+        final_url="https://www.khmer24.com/en/jobs/junior-flutter-123.html",
+        error=None,
+        stopped_by_rate_limit=False,
+    )
+    raw_rows = list(
+        khmer24.fetch(
+            detail_urls=["https://www.khmer24.com/en/jobs/junior-flutter-123.html"],
+            http_client=mock_client,
+        )
+    )
+    assert len(raw_rows) == 1
+    assert raw_rows[0].source_platform == "khmer24"
+    parsed = khmer24.parse(raw_rows[0])
+    assert parsed.title == "Junior Flutter Developer"
+    assert parsed.company == "Phnom Penh Tech Co."
+
+
+def test_shared_http_and_proxy_tools_remain_source_agnostic():
+    for rel in ("app/pipeline/tools/http.py", "app/pipeline/tools/proxy.py"):
+        src = (BACKEND_ROOT / rel).read_text(encoding="utf-8").lower()
+        for forbidden in ("bongthom", "jobnet", "khmer24", "telegram"):
+            assert forbidden not in src
+
+
+def test_robots_txt_network_failure_and_503_deny_crawl():
+    import requests as req
+
+    client1 = HttpClient(delay=0.0, proxy=False, respect_robots=True)
+    with patch("app.pipeline.tools.http.requests.get", side_effect=req.ConnectionError("dns failed")) as mock_get:
+        res1 = client1.get("https://example.com/jobs/1")
+    assert res1.ok is False
+    assert res1.error == "disallowed_by_robots_txt"
+    assert mock_get.call_count == 1  # Only robots.txt attempted; target URL never fetched
+
+    client2 = HttpClient(delay=0.0, proxy=False, respect_robots=True)
+    robots_503 = MagicMock(status_code=503, text="Service Unavailable")
+    with patch("app.pipeline.tools.http.requests.get", return_value=robots_503) as mock_get:
+        res2 = client2.get("https://example.com/jobs/2")
+    assert res2.ok is False
+    assert res2.error == "disallowed_by_robots_txt"
+    assert mock_get.call_count == 1
+
+
+def test_robots_txt_404_allows_crawl():
+    client = HttpClient(delay=0.0, proxy=False, respect_robots=True)
+    robots_404 = MagicMock(status_code=404, text="Not Found")
+    page_200 = MagicMock(status_code=200, url="https://example.com/jobs/1", text="<html>OK</html>")
+    with patch("app.pipeline.tools.http.requests.get", side_effect=[robots_404, page_200]) as mock_get:
+        res = client.get("https://example.com/jobs/1")
+    assert res.ok is True
+    assert mock_get.call_count == 2
+
+
+def test_robots_txt_uses_configured_proxy_when_proxy_enabled():
+    cfg = Settings(
+        _env_file=None,
+        PROXY_ENABLED=True,
+        PROXY_URL="http://proxyuser:SecretPass999@proxy.example.com:8080",
+        PROXY_ENABLED_SOURCES="bongthom",
+    )
+    client = HttpClient(delay=0.0, proxy=True, respect_robots=True)
+    robots_resp = MagicMock(status_code=200, text="User-agent: *\nDisallow: /private/\n")
+
+    with (
+        patch("app.pipeline.tools.proxy.settings", cfg),
+        patch("app.pipeline.tools.proxy.requests.get", return_value=robots_resp) as mock_proxy_get,
+    ):
+        res = client.get("https://www.bongthom.com/private/secret.html")
+
+    assert res.ok is False
+    assert res.error == "disallowed_by_robots_txt"
+    mock_proxy_get.assert_called_once()
+    assert mock_proxy_get.call_args.args[0] == "https://www.bongthom.com/robots.txt"
+
+
+def test_proxy_error_sanitization_scrubs_credentials_everywhere():
+    import requests as req
+
+    proxy_url = "http://proxyuser:UltraSecretPass123@proxy.example.com:8080"
+    cfg = Settings(_env_file=None, PROXY_ENABLED=True, PROXY_URL=proxy_url, PROXY_ENABLED_SOURCES="bongthom")
+
+    raw_err = f"Failed via {proxy_url} with password UltraSecretPass123"
+    scrubbed = sanitize_proxy_text(raw_err, proxy_url)
+    assert "UltraSecretPass123" not in scrubbed
+    assert "proxyuser" not in scrubbed
+    assert "http://***@proxy.example.com:8080" in scrubbed
+
+    with (
+        patch("app.pipeline.tools.proxy.settings", cfg),
+        patch("app.pipeline.tools.proxy.requests.get", side_effect=req.ConnectionError(raw_err)),
+    ):
+        res = fetch_via_proxy("https://www.bongthom.com/rss.xml")
+
+    assert res.ok is False
+    assert "UltraSecretPass123" not in (res.error or "")
+    assert "proxyuser" not in (res.error or "")
+

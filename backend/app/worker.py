@@ -33,11 +33,11 @@ from typing import Any, Dict, List, Optional
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.pipeline.run import connect_all, process_pending, reset_to_pending
-from app.pipeline.sources import bongthom, jobnet, linkedin, telegram, web
+from app.pipeline.sources import bongthom, jobnet, khmer24, linkedin, telegram, web
 
 # Plug-in registry: to add a new source, add its folder in `app/pipeline/sources/`
 # and add one entry here. Shared pipeline stages never change.
-SOURCES = [telegram, bongthom, jobnet, web, linkedin]
+SOURCES = [telegram, bongthom, jobnet, web, linkedin, khmer24]
 
 logger = logging.getLogger("app.worker")
 

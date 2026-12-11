@@ -34,6 +34,14 @@ DEFAULT_CHANNELS = (
 
 client = HttpClient(delay=3.0, proxy=False)
 
+
+def _resolve_client(http_client: Optional[HttpClient]) -> HttpClient:
+    if http_client is not None:
+        return http_client
+    if settings.is_proxy_enabled_for("telegram"):
+        return HttpClient(delay=3.0, proxy=True)
+    return client
+
 _IMAGE_WRAP_RE = re.compile(r"tgme_widget_message_(?:photo|document|media)")
 
 
@@ -65,7 +73,7 @@ def fetch(
     max_posts_per_channel: int = 30,
 ) -> Iterator[RawScrapedJob]:
     """Yield one new, unsaved `RawScrapedJob` per Telegram post."""
-    active_client = http_client or client
+    active_client = _resolve_client(http_client)
     seen_ids = set(known_external_ids or ()) | set(known_ids or ())
     target_channels = list(channels) if channels is not None else _configured_channels()
 

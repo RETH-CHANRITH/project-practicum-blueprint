@@ -17,17 +17,44 @@ from __future__ import annotations
 from dataclasses import dataclass
 import logging
 import time
-from typing import Dict, Optional
+from typing import Dict, Optional, Tuple
 import urllib.parse
 import urllib.robotparser
 
 import requests
 
-from app.pipeline.tools.proxy import fetch_via_proxy
+from app.pipeline.tools.proxy import fetch_via_proxy, sanitize_proxy_text
 
 logger = logging.getLogger(__name__)
 
 APP_USER_AGENT = "JobMatchCambodia/1.0 (+https://github.com/RETH-CHANRITH/project-practicum-blueprint)"
+
+_CLOUDFLARE_MARKERS = (
+    "just a moment...",
+    "cf-browser-verification",
+    "checking your browser before accessing",
+    "challenge-platform",
+    "cf-chl-",
+)
+_LOGIN_WALL_MARKERS = (
+    "sign in to view",
+    "please log in to continue",
+    "authwall",
+)
+
+
+def _detect_access_block(status_code: Optional[int], text: Optional[str]) -> Optional[str]:
+    """Identify anti-bot challenge or login-wall responses without circumventing them."""
+    if status_code == 999:
+        return "http_999_blocked"
+    sample = (text or "")[:4000].lower()
+    if not sample:
+        return None
+    if any(marker in sample for marker in _CLOUDFLARE_MARKERS):
+        return "cloudflare_challenge_detected"
+    if any(marker in sample for marker in _LOGIN_WALL_MARKERS):
+        return "login_required"
+    return None
 
 
 @dataclass
@@ -64,7 +91,7 @@ class HttpClient:
             "Accept-Language": "en-US,en;q=0.8,km;q=0.6",
         }
         self._last_request_ts: Optional[float] = None
-        self._robots_cache: Dict[str, Optional[urllib.robotparser.RobotFileParser]] = {}
+        self._robots_cache: Dict[str, Tuple[str, Optional[urllib.robotparser.RobotFileParser]]] = {}
 
     def is_allowed_by_robots(self, url: str) -> bool:
         if not self.respect_robots:
@@ -75,23 +102,57 @@ class HttpClient:
         origin = f"{parsed.scheme}://{parsed.netloc}"
         if origin not in self._robots_cache:
             robots_url = f"{origin}/robots.txt"
-            rp = urllib.robotparser.RobotFileParser()
-            rp.set_url(robots_url)
-            try:
-                r = requests.get(
+            robots_headers = {"User-Agent": self.user_agent}
+            robots_timeout = min(5, self.timeout)
+
+            status_code: Optional[int] = None
+            body_text: Optional[str] = None
+            fetch_err: Optional[str] = None
+
+            if self.proxy:
+                proxy_res = fetch_via_proxy(
                     robots_url,
-                    headers={"User-Agent": self.user_agent},
-                    timeout=min(5, self.timeout),
+                    timeout=robots_timeout,
+                    headers=robots_headers,
                 )
-                if r.status_code == 200 and r.text:
-                    rp.parse(r.text.splitlines())
-                    self._robots_cache[origin] = rp
-                else:
-                    self._robots_cache[origin] = None
-            except requests.RequestException:
-                self._robots_cache[origin] = None
-        rp = self._robots_cache.get(origin)
-        return True if rp is None else rp.can_fetch(self.user_agent, url)
+                status_code = proxy_res.status_code
+                body_text = proxy_res.text
+                fetch_err = proxy_res.error
+            else:
+                try:
+                    r = requests.get(
+                        robots_url,
+                        headers=robots_headers,
+                        timeout=robots_timeout,
+                    )
+                    status_code = r.status_code
+                    body_text = r.text
+                except requests.RequestException as exc:
+                    fetch_err = sanitize_proxy_text(str(exc))
+
+            if status_code == 200:
+                rp = urllib.robotparser.RobotFileParser()
+                rp.set_url(robots_url)
+                rp.parse((body_text or "").splitlines())
+                self._robots_cache[origin] = ("RULES", rp)
+            elif status_code in (404, 410):
+                # RFC 9309: 404/410 means no robots.txt rules exist for this origin.
+                self._robots_cache[origin] = ("ALLOW", None)
+            else:
+                reason = fetch_err or (f"http_{status_code}" if status_code is not None else "unavailable")
+                logger.warning(
+                    "Polite skip: robots.txt unavailable for %s (%s); denying crawl",
+                    origin,
+                    sanitize_proxy_text(reason),
+                )
+                self._robots_cache[origin] = ("DENY", None)
+
+        state, rp = self._robots_cache[origin]
+        if state == "ALLOW":
+            return True
+        if state == "DENY" or rp is None:
+            return False
+        return rp.can_fetch(self.user_agent, url)
 
     def _sleep_politely(self) -> None:
         if self._last_request_ts is not None and self.delay > 0:
@@ -108,7 +169,17 @@ class HttpClient:
         self._sleep_politely()
 
         if self.proxy:
-            res = fetch_via_proxy(url, timeout=self.timeout)
+            res = fetch_via_proxy(url, timeout=self.timeout, headers=self.headers)
+            if res.ok:
+                block_reason = _detect_access_block(res.status_code, res.text)
+                if block_reason:
+                    logger.warning("Polite stop: %s blocked (%s)", url, block_reason)
+                    return HttpResponse(
+                        ok=False,
+                        status_code=res.status_code,
+                        final_url=url,
+                        error=block_reason,
+                    )
             return HttpResponse(
                 ok=res.ok,
                 status_code=res.status_code,
@@ -130,7 +201,7 @@ class HttpClient:
                     continue
                 return HttpResponse(ok=False, final_url=url, error=last_err)
             except requests.RequestException as exc:
-                last_err = f"network_error: {exc}"
+                last_err = f"network_error: {sanitize_proxy_text(str(exc))}"
                 if attempt + 1 < attempts:
                     time.sleep(min(2.0, self.delay or 1.0))
                     continue
@@ -152,6 +223,14 @@ class HttpClient:
                     final_url=str(resp.url or url),
                     error="http_403_blocked",
                 )
+            if resp.status_code == 999:
+                logger.warning("Polite stop: %s returned HTTP 999", url)
+                return HttpResponse(
+                    ok=False,
+                    status_code=999,
+                    final_url=str(resp.url or url),
+                    error="http_999_blocked",
+                )
             if resp.status_code >= 500:
                 last_err = f"http_{resp.status_code}"
                 if attempt + 1 < attempts:
@@ -169,6 +248,16 @@ class HttpClient:
                     status_code=resp.status_code,
                     final_url=str(resp.url or url),
                     error=f"http_{resp.status_code}",
+                )
+
+            block_reason = _detect_access_block(resp.status_code, resp.text)
+            if block_reason:
+                logger.warning("Polite stop: %s blocked (%s)", url, block_reason)
+                return HttpResponse(
+                    ok=False,
+                    status_code=resp.status_code,
+                    final_url=str(resp.url or url),
+                    error=block_reason,
                 )
 
             return HttpResponse(

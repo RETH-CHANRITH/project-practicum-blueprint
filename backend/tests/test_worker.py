@@ -35,6 +35,7 @@ def test_optional_external_services_default_off():
     assert defaults.GEMINI_ENABLED is False
     assert defaults.DECODO_ENABLED is False
     assert defaults.LINKEDIN_PARTNER_API_ENABLED is False
+    assert defaults.PROXY_ENABLED is False
 
 
 def test_alembic_baseline_migration_exists_and_is_linked():
@@ -47,9 +48,9 @@ def test_alembic_baseline_migration_exists_and_is_linked():
 
 
 def test_worker_declares_plugin_sources_list():
-    from app.pipeline.sources import bongthom, jobnet, linkedin, telegram, web
+    from app.pipeline.sources import bongthom, jobnet, khmer24, linkedin, telegram, web
 
-    assert worker.SOURCES == [telegram, bongthom, jobnet, web, linkedin]
+    assert worker.SOURCES == [telegram, bongthom, jobnet, web, linkedin, khmer24]
 
 
 def test_worker_cycle_enforces_single_bronze_to_gold_route():

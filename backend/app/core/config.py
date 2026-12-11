@@ -51,6 +51,11 @@ class Settings(BaseSettings):
     # Optional dynamic comma-separated Telegram channels for the telegram source plug-in
     TELEGRAM_CHANNELS: str = ""
 
+    # Optional Per-Source HTTP/HTTPS Proxy (OFF by default; direct HTTP is default)
+    PROXY_ENABLED: bool = False
+    PROXY_URL: str = ""
+    PROXY_ENABLED_SOURCES: str = ""
+
     # Optional Decodo (formerly Smartproxy) Integration — strictly for explicitly allowlisted authorized sources
     DECODO_ENABLED: bool = False
     DECODO_MODE: str = "web_api"  # "web_api" (POST https://data.decodo.com/v1/scrape) or "proxy" (gate.decodo.com:7000)
@@ -71,5 +76,19 @@ class Settings(BaseSettings):
     LINKEDIN_API_TIMEOUT_SECONDS: int = 15
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    def is_proxy_enabled_for(self, source_name: str) -> bool:
+        """Return True only when optional proxy is enabled globally AND for `source_name`."""
+        if not self.PROXY_ENABLED or not source_name:
+            return False
+        clean = source_name.strip().lower()
+        if not clean or clean == "linkedin":
+            return False
+        enabled_set = {
+            s.strip().lower()
+            for s in (self.PROXY_ENABLED_SOURCES or "").split(",")
+            if s.strip()
+        }
+        return clean in enabled_set
 
 settings = Settings()

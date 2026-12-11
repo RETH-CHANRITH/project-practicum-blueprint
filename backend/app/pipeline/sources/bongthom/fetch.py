@@ -20,6 +20,7 @@ from typing import Iterable, Iterator, List, Optional, Set
 import urllib.parse
 import xml.etree.ElementTree as ET
 
+from app.core.config import settings
 from app.models.models import RawScrapedJob
 from app.pipeline.tools.html import extract_job_block, parse_html
 from app.pipeline.tools.http import HttpClient
@@ -32,6 +33,14 @@ BASE_URL = "https://www.bongthom.com"
 DEFAULT_LIST_URL = f"{BASE_URL}/rss.xml"
 
 client = HttpClient(delay=3.0, proxy=False)
+
+
+def _resolve_client(http_client: Optional[HttpClient]) -> HttpClient:
+    if http_client is not None:
+        return http_client
+    if settings.is_proxy_enabled_for("bongthom"):
+        return HttpClient(delay=3.0, proxy=True)
+    return client
 
 
 def _extract_links_from_listing(body: str) -> List[str]:
@@ -70,7 +79,7 @@ def fetch(
     max_jobs: int = 15,
 ) -> Iterator[RawScrapedJob]:
     """Yield one new, unsaved `RawScrapedJob` per BongThom job page."""
-    active_client = http_client or client
+    active_client = _resolve_client(http_client)
     seen = set(known_urls or ()) | set(known_ids or ())
     urls_to_fetch: List[str] = list(detail_urls) if detail_urls is not None else []
 

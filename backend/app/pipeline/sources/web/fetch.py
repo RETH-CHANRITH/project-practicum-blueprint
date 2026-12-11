@@ -28,6 +28,14 @@ from app.pipeline.tools.text_rules import detect_language
 client = HttpClient(delay=3.0, proxy=False)
 
 
+def _resolve_client(http_client: Optional[HttpClient]) -> HttpClient:
+    if http_client is not None:
+        return http_client
+    if settings.is_proxy_enabled_for("web"):
+        return HttpClient(delay=3.0, proxy=True)
+    return client
+
+
 def _configured_urls() -> List[str]:
     raw = (getattr(settings, "WEB_SOURCE_URLS", "") or "").strip()
     return [u.strip() for u in raw.split(",") if u.strip().lower().startswith(("http://", "https://"))]
@@ -56,7 +64,7 @@ def fetch(
     max_jobs: int = 15,
 ) -> Iterator[RawScrapedJob]:
     """Yield one new, unsaved `RawScrapedJob` per web job page."""
-    active_client = http_client or client
+    active_client = _resolve_client(http_client)
     seen = set(known_ids or ())
     targets = list(urls) if urls is not None else _configured_urls()
 
