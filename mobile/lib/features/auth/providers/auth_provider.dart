@@ -190,6 +190,7 @@ class AuthProvider extends ChangeNotifier {
   Future<bool> register(
     String email,
     String password, {
+    String? fullName,
     String? phoneNumber,
   }) async {
     _setLoading(true);
@@ -199,6 +200,7 @@ class AuthProvider extends ChangeNotifier {
       final user = await _authRepository.register(
         email: email,
         password: password,
+        fullName: fullName,
         phoneNumber: phoneNumber,
       );
       await _hydrateSession(user);

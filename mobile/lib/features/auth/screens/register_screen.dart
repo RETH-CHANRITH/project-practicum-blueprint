@@ -20,6 +20,7 @@ class RegisterScreen extends StatefulWidget {
 
 class _RegisterScreenState extends State<RegisterScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _phoneController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -31,6 +32,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   void dispose() {
+    _nameController.dispose();
     _emailController.dispose();
     _phoneController.dispose();
     _passwordController.dispose();
@@ -62,6 +64,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final success = await authProvider.register(
       _emailController.text.trim(),
       _passwordController.text,
+      fullName: _nameController.text.trim(),
       phoneNumber: _phoneController.text.trim(),
     );
 
@@ -107,13 +110,27 @@ class _RegisterScreenState extends State<RegisterScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             AuthPillField(
+              controller: _nameController,
+              hintText: 'Enter full name',
+              prefixIcon: Icons.person_outline_rounded,
+              keyboardType: TextInputType.name,
+              validator: (val) {
+                final trimmed = (val ?? '').trim();
+                if (trimmed.length < 2) {
+                  return 'Please enter your full name';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 10),
+            AuthPillField(
               controller: _emailController,
               hintText: 'Enter email',
               prefixIcon: Icons.mail_outline_rounded,
               keyboardType: TextInputType.emailAddress,
               validator: Validators.validateEmail,
             ),
-            const SizedBox(height: 13),
+            const SizedBox(height: 10),
             AuthPillField(
               controller: _phoneController,
               hintText: 'Phone number (e.g. 012 345 678)',
@@ -121,7 +138,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               keyboardType: TextInputType.phone,
               validator: Validators.validatePhone,
             ),
-            const SizedBox(height: 13),
+            const SizedBox(height: 10),
             AuthPillField(
               controller: _passwordController,
               hintText: 'Enter password (min 8 chars)',
@@ -142,7 +159,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               validator: Validators.validatePassword,
             ),
             PasswordStrengthMeter(password: _passwordInput),
-            const SizedBox(height: 13),
+            const SizedBox(height: 10),
             AuthPillField(
               controller: _confirmPasswordController,
               hintText: 'Confirm password',
@@ -171,7 +188,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 _passwordController.text,
               ),
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 18),
             AuthGradientButton(
               text: 'Get Started',
               isLoading: auth.isLoading,

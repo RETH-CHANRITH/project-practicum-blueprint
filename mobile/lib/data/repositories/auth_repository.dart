@@ -122,12 +122,16 @@ class AuthRepository {
   Future<UserModel> register({
     required String email,
     required String password,
+    String? fullName,
     String? phoneNumber,
   }) async {
+    final trimmedName = fullName?.trim();
     final trimmedPhone = phoneNumber?.trim();
     final response = await _apiClient.post(
       '/auth/register',
       body: {
+        if (trimmedName != null && trimmedName.isNotEmpty)
+          'full_name': trimmedName,
         'email': email.trim(),
         if (trimmedPhone != null && trimmedPhone.isNotEmpty)
           'phone_number': trimmedPhone,

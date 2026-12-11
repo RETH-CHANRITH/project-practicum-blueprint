@@ -8,6 +8,8 @@ import '../features/home/providers/jobs_provider.dart';
 import '../features/home/providers/location_provider.dart';
 import '../features/matching/providers/ai_chat_provider.dart';
 import '../features/matching/providers/matching_provider.dart';
+import '../features/notifications/providers/notifications_provider.dart';
+import '../features/notifications/widgets/realtime_notification_banner.dart';
 import '../features/profile/providers/apply_history_provider.dart';
 import '../features/profile/providers/preferences_provider.dart';
 import '../shared/widgets/theme_reveal_overlay.dart';
@@ -15,6 +17,9 @@ import 'app_router.dart';
 
 /// Root Application Widget configuring global providers and routing.
 class JobMatchApp extends StatelessWidget {
+  static final GlobalKey<NavigatorState> navigatorKey =
+      GlobalKey<NavigatorState>();
+
   const JobMatchApp({super.key});
 
   @override
@@ -28,10 +33,12 @@ class JobMatchApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => AiChatProvider()),
         ChangeNotifierProvider(create: (_) => BookmarksProvider()),
         ChangeNotifierProvider(create: (_) => ApplyHistoryProvider()),
+        ChangeNotifierProvider(create: (_) => NotificationsProvider()),
         ChangeNotifierProvider(create: (_) => PreferencesProvider()..load()),
       ],
       child: Consumer<PreferencesProvider>(
         builder: (context, prefs, _) => MaterialApp(
+          navigatorKey: navigatorKey,
           title: AppConfig.appName,
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light(prefs.accentColor),
@@ -53,7 +60,10 @@ class JobMatchApp extends StatelessWidget {
                 );
               },
               child: ThemeRevealOverlay(
-                child: child ?? const SizedBox.shrink(),
+                child: RealtimeNotificationBanner(
+                  navigatorKey: navigatorKey,
+                  child: child ?? const SizedBox.shrink(),
+                ),
               ),
             );
           },

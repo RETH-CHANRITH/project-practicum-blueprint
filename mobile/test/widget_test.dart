@@ -126,6 +126,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 550));
     expect(find.text('Create Your Account'), findsOneWidget);
+    expect(find.text('Enter full name'), findsOneWidget);
     expect(find.text('Phone number (e.g. 012 345 678)'), findsOneWidget);
     expect(find.text('Get Started'), findsOneWidget);
     expect(find.text('Sign up with'), findsOneWidget);
@@ -133,6 +134,8 @@ void main() {
     expect(find.bySemanticsLabel('Sign in with Google'), findsOneWidget);
     expect(find.bySemanticsLabel('Sign in with Telegram'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Log In'));
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Log In'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 550));

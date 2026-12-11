@@ -19,12 +19,25 @@ class ErrorResponse(BaseModel):
 # Auth Schemas (EP-02, EP-03)
 # ---------------------------------------------------------
 class UserRegisterRequest(BaseModel):
+    full_name: Optional[str] = Field(
+        default=None,
+        max_length=150,
+        description="Optional candidate full name",
+    )
     email: EmailStr
     phone_number: Optional[str] = Field(
         default=None,
         description="Optional Cambodian/E.164 phone number",
     )
     password: str = Field(..., min_length=8, description="Password must be at least 8 characters")
+
+    @field_validator("full_name")
+    @classmethod
+    def _clean_full_name(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        return cleaned or None
 
     @field_validator("phone_number")
     @classmethod

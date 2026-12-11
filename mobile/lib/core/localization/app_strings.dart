@@ -166,6 +166,10 @@ class AppStrings {
         'Are you sure you want to log out of your JobMatch account?',
         'តើអ្នកពិតជាចង់ចាកចេញពីគណនី JobMatch មែនទេ?',
       );
+  String get logOutSyncedHint => t(
+        'Your profile & saved jobs stay safely synced.',
+        'ប្រវត្តិរូប និងការងាររក្សាទុករបស់អ្នកនៅតែរក្សាសុវត្ថិភាព។',
+      );
   String get cancel => t('Cancel', 'បោះបង់');
   String get saveChanges => t('Save Changes', 'រក្សាទុកការផ្លាស់ប្តូរ');
   String get livePreview => t('LIVE PREVIEW', 'មើលជាមុន');

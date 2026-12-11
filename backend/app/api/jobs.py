@@ -105,7 +105,17 @@ def list_jobs(
         query = query.filter(JobListing.source_id == source_id)
 
     if source:
-        query = query.filter(JobListing.source.ilike(f"%{source.strip()}%"))
+        clean_source = source.strip()
+        if clean_source.lower() == "telegram":
+            query = query.filter(
+                or_(
+                    JobListing.source.ilike("%telegram%"),
+                    JobListing.source.ilike("@%"),
+                    JobListing.source_url.ilike("%t.me/%"),
+                )
+            )
+        else:
+            query = query.filter(JobListing.source.ilike(f"%{clean_source}%"))
 
     if search:
         cleaned_search = search.strip()

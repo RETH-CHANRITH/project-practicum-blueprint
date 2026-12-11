@@ -93,10 +93,11 @@ def register(
     db.add(new_user)
     db.flush()
 
-    # Automatically initialize a blank profile
+    # Automatically initialize a blank profile with the submitted full name (or email prefix fallback)
+    resolved_full_name = (data.full_name or "").strip() or normalized_email.split("@")[0].capitalize()
     default_profile = Profile(
         user_id=new_user.id,
-        full_name=normalized_email.split("@")[0].capitalize(),
+        full_name=resolved_full_name[:150],
         experience_level="entry",
         preferred_role="Candidate",
         preferred_location="Phnom Penh"

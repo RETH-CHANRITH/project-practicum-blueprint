@@ -59,9 +59,14 @@ class JobsProvider extends ChangeNotifier {
     if (_selectedSource == null || _selectedSource == 'All' || _selectedSource!.isEmpty) {
       return _jobs;
     }
+    final target = _selectedSource!.toLowerCase();
     return _jobs.where((job) {
       final s = job.source.toLowerCase();
-      final target = _selectedSource!.toLowerCase();
+      if (target == 'telegram') {
+        return s.contains('telegram') ||
+            s.startsWith('@') ||
+            job.sourceUrl.toLowerCase().contains('t.me/');
+      }
       return s.contains(target) || target.contains(s);
     }).toList();
   }

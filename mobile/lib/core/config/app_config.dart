@@ -1,29 +1,21 @@
-import 'package:flutter/foundation.dart';
-import 'dart:io' show Platform;
-
 /// Global application configuration and environment settings.
 class AppConfig {
   static const String appName = 'JobMatch';
   static const String appVersion = '1.0.0';
 
+  static const String _defaultCloudApiBaseUrl =
+      'https://jobmatch-api-dasu.onrender.com/api/v1';
+
   static const String _envApiBaseUrl = String.fromEnvironment('API_BASE_URL');
 
-  /// Dynamically resolves the API base URL based on optional `--dart-define=API_BASE_URL`
-  /// or the runtime platform:
-  /// - Web / Chrome: http://localhost:8000/api/v1
-  /// - Android Emulator: http://10.0.2.2:8000/api/v1 (10.0.2.2 bridges to host machine)
-  /// - iOS Simulator / macOS / Localhost: http://127.0.0.1:8000/api/v1
+  /// Resolves the API base URL from `--dart-define=API_BASE_URL` when provided,
+  /// otherwise defaults to the live Render cloud backend so emulators and
+  /// physical devices work 24/7 without running a local backend.
   static String get apiBaseUrl {
     if (_envApiBaseUrl.isNotEmpty) {
       return _envApiBaseUrl;
     }
-    if (kIsWeb) {
-      return 'http://localhost:8000/api/v1';
-    }
-    if (Platform.isAndroid) {
-      return 'http://10.0.2.2:8000/api/v1';
-    }
-    return 'http://127.0.0.1:8000/api/v1';
+    return _defaultCloudApiBaseUrl;
   }
 
   // Social OAuth client IDs (public identifiers, overridable via --dart-define)

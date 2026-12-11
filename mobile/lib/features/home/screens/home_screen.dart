@@ -231,6 +231,10 @@ class _HomeScreenState extends State<HomeScreen> {
                           location: activeLocation,
                           isLiveLocation: isShowingLiveGps,
                           onLocationTap: () => _openFilters(context),
+                          onNotificationsTap: () => Navigator.pushNamed(
+                            context,
+                            AppRouter.notifications,
+                          ),
                         ),
                       ),
                     ),

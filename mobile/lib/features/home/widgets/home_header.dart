@@ -4,22 +4,25 @@ import 'package:flutter/material.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme_colors.dart';
+import '../../notifications/widgets/notification_bell_button.dart';
 import 'greeting_avatar_orb.dart';
 import 'live_location_pill.dart';
 
 /// Top row of Home: expressive orb + greeting on the left and the
-/// preferred-location pill (tap to change) on the right.
+/// preferred-location pill + real-time notification bell on the right.
 class HomeHeader extends StatefulWidget {
   final String name;
   final String location;
   final bool isLiveLocation;
   final VoidCallback onLocationTap;
+  final VoidCallback? onNotificationsTap;
 
   const HomeHeader({
     super.key,
     required this.name,
     required this.location,
     required this.onLocationTap,
+    this.onNotificationsTap,
     this.isLiveLocation = false,
   });
 
@@ -139,6 +142,10 @@ class _HomeHeaderState extends State<HomeHeader> {
           isLiveGps: widget.isLiveLocation,
           onTap: widget.onLocationTap,
         ),
+        if (widget.onNotificationsTap != null) ...[
+          const SizedBox(width: 8),
+          NotificationBellButton(onTap: widget.onNotificationsTap!),
+        ],
       ],
     );
   }

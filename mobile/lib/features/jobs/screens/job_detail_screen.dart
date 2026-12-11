@@ -15,7 +15,9 @@ import '../../../shared/widgets/source_badge_pill.dart';
 import '../../../shared/widgets/staggered_entrance.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../bookmarks/providers/bookmarks_provider.dart';
+import '../../notifications/providers/notifications_provider.dart';
 import '../../profile/providers/apply_history_provider.dart';
+import '../../profile/providers/preferences_provider.dart';
 import '../../home/providers/jobs_provider.dart';
 import '../utils/job_description_parser.dart';
 import '../widgets/floating_apply_bar.dart';
@@ -101,15 +103,23 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
         widget.job.sourceUrl;
     if (urlString.isEmpty) return;
 
-    // Record application with exact date, year, and time in Apply History.
+    // Record application with exact date, year, and time in Apply History,
+    // and fire a real-time confirmation notification with company & role.
     try {
       final userId = context.read<AuthProvider>().currentUser?.id;
       context.read<ApplyHistoryProvider>().recordApplication(
             job,
             userId: userId,
           );
+      final prefs = context.read<PreferencesProvider>();
+      context.read<NotificationsProvider>().notifyApplicationSubmitted(
+            job,
+            notificationsEnabled: prefs.jobNotificationsEnabled,
+            isKhmer: prefs.isKhmer,
+            userId: userId,
+          );
     } catch (_) {
-      // Safe no-op in isolated widget tests without ApplyHistoryProvider.
+      // Safe no-op in isolated widget tests without providers.
     }
 
     final uri = Uri.parse(urlString);

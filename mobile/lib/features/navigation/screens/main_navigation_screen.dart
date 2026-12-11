@@ -5,8 +5,11 @@ import '../../auth/providers/auth_provider.dart';
 import '../../bookmarks/providers/bookmarks_provider.dart';
 import '../../bookmarks/screens/bookmarks_screen.dart';
 import '../../home/screens/home_screen.dart';
+import '../../matching/providers/matching_provider.dart';
 import '../../matching/screens/matching_screen.dart';
+import '../../notifications/providers/notifications_provider.dart';
 import '../../profile/providers/apply_history_provider.dart';
+import '../../profile/providers/preferences_provider.dart';
 import '../../profile/screens/profile_screen.dart';
 import '../../search/screens/search_screen.dart';
 import '../widgets/animated_nav_bar_shell.dart';
@@ -23,19 +26,23 @@ class MainNavigationScreen extends StatefulWidget {
   State<MainNavigationScreen> createState() => _MainNavigationScreenState();
 }
 
-class _MainNavigationScreenState extends State<MainNavigationScreen> {
+class _MainNavigationScreenState extends State<MainNavigationScreen>
+    with WidgetsBindingObserver {
   late int _currentIndex;
   late double _pagePosition;
   late final PageController _pageController;
   late final List<Widget> _screens;
   bool _isNavBarVisible = true;
   double _accumulatedScrollDelta = 0.0;
+  MatchingProvider? _matchingProvider;
+  NotificationsProvider? _notificationsProvider;
 
   static const double _toggleThreshold = 14.0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _currentIndex = widget.initialIndex;
     _pagePosition = widget.initialIndex.toDouble();
     _pageController = PageController(initialPage: widget.initialIndex)
@@ -65,6 +72,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         final userId = auth.currentUser?.id;
         if (auth.isAuthenticated && userId != null) {
           context.read<ApplyHistoryProvider>().loadForUser(userId);
+          _initRealtimeNotifications(userId);
         }
       } catch (_) {
         // Safe no-op in isolated widget tests without AuthProvider/BookmarksProvider.
@@ -72,8 +80,65 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     });
   }
 
+  Future<void> _initRealtimeNotifications(int userId) async {
+    try {
+      _notificationsProvider = context.read<NotificationsProvider>();
+      _matchingProvider = context.read<MatchingProvider>();
+      await _notificationsProvider!.loadForUser(userId);
+      if (!mounted) return;
+
+      _matchingProvider!.addListener(_onMatchingUpdated);
+      _onMatchingUpdated();
+
+      _notificationsProvider!.startRealtimePolling(
+        onPoll: _pollHighMatchJobs,
+      );
+    } catch (_) {
+      // Safe no-op in isolated widget tests.
+    }
+  }
+
+  Future<void> _pollHighMatchJobs() async {
+    if (!mounted) return;
+    try {
+      final auth = context.read<AuthProvider>();
+      final prefs = context.read<PreferencesProvider>();
+      if (!auth.isAuthenticated || !prefs.jobNotificationsEnabled) return;
+      await _matchingProvider?.fetchRecommendations();
+    } catch (_) {}
+  }
+
+  void _onMatchingUpdated() {
+    if (!mounted) return;
+    final matching = _matchingProvider;
+    final notifications = _notificationsProvider;
+    if (matching == null || notifications == null) return;
+    if (matching.recommendations.isEmpty) return;
+
+    try {
+      final auth = context.read<AuthProvider>();
+      final prefs = context.read<PreferencesProvider>();
+      notifications.processRecommendations(
+        matching.recommendations,
+        notificationsEnabled: prefs.jobNotificationsEnabled,
+        isKhmer: prefs.isKhmer,
+        userId: auth.currentUser?.id,
+      );
+    } catch (_) {}
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _pollHighMatchJobs();
+    }
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _matchingProvider?.removeListener(_onMatchingUpdated);
+    _notificationsProvider?.stopRealtimePolling();
     _pageController.removeListener(_onPageScroll);
     _pageController.dispose();
     super.dispose();

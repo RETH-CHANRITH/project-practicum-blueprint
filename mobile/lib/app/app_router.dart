@@ -11,6 +11,7 @@ import '../features/companies/screens/company_profile_screen.dart';
 import '../features/jobs/screens/all_jobs_screen.dart';
 import '../features/jobs/screens/job_detail_screen.dart';
 import '../features/navigation/screens/main_navigation_screen.dart';
+import '../features/notifications/screens/notifications_screen.dart';
 import '../features/onboarding/screens/onboarding_screen.dart';
 import '../features/profile/screens/profile_setup_screen.dart';
 import '../features/splash/screens/splash_screen.dart';
@@ -31,6 +32,7 @@ class AppRouter {
   static const String jobDetail = '/job-detail';
   static const String allJobs = '/all-jobs';
   static const String companyProfile = '/company-profile';
+  static const String notifications = '/notifications';
 
   static Route<dynamic> generateRoute(RouteSettings settings) {
     switch (settings.name) {
@@ -106,6 +108,11 @@ class AppRouter {
         final args = settings.arguments as CompanyProfileArgs;
         return AppPageRoutes.slideRightToLeft(
           page: CompanyProfileScreen(args: args),
+          settings: settings,
+        );
+      case notifications:
+        return AppPageRoutes.slideRightToLeft(
+          page: const NotificationsScreen(),
           settings: settings,
         );
       default:

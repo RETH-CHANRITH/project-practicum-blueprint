@@ -12,9 +12,11 @@ import '../../../shared/widgets/staggered_entrance.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../bookmarks/providers/bookmarks_provider.dart';
 import '../../matching/providers/matching_provider.dart';
+import '../../notifications/providers/notifications_provider.dart';
 import '../providers/apply_history_provider.dart';
 import '../providers/preferences_provider.dart';
 import '../widgets/country_flag_circle.dart';
+import '../widgets/logout_confirm_dialog.dart';
 import '../widgets/profile_accent_color_sheet.dart';
 import '../widgets/profile_account_sheet.dart';
 import '../widgets/profile_apply_history_sheet.dart';
@@ -154,57 +156,23 @@ class _ProfileScreenState extends State<ProfileScreen>
   }
 
   Future<void> _confirmLogout() async {
-    final p = context.palette;
-    final l10n = context.l10n;
-    final confirmed = await showGeneralDialog<bool>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: 'Log Out',
-      barrierColor: Colors.black.withValues(alpha: p.isDark ? 0.62 : 0.38),
-      transitionDuration: const Duration(milliseconds: 240),
-      pageBuilder: (ctx, _, _) => AlertDialog(
-        backgroundColor: p.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: Text(
-          l10n.logOut,
-          style: AppTextStyles.h3.copyWith(color: p.textPrimary),
-        ),
-        content: Text(
-          l10n.logOutConfirm,
-          style: AppTextStyles.body.copyWith(color: p.textSecondary),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(l10n.cancel, style: TextStyle(color: p.textSecondary)),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.error,
-              foregroundColor: Colors.white,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            child: Text(l10n.logOut),
-          ),
-        ],
-      ),
-      transitionBuilder: (ctx, anim, _, child) {
-        final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutBack);
-        return FadeTransition(
-          opacity: anim,
-          child: ScaleTransition(
-            scale: Tween<double>(begin: 0.90, end: 1.0).animate(curved),
-            child: child,
-          ),
-        );
-      },
+    final auth = context.read<AuthProvider>();
+    final user = auth.currentUser;
+    final profile = auth.currentProfile;
+    final emailOrPhone = (user?.email.isNotEmpty ?? false)
+        ? user!.email
+        : (user?.phoneNumber ?? '');
+    final displayName = (profile?.fullName.trim().isNotEmpty ?? false)
+        ? profile!.fullName.trim()
+        : (user?.email.split('@').first ?? '');
+
+    final confirmed = await LogoutConfirmDialog.show(
+      context,
+      displayName: displayName,
+      accountSubtitle: emailOrPhone,
     );
 
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     await context.read<AuthProvider>().logout();
     if (!mounted) return;
     try {
@@ -215,6 +183,9 @@ class _ProfileScreenState extends State<ProfileScreen>
     } catch (_) {}
     try {
       context.read<ApplyHistoryProvider>().clearMemory();
+    } catch (_) {}
+    try {
+      context.read<NotificationsProvider>().clearMemory();
     } catch (_) {}
     Navigator.pushNamedAndRemoveUntil(
       context,
@@ -397,23 +368,51 @@ class _ProfileScreenState extends State<ProfileScreen>
                     StaggeredEntrance(
                       index: 2,
                       step: const Duration(milliseconds: 40),
-                      child: ProfileMenuTile(
-                        icon: Icons.notifications_none_rounded,
-                        title: l10n.jobNotifications,
-                        subtitle: notifEnabled
-                            ? l10n.jobNotificationsSub
-                            : l10n.t('Notifications paused', 'បានផ្អាកការជូនដំណឹង'),
-                        onTap: () {
-                          prefs?.setJobNotifications(!notifEnabled);
+                      child: Builder(
+                        builder: (context) {
+                          int unread = 0;
+                          try {
+                            unread = context
+                                .watch<NotificationsProvider>()
+                                .unreadCount;
+                          } catch (_) {}
+                          return ProfileMenuTile(
+                            icon: Icons.notifications_none_rounded,
+                            title: l10n.jobNotifications,
+                            badgeText: unread > 0
+                                ? (l10n.isKhmer
+                                    ? '$unread ថ្មី'
+                                    : '$unread new')
+                                : null,
+                            subtitle: notifEnabled
+                                ? l10n.jobNotificationsSub
+                                : l10n.t(
+                                    'Notifications paused',
+                                    'បានផ្អាកការជូនដំណឹង',
+                                  ),
+                            onTap: () => Navigator.pushNamed(
+                              context,
+                              AppRouter.notifications,
+                            ),
+                            trailing: Switch.adaptive(
+                              value: notifEnabled,
+                              activeTrackColor: activeAccent,
+                              onChanged: (val) {
+                                HapticFeedback.selectionClick();
+                                prefs?.setJobNotifications(val);
+                                if (val) {
+                                  try {
+                                    context
+                                        .read<NotificationsProvider>()
+                                        .showLiveAlertsEnabledBanner(
+                                          isKhmer: l10n.isKhmer,
+                                        );
+                                  } catch (_) {}
+                                }
+                              },
+                            ),
+                          );
                         },
-                        trailing: Switch.adaptive(
-                          value: notifEnabled,
-                          activeTrackColor: activeAccent,
-                          onChanged: (val) {
-                            HapticFeedback.selectionClick();
-                            prefs?.setJobNotifications(val);
-                          },
-                        ),
                       ),
                     ),
                     StaggeredEntrance(
