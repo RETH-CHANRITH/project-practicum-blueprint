@@ -17,9 +17,9 @@ Update this section whenever you work on a phase. Your advisor reads it to follo
 
 | | |
 |---|---|
-| Now working on | Phase 6 — Flutter Client & Integration (Unified 4-stage re-runnable pipeline `app/pipeline/` Connect → Parse → Normalize & Link → Dedup & Save with standalone worker `python -m app.worker` (15-min interval) and plug-in sources: Telegram, BongThom, JobNet, generic Web & authorized LinkedIn; legacy `scraper.py`/`raw_processor.py`/`raw_staging.py`/`scheduler.py` removed; Alembic-only schema & isolated `pytest` DB; 5,272 automated backend tests passing; Redesigned Home Screen SCR-03, Explore Jobs, Job Detail SCR-04, 5-tab capsule Nav Bar, 4-step Profile Wizard, Forgot Password EP-26–EP-28; Social OAuth: Google ✅ Facebook ✅ Telegram 🔲) |
+| Now working on | Phase 6 — Flutter Client & Integration (24/7 Render Cloud deployment live at `https://jobmatch-api-dasu.onrender.com` with PostgreSQL 18 & 2-hour cron scraper `jobmatch-scraper`; Unified 4-stage pipeline `app/pipeline/` Connect → Parse → Normalize & Link → Dedup & Save across Telegram, BongThom, JobNet, Web & LinkedIn; 5,285/5,285 backend tests & 24/24 Flutter widget tests passing; Full-screen Real-Time Notifications with native iOS Notification Center & Android system alerts + tap-to-job routing, redesigned Log Out modal, Full Name on registration, Dark/Light mode + 10 accent colors + English/Khmer localization, iOS Release deployed to physical device; Social OAuth: Google ✅ Facebook ✅ Telegram 🔲) |
 | Blockers | None |
-| Last updated | 2026-12-11 |
+| Last updated | 2026-12-12 |
 
 | Phase | Planned due | Status | Submitted on |
 |---|---|---|---|
@@ -38,6 +38,7 @@ Status values: Not started · In progress · Submitted · Rework needed
 
 | Item | Link |
 |---|---|
+| Live Render API (24/7) | [JobMatch Cloud API Docs](https://jobmatch-api-dasu.onrender.com/docs) (`https://jobmatch-api-dasu.onrender.com/api/v1`) |
 | Figma file | [Figma Design Canvas](https://www.figma.com/design/WzpxtrgeDvPQbwbw0XwyFt/MATCH-JOB?node-id=0-1&t=hzv0ZKwELP0s4A3C-1) |
 | Figma prototype | [Figma Interactive Prototype](https://www.figma.com/proto/WzpxtrgeDvPQbwbw0XwyFt/MATCH-JOB?node-id=0-1&t=hzv0ZKwELP0s4A3C-1) |
 | Interactive ERD | [Interactive Database ERD Canvas](https://claude.ai/artifact/L3Acd5cYvVLHfjumXQkZ3P) |
@@ -57,7 +58,7 @@ docker compose up -d db
 cd backend && pip install -r requirements.txt
 cp .env.example .env
 
-# 3. Build / upgrade database schema via Alembic (works from empty DB -> m3h4c5d6e7f8)
+# 3. Build / upgrade database schema via Alembic (works from empty DB -> n4i5d6e7f8g9)
 alembic upgrade head
 
 # 4. Start the FastAPI API server (port 8000 — serves app only, never scrapes)

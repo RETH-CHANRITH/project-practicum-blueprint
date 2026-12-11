@@ -177,6 +177,43 @@ def test_edited_telegram_post_updates_existing_job_listing(test_db):
     assert float(job.salary_min) == 800.0
 
 
+def test_pipeline_sets_and_refreshes_scraped_at(test_db):
+    """`scraped_at` = when the scraper last collected the job (never left empty)."""
+    test_db.add_all(
+        [
+            Skill(name="Python", category="Technical"),
+            Skill(name="FastAPI", category="Technical"),
+            Skill(name="PostgreSQL", category="Technical"),
+        ]
+    )
+    test_db.commit()
+
+    def _src(html):
+        client = MagicMock()
+        client.get.return_value = HttpResponse(
+            ok=True, status_code=200, text=html, final_url="https://t.me/s/camhr_jobs"
+        )
+        return types.SimpleNamespace(
+            NAME="telegram",
+            parse=telegram.parse,
+            fetch=lambda since=None: telegram.fetch(channels=["camhr_jobs"], http_client=client),
+        )
+
+    src1 = _src(TELEGRAM_CHANNEL_HTML)
+    connect_all(test_db, [src1])
+    process_pending(test_db, sources=[src1], limit=20)
+    job = test_db.query(JobListing).one()
+    first_scraped_at = job.scraped_at
+    assert first_scraped_at is not None
+
+    src2 = _src(TELEGRAM_EDITED_HTML)
+    connect_all(test_db, [src2])
+    process_pending(test_db, sources=[src2], limit=20)
+    test_db.refresh(job)
+    assert job.scraped_at is not None
+    assert job.scraped_at >= first_scraped_at
+
+
 def test_parse_does_not_fake_unknown_date_or_location(test_db):
     jn_client = MagicMock()
     jn_client.get.return_value = HttpResponse(

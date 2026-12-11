@@ -187,6 +187,7 @@ def save_in_transaction(
             if company_id and not existing_job.company_id:
                 existing_job.company_id = company_id
             existing_job.last_seen_at = now
+            existing_job.scraped_at = now
             existing_job.is_active = True
 
             _link_skills_in_tx(db, existing_job.id, values.get("skill_ids") or [])
@@ -244,6 +245,7 @@ def save_in_transaction(
                 deadline=values.get("deadline"),
                 is_active=True,
                 last_seen_at=now,
+                scraped_at=now,
             )
             db.add(new_job)
             db.flush()
