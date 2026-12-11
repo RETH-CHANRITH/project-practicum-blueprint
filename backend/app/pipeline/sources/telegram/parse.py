@@ -40,6 +40,30 @@ _LOCATION_LINE_RE = re.compile(
 _AT_COMPANY_RE = re.compile(
     r"\bat\s+([A-Z][A-Za-z0-9&.,'’\-\s]{2,60}?)(?:\s+in\b|\s*[-|•\n]|$)"
 )
+_COMPANY_HIRING_ROLE_RE = re.compile(
+    r"^([A-Za-z0-9][A-Za-z0-9&.,'’()/\-\s]{1,80}?)\s+is\s+"
+    r"(?:currently\s+|urgently\s+|now\s+|actively\s+)?"
+    r"(?:seeking|hiring|looking\s+for|recruiting)\s+"
+    r"(?:for\s+)?(?:a\s+|an\s+|\d+\s+)?(.+?)"
+    r"(?:\s+candidates?\b|\s+to\s+join\b|\s+in\s+[A-Z]|[!.\n]|$)",
+    re.IGNORECASE,
+)
+_WE_HIRING_ROLE_RE = re.compile(
+    r"^we(?:'re|’re|\s+are)\s+(?:currently\s+|urgently\s+|now\s+|actively\s+)?"
+    r"(?:seeking|hiring|looking\s+for|recruiting)\s+"
+    r"(?:for\s+)?(?:a\s+|an\s+|\d+\s+)?(.+?)"
+    r"(?:\s+candidates?\b|\s+to\s+join\b|\s+in\s+[A-Z]|[!.\n]|$)",
+    re.IGNORECASE,
+)
+_GENERIC_TEASER_TITLE_RE = re.compile(
+    r"^(?:exciting\s+job\s+opportunit(?:y|ies).*|job\s+opportunit(?:y|ies)|"
+    r"we\s+are\s+hiring!?|now\s+hiring!?|urgent\s+hiring!?|apply\s+now[:!]?|how\s+to\s+apply[:!]?|"
+    r"telegram\s*[:\-–]?.*|email\s*[:\-–]?.*|tel\s*[:\-–]?.*|phone\s*[:\-–]?.*|"
+    r"contact(?:\s+us)?\s*[:\-–]?.*|https?://.*|"
+    r"talented\s+candidates?|motivated\s+candidates?|new\s+team\s+members?|"
+    r"ឱកាសការងារ(?:បន្ទាន់)?.*)$",
+    re.IGNORECASE,
+)
 _HIRING_SIGNAL_RE = re.compile(
     r"\b(?:hiring|vacancy|vacancies|position|apply|cv|resume|salary|intern|internship|"
     r"developer|engineer|accountant|manager|officer|executive|designer|analyst|specialist|"
@@ -86,8 +110,44 @@ def parse(raw: RawScrapedJob) -> ParsedPost:
             if m_loc:
                 location = m_loc.group(1).strip()
 
+    # Check "<Company> is [urgently] seeking/hiring/looking for <Title>" and "We're looking for <Title>"
+    if not title or not company:
+        for line in lines[:10]:
+            m_hire = _COMPANY_HIRING_ROLE_RE.match(line)
+            if m_hire:
+                cand_comp = m_hire.group(1).strip(" -–—:•|")
+                cand_role = m_hire.group(2).strip(" -–—:•|!.")
+                cand_role = re.sub(r"\s+candidates?$", "", cand_role, flags=re.IGNORECASE).strip()
+                if not company and len(cand_comp) >= 2:
+                    company = cand_comp
+                if (
+                    not title
+                    and len(cand_role) >= 3
+                    and not _GENERIC_TEASER_TITLE_RE.match(cand_role)
+                ):
+                    title = cand_role
+                if title and company:
+                    break
+            elif not title:
+                m_we = _WE_HIRING_ROLE_RE.match(line)
+                if m_we:
+                    cand_role = m_we.group(1).strip(" -–—:•|!.")
+                    cand_role = re.sub(r"\s+candidates?$", "", cand_role, flags=re.IGNORECASE).strip()
+                    if len(cand_role) >= 3 and not _GENERIC_TEASER_TITLE_RE.match(cand_role):
+                        title = cand_role
+
     if not title and lines:
-        title = lines[0]
+        # Skip emoji-only lines ("📣"), teaser banners, contact labels, and long marketing paragraphs (>95 chars)
+        for ln in lines[:6]:
+            stripped = ln.strip()
+            alnum_len = len(re.sub(r"[\W_]+", "", stripped))
+            if (
+                alnum_len >= 3
+                and len(stripped) <= 95
+                and not _GENERIC_TEASER_TITLE_RE.match(stripped)
+            ):
+                title = stripped
+                break
 
     if not company:
         m_at = _AT_COMPANY_RE.search(lines[0] if lines else text[:200])
