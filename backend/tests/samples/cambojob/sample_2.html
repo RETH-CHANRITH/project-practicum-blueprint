@@ -1,0 +1,1223 @@
+ <!DOCTYPE html>
+<html>
+<head>
+        <meta charset="utf-8">
+<link rel="shortcut icon" href="/favicon.ico"/>
+<meta name="viewport"
+      content="width=device-width,initial-scale=1,shrink-to-fit=no,maximum-scale=1,user-scalable=no,viewport-fit=cover"/>
+<link rel="stylesheet" href="https://www.cambojob.com/static/pc/2/dist/layui/css/layui.css">
+<link rel="stylesheet" href="https://www.cambojob.com/static/pc/2/dist/css/theme.css">
+<link rel="stylesheet" href="https://www.cambojob.com/static/pc/2/dist/css/global.css">
+<link rel="stylesheet" href="https://www.cambojob.com/static/pc/2/dist/css/element.css">
+<!--<link rel="stylesheet" href="https://www.cambojob.com/static/pc/2/dist/css/swiper-4.2.2.min.css">-->
+<link rel="stylesheet" href="https://www.cambojob.com/static/pc/2/dist/css/swiper.min.css">
+<title>Job Cambodia|find jobs &amp; work in Cambodia</title>        <meta name="keywords" content=""/>
+        <meta name="description" content=""/>
+        <meta http-equiv="Content-Language" content="en-us"><script type="text/javascript">
+    var app_spell = "1";
+    var cambojob = {
+        domain: "https://www.cambojob.com/",
+        is_login: 0,
+    };
+</script>
+<script src="//cdn.bootcss.com/jquery/1.11.2/jquery.min.js"></script>
+<script src="https://www.cambojob.com/static/pc/2/js/jquery.min.js"></script>
+<script src="https://www.cambojob.com/static/pc/2/dist/layui/layui.js"></script>
+<script src="https://www.cambojob.com/static/pc/2/dist/js/baseURL.js"></script>
+<script src="https://www.cambojob.com/static/pc/2/dist/js/functional.js"></script>
+<script src="https://www.cambojob.com/static/pc/2/dist/js/qrcode.min.js"></script>
+<script src="https://www.cambojob.com/static/pc/2/dist/js/request1.js"></script>
+<script src="https://www.cambojob.com/static/pc/2/dist/js/swiper.min.js"></script>
+<script src="https://www.cambojob.com/static/pc/2/dist/js/axios.js"></script>
+<script src="https://www.cambojob.com/static/pc/2/dist/js/vconsole.js"></script>
+<script src="https://www.cambojob.com/static/pc/2/dist/js/ramjet.js"></script>
+<script src="/chatapp/js/chunk-vendors.js"></script>
+<script src="/chatapp/js/app.js"></script>
+
+<script>
+    $(function () {
+        if (cambojob.is_login) {
+            window.initIMConfig();
+        }
+    }())
+
+    navigator.geolocation.getCurrentPosition(function (position) {
+        console.log(position, 'position')
+        //获取经纬度
+        let cookies = document.cookie.split('; ');
+        let isPush = false
+        cookies.filter(item => {
+            if(item.indexOf('latitude') > -1
+    )
+        {
+            isPush = false
+        }
+    else
+        {
+            isPush = true
+            return
+        }
+    })
+        if (isPush) {
+            document.cookie = `latlng_location=${position.coords.latitude},${position.coords.longitude}`;
+            console.log(document.cookie)
+        }
+    }, function (res) {
+        console.log(res)
+    })
+    console.log(document.cookie)
+</script>
+<!-- Google tag (gtag.js) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-XNZD5HRHKC"></script>
+<script>
+    window.dataLayer = window.dataLayer || [];
+
+    function gtag() {
+        dataLayer.push(arguments);
+    }
+
+    gtag('js', new Date());
+
+    gtag('config', 'G-XNZD5HRHKC');
+    gtag('config', 'AW-10809948313');
+</script>
+<script>
+    if (window.location.host == 'test.cambojob.com') {
+        console.log('测试环境');
+        // var vConsole = new VConsole();
+        console.log('Hello world');
+    } else {
+        console.log('非测试环境');
+    }
+</script>
+<style>
+        .ga{
+            cursor: pointer;
+        }
+    </style>
+        <script>
+        if (typeof(CUSTOM_LANG) == 'undefined'){
+            var CUSTOM_LANG = "en";
+        }
+        function ga(event, param) {
+            if (typeof(current_uid) == 'undefined') {
+                current_uid = '';
+            }
+            if (typeof(param) == 'undefined' || param == "") {
+                param = {
+                }
+            }
+            data = {event_category: event, event_label: event, "语言": CUSTOM_LANG, "用户id": current_uid}
+            for (var key in param) {
+                data[key] = param[key]
+            }
+            gtag('event', event, data);
+        }
+    </script>
+
+
+
+
+    <link href="https://www.cambojob.com/static/pc/2/dist/css/public.css" rel="stylesheet" type="text/css"/>
+    <link href="https://www.cambojob.com/static/pc/2/dist/css/header.css" rel="stylesheet" type="text/css"/>
+    <link href="https://www.cambojob.com/static/pc/2/dist/css/footer.css" rel="stylesheet" type="text/css"/>
+    <link href="https://www.cambojob.com/static/pc/2/dist/css/index.css" rel="stylesheet" type="text/css"/>
+    <style>
+        .btn1:hover {
+            cursor: pointer
+        }
+
+        .btn2:hover {
+            cursor: pointer
+        }
+    </style>
+</head>
+<body>
+<!--<script src="https://www.cambojob.com/static/pc/2/dist/js/jquery1.11.2.js"></script>-->
+<!--<script src="https://www.cambojob.com/static/pc/2/dist/js/jquery.min.js"></script>-->
+<script>
+
+
+    var utype = "2";
+    var current_uid = "";
+
+    // console.log(cominfo_flge, 'cominfo_flge')
+    // console.log(utype, 'utype')
+
+    // 判断当前是求职端还是企业端
+    //    如果是求职端
+    if (utype == "2") {
+        console.log('求职求职求职求职求职求职求职求职求职求职求职')
+        window.localStorage.setItem('isPersonal', '2')
+    } else {
+        window.localStorage.setItem('isPersonal', '1')
+        console.log('企业企业企业企业企业企业企业企业企业企业企业企业企业')
+    }
+
+    var CUSTOM_LANG = "en";
+
+</script>
+<div class="home-header curr login">
+<div class="main-width">
+    <div class="header-left">
+        <a href="https://www.cambojob.com/" title="CamboJob"><img
+                src="https://www.cambojob.com/static/pc/2/dist/img/logo@2x.png"></a>
+        <div>
+                            <a class="ga" data-event="home_tab_home" href="https://www.cambojob.com/">Home</a>
+<!--                <a class="ga" data-event="home_tab_career_news"  href="/news/index.htm"-->
+<!--                -->
+<!--                >Career Advice</a>-->
+                <a class="ga" data-event="home_tab_app_download" href="/index/download.htm">App Download</a>
+                <a class="ga" data-event="home_tab_online_consultation" data-url="https://t.me/CambojobHR" target="_blank">Consult</a><!--                <a data-url="/activity/lists.htm" data-event="click_jobfair_list" class=" ga"-->
+<!--                >Job Fair</a>-->            <a href="/headhunter/index.htm">Headhunting</a>
+        </div>
+    </div>
+    <div class="header-right">
+        <div class="tab">
+                <span>
+					English                </span>
+            <div class="tab-card ga" id="langList" data-event="home_tab_language">
+                <span data-event="language_select_english"
+                class="curr ga"                 data="en-us">English</span>
+                <span data-event="language_select_chinese"
+                 class="ga"                data="zh-cn">中文</span>
+                <span data-event="language_select_khmer"
+                 class="ga"                data="ca-bo">ខ្មែរ</span>
+            </div>
+        </div>
+        <div class="employers">
+                                    <a data-url="/index/company.htm" class="ga" data-event="home_switch_company">Employers</a>            </div>
+                        <!-- <div class="login-btn"><a href="/members/login.htm?fromurl=http%3A%2F%2Fwww.cambojob.com%2Fjobs%2Fjobs-show-22071-.htm">Login </a> | <a -->
+            <div class="login-btn">
+                <a class="ga" style="cursor: pointer" data-event="login_clicked" data-url="/members/login.htm?fromurl=http%3A%2F%2Fwww.cambojob.com%2Fjobs%2Fjobs-show-22071-.htm">Login</a> | <a class="ga" style="cursor: pointer" data-event="register_clicked" data-url="/members/register.htm?fromurl=http%3A%2F%2Fwww.cambojob.com%2Fjobs%2Fjobs-show-22071-.htm">Register</a>
+            </div>
+                </div>
+</div>
+</div>
+<script>
+    // <!--切换到求职端-->
+    // function toPersonal() {
+    //     window.localStorage.setItem('isPersonal', 'true')
+    // }
+    //
+    // //切换到企业端
+    // function toCompany() {
+    //     window.localStorage.setItem('isPersonal', 'false')
+    // }
+    // if($('.employers1').is(':hidden')){
+    //     console.log('显示的是个人端')
+    //     window.localStorage.setItem('isPersonal', true)
+    // }else {
+    //     console.log('显示的是企业端')
+    //     window.localStorage.setItem('isPersonal', false)
+    // }
+    // let a = window.localStorage.getItem('isPersonal')
+    // console.log(a,'aaaaaaaaaaa')
+    var cominfo_flge =  false;
+
+
+    $('.qurencaiku').click(function (e) {
+        if (!cominfo_flge) {
+            console.log('不能跳转')
+            e.preventDefault()
+            // window.location.href = '/Company/com_info_add'
+            tanchuang("Please fill in the essential information first", ["Confirm", "Cancel"])
+        }
+    })
+    $('.mianshimianshi').click(function (e) {
+        if (!cominfo_flge) {
+            console.log('不能跳转')
+            e.preventDefault()
+            // window.location.href = '/Company/com_info_add'
+            tanchuang("Please fill in the essential information first", ["Confirm", "Cancel"])
+        }
+    })
+    $('.rencaijianli').click(function (e) {
+        if (!cominfo_flge) {
+            console.log('不能跳转1212')
+            e.preventDefault()
+            tanchuang("Please fill in the essential information first", ["Confirm", "Cancel"])
+            // window.location.href = '/Company/com_info_add'
+        }
+    })
+
+    function tanchuang(content, btnArr) {
+        layer.open({
+            skin: "layuiNotitle",
+            title: false,
+            content: content,
+            btn: btnArr,
+            shade: [1, "transparent"],
+            shadeClose: true,
+            btnAlign: "c",
+            closeBtn: false,
+            yes: function () {
+                window.location.href = '/Company/com_info_add'
+            }
+        });
+    }
+
+</script>
+
+<script>
+    // $(function () {
+    //.header-right .user .logo_pic
+    // showHideHeader({
+    //     clickObj: $('.header-right .user>img'),
+    //     obj: $('.header-right .userTopCARDheader'),
+    //     height: 352
+    // })
+
+    // setTimeout(function () {
+    //     $('.header-right .user>img').click(function (e) {
+    //         e.stopPropagation()
+    //         console.log(cominfo_flge, utype)
+    //         // a()
+    //     })
+    // }, 3000)
+
+
+    //企业端
+    function a() {
+        // alert(cominfo_flge,utype)
+        var cominfo_flge =  false;
+        var utype = "2";
+        console.log(cominfo_flge, utype)
+
+        if (utype != 2) {
+            if (cominfo_flge) {
+                console.log('企业端完成了资料')
+                // alert('企业端完成了资料')
+                showHideHeader({
+                    clickObj: $('.header-right .user>img'),
+                    obj: $('.header-right .userTopCARDheader'),
+                    height: 310
+                })
+            } else {
+                console.log('企业端没有完成资料')
+                // alert('企业端没有完成资料')
+                window.location.href = '/company/com_info_add.htm'
+            }
+            // showHideHeader({
+            //     clickObj: $('.header-right .user>img'),
+            //     obj: $('.header-right .userTopCARDheader'),
+            //     height: 310
+            // })
+        }
+        //求职端
+        else {
+            // var resume_exist = "";
+            // if (resume_exist > 0) {
+            //     console.log('求职端完成')
+            //     showHideHeader({
+            //         clickObj: $('.header-right .user>img'),
+            //         obj: $('.header-right .userTopCARDheader'),
+            //         height: 352
+            //     })
+            // } else {
+            //     console.log('没有在线简历')
+            //     window.location.href = "/personal/resume_add.htm";
+            // }
+            showHideHeader({
+                clickObj: $('.header-right .user>img'),
+                obj: $('.header-right .userTopCARDheader'),
+                height: 352
+            })
+        }
+    }
+
+
+    // })
+</script>
+
+<!--主体-->
+<div class="job-detail">
+    <div class="main-width">
+        <div class="job-detail-left">
+            <div class="part1">
+                <h3 class="jobs_name">OPERATION ASSISTANT</h3>
+                <h4>Negotiable</h4>
+                <h5>
+                        <span><img src="https://www.cambojob.com/static/pc/2/dist/img/round_label@2x.png">Annual Bonus</span><span><img src="https://www.cambojob.com/static/pc/2/dist/img/round_label@2x.png">Good attendance reward</span><span><img src="https://www.cambojob.com/static/pc/2/dist/img/round_label@2x.png">Annual leaves</span>                    </h5>                <div class="btns">
+                    <div class="btns-left">
+                        <span>
+                            <img src="https://www.cambojob.com/static/pc/2/dist/img/browse_icon@2x.png">324                            <img src="https://www.cambojob.com/static/pc/2/dist/img/time_icon@2x(5).png">2026/12/12                        </span>
+                        <span class="like">
+                            <a href="javascript:;" onclick="CollectionPosition()">
+                                                                    <img src="https://www.cambojob.com/static/pc/2/dist/img/like1_icon@2x.png" data-type="1">                            </a>
+                        </span>
+                        <span>
+                            <a href="javascript:;">
+                                <img onclick="reportPosition()"
+                                     src="https://www.cambojob.com/static/pc/2/dist/img/shield_icon@2x.png">
+                            </a>
+                        </span>
+                    </div>
+                    <div class="btns-right" data-share="/jobs/jobs-show-22071-.htm">
+                        <span class="facebook"><img src="https://www.cambojob.com/static/pc/2/dist/img/facebook@2x(1).png"></span>
+                        <span class="wechat"><img src="https://www.cambojob.com/static/pc/2/dist/img/WeChat@2x(1).png"></span>
+                        <span class="linkin"><img src="https://www.cambojob.com/static/pc/2/dist/img/LinkedIn.png"></span>
+                    </div>
+                </div>
+                <div class="job-news">
+                    <h3>Basic information</h3>
+                    <div class="job-news-body">
+                        <a href="javascript:;"><img src="https://www.cambojob.com/static/pc/2/dist/img/round_label@2x.png">Job
+                            Type:
+                            Full-time</a>
+                        <a href="javascript:;"><img src="https://www.cambojob.com/static/pc/2/dist/img/round_label@2x.png">Recruitment
+                            Department:
+                                                            No Limit                        </a>
+                        <a href="javascript:;"><img src="https://www.cambojob.com/static/pc/2/dist/img/round_label@2x.png">Number
+                            of recruits:
+                            2</a>
+                        <a href="javascript:;"><img src="https://www.cambojob.com/static/pc/2/dist/img/round_label@2x.png">Education
+                            requirements:
+                            Bachelor</a>
+                        <a href="javascript:;"><img src="https://www.cambojob.com/static/pc/2/dist/img/round_label@2x.png">Work
+                            experience:
+                            less than 1 year </a>
+                        <a href="javascript:;"><img src="https://www.cambojob.com/static/pc/2/dist/img/round_label@2x.png">
+                            Age requirements:
+                                                            21-30 years old                                                        </a>
+                        <a href="javascript:;"><img src="https://www.cambojob.com/static/pc/2/dist/img/round_label@2x.png">Work
+                            Location:
+                            OU BAEK K'AM COMMUNE, SEN SOK DISTRICT, PHNOM PENH（Phnom Penh）</a>
+                    </div>
+                </div>
+                <div class="job-desc">
+                    <h3>Job description</h3>
+                    <div class="job-news-body">
+                        KEY RESPONSIBILITIES<br />
+<br />
+•	Checking Schedule with Carrier <br />
+•	Arrange Booking/submit SI/VGM/Doc. for process clearance/ Truck <br />
+•	Keep follow up work till complete<br />
+•	Do the export plan<br />
+•	Checking confirm and complete costing in system <br />
+•	Other task arrange by manager<br />
+      REQUIREMENT<br />
+•	Logistic relevant experience is plus<br />
+•	Cambodian national, age less than 30<br />
+•	Good command of ENGLISH (Chinese is plus)<br />
+BENEFITS:<br />
+•	NSSF: Health, Accident and Pension Fund as per Government Policy                       <br />
+•	Company Trip<br />
+•	5.5 working days per week<br />
+•	Special Leave 7 days per year<br />
+•	Team Building for every season<br />
+<br />
+Job Type: Full-Time                  Work Location: PP                  Experience: Fresh Graduate                    </div>
+                </div>
+            </div>
+                        <div class="part2" id="categoryJobs">
+                    <div class="title">
+                        <h3>People viewing this post also viewed</h3>
+                        <span style="text-align: center;cursor: pointer;" class="ga" data-event="view_more_company_jobs">More ></span>
+                    </div>
+                    <ul>
+                        <li>
+                                <a class="ga" title="Accounts Receivable (1pax)" target="_blank"
+                                   data-url="/jobs/jobs-show-22072-.htm" data-event="view_recommend_jobs"
+                                   data-职位id="22072"
+                                   data-职位名称= "Accounts Receivable (1pax)"
+                                   data-职位薪资= "Negotiable"
+                                   data-工作经验要求= "less than 1 year "
+                                   data-学历要求= "Bachelor"
+                                   data-公司名称= "HOMEWAY SUPPLY CHAIN CO., LTD"
+                                   data-公司行业= ""
+                                   data-公司地区= ""
+                                   data-公司id= "10562"
+                                >
+                                    <div class="left">
+                                        <h3>Accounts Receivable (1pax)</h3>
+                                        <h4>Negotiable</h4>
+                                        <p>
+                                            <span><img src="https://www.cambojob.com/static/pc/2/dist/img/work_icon@2x.png">less than 1 year </span>
+                                            <span><img src="https://www.cambojob.com/static/pc/2/dist/img/study_icon@2x.png">Bachelor</span>
+                                            <span><img src="https://www.cambojob.com/static/pc/2/dist/img/time_icon@2x(5).png">4hours ago</span>
+                                        </p>
+                                    </div>
+                                    <div class="right">
+                                        <h3>HOMEWAY SUPPLY CHAIN CO., LTD</h3>
+                                        <p>
+                                            <span><img src="https://www.cambojob.com/static/pc/2/dist/img/company_icon@2x.png">Logistics &amp; Warehousing/Trading/Transportation · 20-99 People</span>
+                                            <span><img src="https://www.cambojob.com/static/pc/2/dist/img/address_icon@2x.png">Phnom Penh</span>
+                                        </p>
+                                    </div>
+                                </a>
+                            </li><li>
+                                <a class="ga" title="原燃材料采购" target="_blank"
+                                   data-url="/jobs/jobs-show-22740-.htm" data-event="view_recommend_jobs"
+                                   data-职位id="22740"
+                                   data-职位名称= "原燃材料采购"
+                                   data-职位薪资= "0.7K-1K"
+                                   data-工作经验要求= "1-3years"
+                                   data-学历要求= " No Limit"
+                                   data-公司名称= "K.P CEMENT INDUSTRY CO.,LTD."
+                                   data-公司行业= ""
+                                   data-公司地区= ""
+                                   data-公司id= "11400"
+                                >
+                                    <div class="left">
+                                        <h3>原燃材料采购</h3>
+                                        <h4>0.7K-1K</h4>
+                                        <p>
+                                            <span><img src="https://www.cambojob.com/static/pc/2/dist/img/work_icon@2x.png">1-3years</span>
+                                            <span><img src="https://www.cambojob.com/static/pc/2/dist/img/study_icon@2x.png"> No Limit</span>
+                                            <span><img src="https://www.cambojob.com/static/pc/2/dist/img/time_icon@2x(5).png">4hours ago</span>
+                                        </p>
+                                    </div>
+                                    <div class="right">
+                                        <h3>K.P CEMENT INDUSTRY CO.,LTD.</h3>
+                                        <p>
+                                            <span><img src="https://www.cambojob.com/static/pc/2/dist/img/company_icon@2x.png">Energy/Water Resources/Minerals · 20-99 People</span>
+                                            <span><img src="https://www.cambojob.com/static/pc/2/dist/img/address_icon@2x.png">Phnom Penh</span>
+                                        </p>
+                                    </div>
+                                </a>
+                            </li><li>
+                                <a class="ga" title="跟单员" target="_blank"
+                                   data-url="/jobs/jobs-show-21567-.htm" data-event="view_recommend_jobs"
+                                   data-职位id="21567"
+                                   data-职位名称= "跟单员"
+                                   data-职位薪资= "0.6K-1K"
+                                   data-工作经验要求= "1-3years"
+                                   data-学历要求= "High School"
+                                   data-公司名称= "建发国际贸易"
+                                   data-公司行业= ""
+                                   data-公司地区= ""
+                                   data-公司id= "1213"
+                                >
+                                    <div class="left">
+                                        <h3>跟单员</h3>
+                                        <h4>0.6K-1K</h4>
+                                        <p>
+                                            <span><img src="https://www.cambojob.com/static/pc/2/dist/img/work_icon@2x.png">1-3years</span>
+                                            <span><img src="https://www.cambojob.com/static/pc/2/dist/img/study_icon@2x.png">High School</span>
+                                            <span><img src="https://www.cambojob.com/static/pc/2/dist/img/time_icon@2x(5).png">2025-07-25</span>
+                                        </p>
+                                    </div>
+                                    <div class="right">
+                                        <h3>建发国际贸易</h3>
+                                        <p>
+                                            <span><img src="https://www.cambojob.com/static/pc/2/dist/img/company_icon@2x.png">Logistics &amp; Warehousing/Trading/Transportation · 20-99 People</span>
+                                            <span><img src="https://www.cambojob.com/static/pc/2/dist/img/address_icon@2x.png">Sihanoukville/Sihanoukville</span>
+                                        </p>
+                                    </div>
+                                </a>
+                            </li>                    </ul>
+                </div>        </div>
+        <div class="job-detail-right">
+            <div class="part1">
+                <a href="/company/company-show-10562-.htm" target="_blank" class="company-logo"><img
+                        src="https://qiniu.cambojob.com/2024-12-24-676a9085f2698.png"></a>
+                <h3><a href="/company/company-show-10562-.htm" target="_blank">HOMEWAY SUPPLY CHAIN CO., LTD</a></h3>
+                                <h5 style="border-color: #E8E9ED; color: #757c94;">Currently offline</h5>
+                                    <em></em>
+                <div class="btn1" onclick="jobCommunication()">Communicate now</div>
+                                    <div class="btn2">
+                        <a onclick="ajaxFroJob()">Apply for this position</a>
+                    </div>                <div class="news">
+                    <a href="javascript:;"><img src="https://www.cambojob.com/static/pc/2/dist/img/round_label@2x.png">Nature:
+                        China-invested </a>
+                    <a href="javascript:;"><img src="https://www.cambojob.com/static/pc/2/dist/img/round_label@2x.png">Industry:
+                        Logistics &amp; Warehousing/Trading/Transportation</a>
+                    <a href="javascript:;"><img src="https://www.cambojob.com/static/pc/2/dist/img/round_label@2x.png">Scale:
+                        20-99 People</a>
+                    <a href="javascript:;"><img src="https://www.cambojob.com/static/pc/2/dist/img/round_label@2x.png">Area:
+                        Phnom Penh</a>
+                                    </div>
+            </div>
+                        <div class="part2">
+                    <h3>The company is hiring<span><a class="ga" data-event="view_more_company_jobs"
+                            data-url="/company/company-show-10562-.htm#positions">More ></a></span>
+                    </h3>
+                    <ul>
+                        <li>
+                                <a data-url="/jobs/jobs-show-22072-.htm" class="ga" data-event="view_recommend_jobs"
+                                    data-职位id="22072"
+                                    data-职位名称= "Accounts Receivable (1pax)"
+                                    data-职位薪资= "Negotiable"
+                                    data-工作经验要求= "less than 1 year "
+                                    data-学历要求= "Bachelor"
+                                    data-公司名称= "HOMEWAY SUPPLY CHAIN CO., LTD"
+                                    data-公司行业= ""
+                                    data-公司地区= ""
+                                    data-公司id= "10562"
+                                >
+                                    <h5>Accounts Receivable (1pax)</h5>
+                                    <b>Negotiable</b>
+                                    <p><img src="https://www.cambojob.com/static/pc/2/dist/img/round_label@2x.png"><span>less than 1 year ｜Bachelor｜Phnom Penh</span>
+                                    </p>
+                                </a>
+                            </li><li>
+                                <a data-url="/jobs/jobs-show-22500-.htm" class="ga" data-event="view_recommend_jobs"
+                                    data-职位id="22500"
+                                    data-职位名称= "Finance Manager"
+                                    data-职位薪资= "Negotiable"
+                                    data-工作经验要求= "3-5 years"
+                                    data-学历要求= "Bachelor"
+                                    data-公司名称= "HOMEWAY SUPPLY CHAIN CO., LTD"
+                                    data-公司行业= ""
+                                    data-公司地区= ""
+                                    data-公司id= "10562"
+                                >
+                                    <h5>Finance Manager</h5>
+                                    <b>Negotiable</b>
+                                    <p><img src="https://www.cambojob.com/static/pc/2/dist/img/round_label@2x.png"><span>3-5 years｜Bachelor｜Phnom Penh</span>
+                                    </p>
+                                </a>
+                            </li>                    </ul>
+                </div>        </div>
+    </div>
+</div>
+<!--footer-->
+<div class="footer">
+    <div class="footer-part1">
+        <p>
+            <b>Follow us</b>
+            <span>Customer Service: +855-81697501</span>
+            <span>Working Hours: 08:30 - 18:00</span>
+            <span>5th Floor, C2 Lobby B, Olympia City, Makara District, Phnom Penh, Cambodia</span>
+        </p>
+        <p>
+            <b>Explore</b>
+            <a class="ga" data-event="bottom_job_search" style="cursor: pointer" data-url="/Jobs/jobs_list.htm">Job search</a>
+            <a class="ga" data-event="bottom_job_profile" style="cursor: pointer" data-url="/Personal/user_avatar.htm">My profile</a>
+                            <a class="ga" data-event="bottom_job_career_info" style="cursor: pointer" data-url="/News/index.htm">Career Advice</a>
+        </p>
+        <p>
+            <b>Company</b>
+            <a class="ga" data-event="company_about_cambojob" style="cursor: pointer" data-url="/Index/about.htm">About Cambojob</a>
+            <a class="ga" data-event="company_contact_us" style="cursor: pointer" data-url="/Index/contract.htm">Contact us</a>
+            <a class="ga" data-event="company_partnership" style="cursor: pointer;" data-url="/Index/partner.htm">Our Partners</a>
+        </p>
+        <p>
+            <b>Employers</b>
+            <a class="ga" data-event="employer_register_free" style="cursor: pointer" data-url="/Members/register.htm">Register for Free</a>
+            <a class="ga" data-event="employer_post_job" style="cursor: pointer" data-url="/Company/jobs_add.htm">Post a Job Ad</a>
+            <a class="ga" data-event="employer_value_added_services" style="cursor: pointer" data-url="/companyService/index.htm">Products & Prices</a>
+        </p>
+        <p>
+            <b style="padding-bottom: 12px;">App Download</b>
+            <img style="with:110px; height:110px" src="https://www.cambojob.com/static/pc/2/images/download/download-code.jpg"/>
+        </p>
+    </div>
+    <div class="footer-part2">
+        <div class="main-width">
+            <p><a href="index.html"><img src="https://www.cambojob.com/static/pc/2/dist/img/logo_grey@2x.png"></a>EASY TO
+                GET JOB</p>
+            <p>
+                <a class="ga" data-event="social_media_facebook" style="cursor: pointer" data-url="https://www.facebook.com/cambojobkh"><img
+                        src="https://www.cambojob.com/static/pc/2/dist/img/Facebook@2x.png"></a>
+                <a class="ga" data-event="social_media_telegram" style="cursor: pointer" data-url="https://t.me/CBjobopportunity"><img
+                        src="https://www.cambojob.com/static/pc/2/dist/img/telegram@2x.png"/></a>
+                <a class="ga" data-event="social_media_tiktok" style="cursor: pointer" data-url="https://www.tiktok.com/@cambojob?_t=8Xfa6J5OMOf"><img
+                        src="https://www.cambojob.com/static/pc/2/dist/img/TikTok@2x.png"></a>
+                <a class="ga" data-event="social_media_instagram" style="cursor: pointer" data-url="https://instagram.com/cambojobkh?igshid=YmMyMTA2M2Y="><img
+                        src="https://www.cambojob.com/static/pc/2/dist/img/Instagram@2x.png"></a>
+                <!--<a href="javascript:;"><img src="https://www.cambojob.com/static/pc/2/dist/img/WeChat@2x.png"/></a>-->
+                <a class="ga" data-event="social_media_linkedin" style="cursor: pointer" data-url="https://www.linkedin.com/company/cambojobkh/"><img
+                        src="https://www.cambojob.com/static/pc/2/dist/img/LinkedIn@2x.png"/></a>
+            </p>
+        </div>
+    </div>
+</div>
+<div class="foot" style="width: 100%;margin-top: 5px;height: 69px;text-align:center;margin: 10px 0 0 0;"> <div class="txt" style="">Copyright © 2023 All Rights Reserved.  <a style="" href="https://beian.miit.gov.cn/">粤ICP备19039027号-2</a></div> </div>
+<div id="interview_tip"></div>
+<div id="bottom_model_content"></div>
+<script src="https://www.cambojob.com/static/pc/2/dist/js/public.js"></script>
+<script type="text/javascript">
+    $(".btn_complaint").click(function () {
+        var url = "/Company/complaint_consultant.htm";
+        $.getJSON(url, function (result) {
+            if (result.status == 1) {
+                $("#bottom_model_content").html(result.data)
+            } else {
+                disapperTooltip('remind', result.msg);
+            }
+        });
+    });
+
+</script>
+<script>
+    $(function () {
+        // 判断企业端资料是否完成
+        var cominfo_flge = false;
+        var utype = "2";
+
+        showHide({
+            clickObj: $('.header-right .tab>span'),
+            obj: $('.header-right .tab-card'),
+            height: 168,
+            status: 0
+        })
+
+        //企业端
+        /*
+        if (utype != 2) {
+            if (cominfo_flge) {
+                console.log('企业端完成了资料')
+               showHide({
+                   clickObj: $('.header-right .user>img'),
+                   obj: $('.header-right .user-card'),
+                   height: 302,
+                   status: 0
+               })
+            } else {
+                console.log('企业端没有完成资料')
+                //todo:不注释下面这句会自动进入循环跳转
+                // window.location.href = '/Company/com_info_add'
+            }
+        }
+        //求职端
+        else {
+            var resume_exist = "";
+            if (resume_exist > 0) {
+                showHide({
+                    clickObj: $('.header-right .tab>span'),
+                    obj: $('.header-right .tab-card'),
+                    height: 168,
+                    status: 0
+                })
+            } else {
+                console.log('没有在线简历')
+                //window.location.href = "/personal/resume_add.htm";
+            }
+        }
+        */
+
+        // 多语言切换
+        $("#langList span").click(function () {
+            var index = $(this).attr('data');
+            $.post(window.location.href, {l: index}, function (text, status) {
+                location.reload();
+            });
+        })
+        // 登录状态
+        //网站头部右侧用户信息和环信未读数量
+        $.getJSON("/Home/AjaxCommon/get_top_min.htm", function (result) {
+            console.log(result, '网站头部右侧用户信息和环信未读数量')
+            if (result.status == 1) {
+                $('#J_header').html(result.data.html);
+            }
+            a()
+        })
+
+        function a() {
+            // alert(cominfo_flge,utype)
+            var cominfo_flge = false;
+            var utype = "2";
+            console.log(cominfo_flge, utype)
+
+            if (utype != 2) {
+                if (cominfo_flge) {
+                    console.log('企业端完成了资料1111111111111')
+                    // alert('企业端完成了资料')
+                    showHideHeader({
+                        clickObj: $('.header-right .user>img'),
+                        obj: $('.header-right .userTopCARDheader'),
+                        height: 310
+                    })
+                } else {
+                    console.log('企业端没有完成资料11111111111111')
+                    // alert('企业端没有完成资料')
+                    $('.header-right .user>img').click(function (e) {
+                        e.stopPropagation()
+                        window.location.href = '/company/com_info_add.htm'
+                    })
+
+                }
+                // showHideHeader({
+                //     clickObj: $('.header-right .user>img'),
+                //     obj: $('.header-right .userTopCARDheader'),
+                //     height: 310
+                // })
+            }
+            //求职端
+            else {
+                console.log('求职端，部分资料1111111111')
+                // var resume_exist = "";
+                // if (resume_exist > 0) {
+                //     console.log('求职端完成')
+                //     showHideHeader({
+                //         clickObj: $('.header-right .user>img'),
+                //         obj: $('.header-right .userTopCARDheader'),
+                //         height: 352
+                //     })
+                // } else {
+                //     console.log('没有在线简历')
+                //     window.location.href = "/personal/resume_add.htm";
+                // }
+                showHideHeader({
+                    clickObj: $('.header-right .user>img'),
+                    obj: $('.header-right .userTopCARDheader'),
+                    height: 352
+                })
+            }
+        }
+
+
+        // $.getJSON("/Home/AjaxCommon/heart_beat.htm")
+        // setInterval(function () {
+        //     $.getJSON("/Home/AjaxCommon/heart_beat.htm")
+        // }, 60)
+
+        video_show = false
+
+        function setVideoInterviewUserInfo() {
+            video_interview_info = localStorage.getItem('IM_VIDEO_DATA')
+            if (video_interview_info) {
+                videoObj = JSON.parse(video_interview_info)
+                $("#golbal_video_interview_container").find(".logo").attr("src", videoObj.user.avatar);
+                $("#golbal_video_interview_container").find(".interview_name").html(videoObj.user.nickname);
+            }
+        }
+
+
+        if (cambojob.is_login) {
+            setInterval(function () {
+                console.log("im cron ..........")
+                unreadMsg = localStorage.getItem("UNREAD_MSG")
+                if (unreadMsg > 0) {
+                    $("#user_unread_msg").show()
+                    $("#user_unread_msg").html(unreadMsg)
+                } else {
+                    $("#user_unread_msg").hide()
+                }
+
+                hasCall = localStorage.getItem("IM_HAS_CALL")
+                if (hasCall == null || hasCall == "") {
+                    $("#interview_tip").html("")
+                    video_show = false
+                }
+                if (hasCall != null && video_show == false) {
+                    video_show = true
+                    $.get("/Home/AjaxCommon/interview_tip.htm", function (html) {
+                        $("#interview_tip").html(html)
+                        setVideoInterviewUserInfo()
+                        $("title").html("New message promopt Talk to CamboJob, Free Online Chat Rooms")
+                    })
+                } else {
+                    // video_show = false
+                }
+            }, 1000)
+        }
+    })
+
+
+</script>
+<script language="JavaScript">
+    $(function () {
+        $("body").on("click", ".ga", function () {
+            _data = $(this).data()
+            console.log(_data)
+            obj = $(this)
+            _event = _data["event"]
+            url = _data["url"]
+            lable = _data["label"]
+            func = _data["func"]
+            if (typeof (_event) != 'undefined' && _event != "") {
+                delete _data["url"]
+                delete _data["func"];
+                var callback = function () {
+                    if (typeof (url) != 'undefined' && url != "") {
+                        if (_data["replace"]) {
+                           window.location.replace(url);
+                        } else {
+                           window.location = url;
+                        }
+                    }
+                    if (typeof (func) != 'undefined') {
+                        eval(func)
+                    }
+                };
+                if (typeof (lable) == 'undefined' || url == "") {
+                    lable = _event
+                }
+                if (typeof (current_uid) == 'undefined') {
+                    current_uid = '';
+                }
+                delete _data["event"]
+                _data["语言"] = CUSTOM_LANG
+                _data["用户id"] = current_uid
+                if (typeof (utype) != 'undefined') {
+                    _data["用户身份"] = utype == "1" ? "企业": "个人"
+                }
+                _data["event_category"] = _event
+                _data["event_label"] = lable
+                _data["event_callback"] = callback
+                gtag('event', _event, _data);
+            }
+        })
+    })
+</script>
+<script>
+    let positionID = parseInt("22071"),
+        jobName = "OPERATION ASSISTANT",
+        uid = parseInt("");
+    companyUid = parseInt("514768");
+
+    var jobDetail = {
+        "职位id": "22071",
+        "职位名称": "OPERATION ASSISTANT",
+        "职位薪资": "Negotiable",
+        "工作经验要求":"less than 1 year ",
+        "学历要求": "Bachelor",
+        "公司名称": "HOMEWAY SUPPLY CHAIN CO., LTD",
+        "公司行业": "Logistics &amp; Warehousing/Trading/Transportation",
+        "公司地区": "Phnom Penh",
+        "公司id": "10562"
+    }
+    //职位沟通
+    function jobCommunication() {
+        ga("click_contact_company_now", jobDetail)
+        if (cambojob.is_login) {
+            $.ajax({
+                url: "/AjaxPersonal/ajax_resume_list.htm",
+                type: 'POST',
+                dataType: 'json',
+                data: {jobid: positionID},
+                success: function (res) {
+                    if (res.status == 1) {
+                        $('body').append(res.data.html)
+                        if (res.data.count == 1) {
+                            // 打招呼
+                            $('.sendHello').click(function () {
+                                let rid = $('input[name="resume"]').val();
+                                let isBoss = false, sendText = $('#sendText').val();
+                                if (sendText == '') {
+                                    layuiError("Please enter greeting content", '');
+                                    return false;
+                                } else {
+                                    $('.pop-main').remove()
+                                }
+                                console.log(sendText);
+                                window.initIMConfig({
+                                    jobName: jobName,
+                                    jobsId: positionID,
+                                    resume_id: rid,
+                                    boss: companyUid,
+                                    talent: uid,
+                                    isBoss: isBoss,
+                                    text: sendText
+                                });
+                            })
+                            // 去聊天窗口
+                            $('.gotoChat').click(function () {
+                                let rid = $('input[name="resume"]').val();
+                                var url = "/AjaxCommon/ajax_get_chat_url.htm";
+                                let isBoss = false, sendText = $('#sendText').val();
+                                if (sendText == '') {
+                                    $.post(url, {jobsId: positionID, uid: companyUid, resumeId: rid}, function (res) {
+                                        if (res.status == 1) {
+                                            window.open(res.data.url, '_blank');
+                                        }
+                                    }, 'json')
+                                } else {
+                                    $('.pop-main').remove()
+                                    console.log(sendText);
+                                    window.initIMConfig({
+                                        jobName: jobName,
+                                        jobsId: positionID,
+                                        resume_id: rid,
+                                        boss: companyUid,
+                                        talent: uid,
+                                        isBoss: isBoss,
+                                        text: sendText
+                                    });
+                                    $.post(url, {jobsId: positionID, uid: companyUid, resumeId: rid}, function (res) {
+                                        if (res.status == 1) {
+                                            window.open(res.data.url, '_blank');
+                                        }
+                                    }, 'json')
+                                }
+                            })
+                        } else {
+                            //筛选
+                            $('.resume-cards .cards').click(function () {
+                                $('.resume-cards>div').removeClass('curr')
+                                $(this).addClass('curr')
+                                $('.resume-cards input').prop('checked', false)
+                                $('.resume-cards input').attr('checked', false)
+                                $(this).find('input').prop('checked', true)
+                                $(this).find('input').attr('checked', true)
+                            })
+
+                            $('.closeSure').click(function () {
+                                let rid = $('input[name="resume"]:checked').attr('value');
+                                if (!rid) {
+                                    layuiError("Please select resume", '');
+                                    return false;
+                                }
+                                $.post("/AjaxPersonal/ajax_communication.htm", {jobid: positionID}, function (res) {
+                                    if (res.status == 1) {
+                                        $('body').append(res.data.html);
+                                        // todo 打招呼
+                                        $('.sendHello').click(function () {
+                                            let isBoss = false, sendText = $('#sendText').val();
+                                            console.log(sendText)
+                                            if (sendText == '') {
+                                                layuiError("Please enter greeting content", '');
+                                                return false;
+                                            }
+                                            let element1 = document.getElementById('pop-bodypop-bodypop-body')
+                                            let element2 = document.getElementById('J_header')
+                                            ramjet.transform(element1, element2, {
+                                                done: function () {
+                                                    console.log('飘')
+                                                    $('.pop-main').remove()
+                                                },
+                                                duration: 1500
+                                            })
+                                            window.initIMConfig({
+                                                jobName: jobName,
+                                                jobsId: positionID,
+                                                resume_id: rid,
+                                                boss: companyUid,
+                                                talent: uid,
+                                                isBoss: isBoss,
+                                                text: sendText
+                                            });
+                                        })
+                                        // 去聊天窗口
+                                        $('.gotoChat').click(function () {
+                                            var url = "/AjaxCommon/ajax_get_chat_url.htm";
+                                            $.post(url, {
+                                                jobsId: positionID,
+                                                uid: companyUid,
+                                                resumeId: 15353
+                                            }, function (res) {
+                                                if (res.status == 1) {
+                                                    window.open(res.data.url, '_blank');
+                                                }
+                                            }, 'json')
+                                        })
+                                    } else {
+                                        layuiError(res.msg, '')
+                                    }
+                                }, 'json')
+                            })
+                        }
+                    } else {
+                        layuiError(res.msg, '')
+                    }
+                },
+                error: function (err) {
+                    layuiError(err, '')
+                }
+            })
+        } else {
+            ModalLogin("You are not logged in, please log in first", ["Confirm", "Cancel"])
+        }
+    }
+
+    //申请职位
+    function ajaxFroJob() {
+        if (cambojob.is_login) {
+            $.ajax({
+                url: "/AjaxPersonal/resume_list.htm",
+                type: 'POST',
+                dataType: 'json',
+                data: {jid: positionID},
+                success: function (res) {
+                    console.log(res)
+                    if (res.status == 1) {
+                        $('body').append(res.data.html)
+                        //筛选
+                        $('.resume-cards .cards').click(function () {
+                            $('.resume-cards>div').removeClass('curr')
+                            $(this).addClass('curr')
+                            $('.resume-cards input').prop('checked', false)
+                            $('.resume-cards input').attr('checked', false)
+                            $(this).find('input').prop('checked', true)
+                            $(this).find('input').attr('checked', true)
+                        })
+
+                        $('.closeSure').click(function () {
+                            let rid = $('input[name="resume"]:checked').attr('value');
+                            if (!rid) {
+                                layuiError("Please select resume", '');
+                                return false;
+                            }
+                            $.ajax({
+                                url: "/AjaxPersonal/resume_apply.htm",
+                                type: 'POST',
+                                dataType: 'json',
+                                data: {jid: positionID, rid: rid},
+                                success: function (result) {
+                                    if (result.status == 1) {
+                                        layuiSuccess(result.msg, '')
+                                        window.location.reload()
+                                    } else {
+                                        layuiError(result.msg, '')
+                                    }
+                                },
+                                error: function (err) {
+                                    layuiError(err, '')
+                                }
+                            })
+                        })
+                    } else {
+                        layuiError(res.msg, '')
+                    }
+                },
+                error: function (err) {
+                    layuiError(err, '')
+                }
+            })
+        } else {
+            ModalLogin("You are not logged in, please log in first", ["Confirm", "Cancel"])
+        }
+        ga("click_apply_job", jobDetail)
+    }
+
+    //点赞职位
+    function CollectionPosition() {
+        ga("job_collect", jobDetail)
+        if (cambojob.is_login) {
+            let obj = $('.like a');
+            let type = obj.find('img').data('type');
+            let url = "/ajaxPersonal/ajax_jobs_favorites.htm";
+            $.post(url, {jobs_id: positionID, op_type: type}, function (res) {
+                if (res.status == 1) {
+                    layuiSuccess(res.msg, '');
+                    obj.find('img').remove();
+                    if (type == 0) {
+                        obj.html("<img src=\"https://www.cambojob.com/static/pc/2/dist/img/like1_icon@2x.png\" data-type=\"1\">");
+                    } else if (type == 1) {
+                        obj.html("<img src=\"https://www.cambojob.com/static/pc/2/dist/img/like_icon@2x.png\" data-type=\"0\">");
+                    }
+                } else {
+                    layuiError(res.msg, '')
+                }
+            }, 'json')
+        } else {
+            ModalLogin("You are not logged in, please log in first", ["Confirm", "Cancel"])
+        }
+    }
+
+    //举报职位
+    function reportPosition() {
+        ga("job_report", jobDetail)
+        if (cambojob.is_login) {
+            let url = "/AjaxPersonal/report_jobs.htm";
+            $.getJSON(url, {jobs_id: positionID}, function (res) {
+                if (res.status == 1) {
+                    $('body').append(res.data)
+                    $(".closeSure").click(function () {
+                        let is = true
+                        var url = "/AjaxPersonal/report_jobs.htm";
+                        var report_type = $('.report-label input:checked').attr('value');
+                        var jobs_id = positionID;
+                        var telephone = $("#telephone").val();
+                        var content = $("#content").val();
+                        if (telephone == "") {
+                            layuiError("Please fill in the contact information", "");
+                            is = false
+                        } else if (content == "") {
+                            layuiError("Please fill in the reason for reporting", "");
+                            is = false
+                        } else if (report_type == '' || report_type == undefined) {
+                            layuiError("Please select the reason for reporting", "");
+                            is = false
+                        }
+                        if (is) {
+                            $.post(url, {
+                                report_type: report_type,
+                                jobs_id: jobs_id,
+                                telephone: telephone,
+                                content: content
+                            }, function (result) {
+                                if (result.status == 1) {
+                                    layuiSuccess(result.msg, '');
+                                    window.location.reload();
+                                } else {
+                                    layuiError(result.msg, '');
+                                }
+                            }, 'json');
+                        }
+                    })
+                } else {
+                    layuiError(res.msg, '');
+                }
+            })
+        } else {
+            ModalLogin("You are not logged in, please log in first", ["Confirm", "Cancel"])
+        }
+    }
+
+    //    分享职位
+    $('.btns-right span').unbind('click').click(function () {
+        channel = ""
+        if($(this).hasClass("facebook")) {
+            channel = "facebook"
+            ga("share_job_facebook", jobDetail)
+        }else  if($(this).hasClass("wechat")) {
+            channel = "facebook"
+            ga("share_job_wechat", jobDetail)
+        }else  if($(this).hasClass("linkin")) {
+            channel = "facebook"
+            ga("share_job_linkedin", jobDetail)
+        }
+        let url = "/AjaxCommon/ajax_jobs_share.htm";
+        let shareUrl = window.location.host + decodeURIComponent($(this).parent().data('share'));
+        $.getJSON(url, '', function (res) {
+            console.log(res)
+            $('body').append(res.data)
+            $('.shareInput').val(shareUrl)
+            $('.shareBtnModal').click(function () {
+                ga("share_job_copy", {"分享渠道": channel})
+                if (navigator.clipboard) {
+                    // clipboard api 复制
+                    navigator.clipboard.writeText(shareUrl);
+                } else {
+                    var textarea = document.createElement('textarea');
+                    document.body.appendChild(textarea);
+                    // 隐藏此输入框
+                    textarea.style.position = 'fixed';
+                    textarea.style.clip = 'rect(0 0 0 0)';
+                    textarea.style.top = '10px';
+                    // 赋值
+                    textarea.value = shareUrl;
+                    // 选中
+                    textarea.select();
+                    // 复制
+                    document.execCommand('copy', true);
+                    // 移除输入框
+                    document.body.removeChild(textarea);
+                }
+                layuiSuccess("Copied", '')
+                setTimeout(function () {
+                    location.reload()
+                }, 2000);
+            })
+        })
+        $('body').append()
+    })
+
+    let page = 2;
+    $('#categoryJobs .title span').click(function () {
+        let url = "/Jobs/ajax_category_jobs_list.htm";
+        $.getJSON(url, {
+            page: page,
+            category: "caigougongyingliancailiaoguanli",
+            jobid: "22071"
+        }, function (result) {
+            if (result.status == 1) {
+                if (result.data.html) {
+                    $('#categoryJobs ul').append(result.data.html);
+                    page++;
+                }
+            } else {
+                layuiError(result.msg, '');
+            }
+        });
+    });
+    $("body").on("click", ".layui-layer-btn1", function () {
+            ga("click_before_login_in_cancel", {});
+    })
+</script>
+</body>
+</html>

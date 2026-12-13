@@ -48,9 +48,31 @@ def test_alembic_baseline_migration_exists_and_is_linked():
 
 
 def test_worker_declares_plugin_sources_list():
-    from app.pipeline.sources import bongthom, jobnet, khmer24, linkedin, telegram, web
+    from app.pipeline.sources import (
+        bongthom,
+        cambojob,
+        camhr,
+        jobify,
+        jobnet,
+        khmer24,
+        linkedin,
+        reliefweb,
+        telegram,
+        web,
+    )
 
-    assert worker.SOURCES == [telegram, bongthom, jobnet, web, linkedin, khmer24]
+    assert worker.SOURCES == [
+        telegram,
+        bongthom,
+        jobnet,
+        web,
+        linkedin,
+        khmer24,
+        cambojob,
+        camhr,
+        jobify,
+        reliefweb,
+    ]
 
 
 def test_worker_cycle_enforces_single_bronze_to_gold_route():

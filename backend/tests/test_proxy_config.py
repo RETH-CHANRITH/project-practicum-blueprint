@@ -14,7 +14,18 @@ from unittest.mock import MagicMock, patch
 
 from app import worker
 from app.core.config import Settings
-from app.pipeline.sources import bongthom, jobnet, khmer24, linkedin, telegram, web
+from app.pipeline.sources import (
+    bongthom,
+    cambojob,
+    camhr,
+    jobify,
+    jobnet,
+    khmer24,
+    linkedin,
+    reliefweb,
+    telegram,
+    web,
+)
 from app.pipeline.tools.http import HttpClient
 from app.pipeline.tools.proxy import _mask_proxy_url, fetch_via_proxy, sanitize_proxy_text
 
@@ -115,9 +126,17 @@ def test_khmer24_plugin_preserved_in_sources_and_skips_cleanly_when_blocked(capl
         "web",
         "linkedin",
         "khmer24",
+        "cambojob",
+        "camhr",
+        "jobify",
+        "reliefweb",
     ]
     assert linkedin in worker.SOURCES
     assert khmer24 in worker.SOURCES
+    assert cambojob in worker.SOURCES
+    assert camhr in worker.SOURCES
+    assert jobify in worker.SOURCES
+    assert reliefweb in worker.SOURCES
 
     blocked_client = MagicMock()
     blocked_client.get.return_value = MagicMock(
@@ -174,8 +193,117 @@ def test_khmer24_parses_mocked_job_detail_page():
 def test_shared_http_and_proxy_tools_remain_source_agnostic():
     for rel in ("app/pipeline/tools/http.py", "app/pipeline/tools/proxy.py"):
         src = (BACKEND_ROOT / rel).read_text(encoding="utf-8").lower()
-        for forbidden in ("bongthom", "jobnet", "khmer24", "telegram"):
+        for forbidden in ("bongthom", "jobnet", "khmer24", "telegram", "cambojob", "camhr", "jobify", "reliefweb"):
             assert forbidden not in src
+
+
+def test_camhr_jobify_and_reliefweb_plugins_parse_and_support_optional_proxy():
+    defaults = Settings(_env_file=None)
+    for name in ("camhr", "jobify", "reliefweb"):
+        assert defaults.is_proxy_enabled_for(name) is False
+
+    opted_in = Settings(
+        _env_file=None,
+        PROXY_ENABLED=True,
+        PROXY_URL="http://proxy.example.com:8080",
+        PROXY_ENABLED_SOURCES="camhr,jobify,reliefweb",
+    )
+    for name in ("camhr", "jobify", "reliefweb"):
+        assert opted_in.is_proxy_enabled_for(name) is True
+
+    # CamHR mocked detail
+    camhr_html = """
+    <html><head><script type="application/ld+json">
+    {"@context":"https://schema.org","@type":"JobPosting","title":"Credit Officer","hiringOrganization":{"@type":"Organization","name":"ABA Bank"},"jobLocation":{"@type":"Place","address":{"addressLocality":"Phnom Penh"}},"description":"Manage SME loans in Phnom Penh."}
+    </script></head><body><article><h1>Credit Officer</h1></article></body></html>
+    """
+    camhr_client = MagicMock()
+    camhr_client.get.return_value = MagicMock(ok=True, status_code=200, text=camhr_html, final_url="https://www.camhr.com/a/job/101", error=None, stopped_by_rate_limit=False)
+    camhr_rows = list(camhr.fetch(detail_urls=["https://www.camhr.com/a/job/101"], http_client=camhr_client))
+    assert len(camhr_rows) == 1 and camhr_rows[0].source_platform == "camhr"
+    assert camhr.parse(camhr_rows[0]).title == "Credit Officer"
+
+    # Jobify mocked detail
+    jobify_html = """
+    <html><head><script type="application/ld+json">
+    {"@context":"https://schema.org","@type":"JobPosting","title":"Mobile Flutter Developer","hiringOrganization":{"@type":"Organization","name":"Tech Cambodia"},"jobLocation":{"@type":"Place","address":{"addressLocality":"Phnom Penh"}},"description":"Develop Flutter mobile applications."}
+    </script></head><body><article><h1>Mobile Flutter Developer</h1></article></body></html>
+    """
+    jobify_client = MagicMock()
+    jobify_client.get.return_value = MagicMock(ok=True, status_code=200, text=jobify_html, final_url="https://jobify.works/jobs/flutter-1", error=None, stopped_by_rate_limit=False)
+    jobify_rows = list(jobify.fetch(detail_urls=["https://jobify.works/jobs/flutter-1"], http_client=jobify_client))
+    assert len(jobify_rows) == 1 and jobify_rows[0].source_platform == "jobify"
+    assert jobify.parse(jobify_rows[0]).title == "Mobile Flutter Developer"
+
+    # ReliefWeb mocked RSS
+    rss_xml = """<?xml version="1.0" encoding="utf-8"?>
+    <rss version="2.0"><channel>
+      <item>
+        <title>Project Coordinator - Phnom Penh</title>
+        <link>https://reliefweb.int/job/999999</link>
+        <guid>https://reliefweb.int/job/999999</guid>
+        <pubDate>Fri, 12 Dec 2026 07:00:00 +0000</pubDate>
+        <source>UNDP Cambodia</source>
+        <description>&lt;p&gt;Coordinate development projects in Phnom Penh.&lt;/p&gt;</description>
+      </item>
+    </channel></rss>
+    """
+    rw_client = MagicMock()
+    rw_client.get.return_value = MagicMock(ok=True, status_code=200, text=rss_xml, final_url="https://reliefweb.int/jobs/rss.xml?country=103", error=None, stopped_by_rate_limit=False)
+    rw_rows = list(reliefweb.fetch(http_client=rw_client))
+    assert len(rw_rows) == 1 and rw_rows[0].source_platform == "reliefweb"
+    rw_parsed = reliefweb.parse(rw_rows[0])
+    assert rw_parsed.title == "Project Coordinator - Phnom Penh"
+    assert rw_parsed.company == "UNDP Cambodia"
+
+
+def test_cambojob_plugin_extracts_links_parses_and_supports_optional_proxy():
+    defaults = Settings(_env_file=None)
+    assert defaults.is_proxy_enabled_for("cambojob") is False
+
+    opted_in = Settings(
+        _env_file=None,
+        PROXY_ENABLED=True,
+        PROXY_URL="http://proxy.example.com:8080",
+        PROXY_ENABLED_SOURCES="cambojob",
+    )
+    assert opted_in.is_proxy_enabled_for("cambojob") is True
+
+    listing_html = """
+    <html><body>
+      <a href="/jobs/jobs-show-22815-.htm">Senior Backend Engineer</a>
+      <a href="/about.htm">About</a>
+    </body></html>
+    """
+    detail_html = """
+    <html><head>
+      <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "JobPosting",
+        "title": "Senior Backend Engineer",
+        "hiringOrganization": {"@type": "Organization", "name": "Phnom Penh FinTech"},
+        "jobLocation": {"@type": "Place", "address": {"addressLocality": "Phnom Penh"}},
+        "description": "Build scalable FastAPI services in Phnom Penh."
+      }
+      </script>
+    </head><body><article><h1>Senior Backend Engineer</h1><p>Phnom Penh FinTech</p></article></body></html>
+    """
+    mock_client = MagicMock()
+    mock_client.get.side_effect = [
+        MagicMock(ok=True, status_code=200, text=listing_html, final_url="https://www.cambojob.com/jobs/jobs_list.htm", error=None, stopped_by_rate_limit=False),
+        MagicMock(ok=True, status_code=200, text=detail_html, final_url="https://www.cambojob.com/jobs/jobs-show-22815-.htm", error=None, stopped_by_rate_limit=False),
+    ]
+    raw_rows = list(cambojob.fetch(http_client=mock_client, max_jobs=5))
+    assert len(raw_rows) == 1
+    assert raw_rows[0].source_platform == "cambojob"
+    parsed = cambojob.parse(raw_rows[0])
+    assert parsed.title == "Senior Backend Engineer"
+    assert parsed.company == "Phnom Penh FinTech"
+
+    blocked_client = MagicMock()
+    blocked_client.get.return_value = MagicMock(ok=False, status_code=403, text=None, error="http_403_blocked", stopped_by_rate_limit=False)
+    assert list(cambojob.fetch(http_client=blocked_client)) == []
 
 
 def test_robots_txt_network_failure_and_503_deny_crawl():

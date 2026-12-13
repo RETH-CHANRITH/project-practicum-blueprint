@@ -429,9 +429,15 @@ def parse_date_or_none(value: Optional[str]) -> Optional[date]:
         return date.fromisoformat(text[:10])
     except ValueError:
         pass
-    for fmt in ("%d-%b-%Y", "%d %b %Y", "%d-%B-%Y", "%d %B %Y", "%d/%m/%Y", "%b %d, %Y", "%B %d, %Y"):
+    for fmt in ("%Y/%m/%d", "%d-%b-%Y", "%d %b %Y", "%d-%B-%Y", "%d %B %Y", "%d/%m/%Y", "%b %d, %Y", "%B %d, %Y"):
         try:
             return datetime.strptime(text, fmt).date()
         except ValueError:
             continue
+    try:
+        from email.utils import parsedate_to_datetime
+
+        return parsedate_to_datetime(text).date()
+    except (TypeError, ValueError):
+        pass
     return None

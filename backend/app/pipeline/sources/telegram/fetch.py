@@ -29,7 +29,12 @@ from app.pipeline.tools.raw_hash import compute_raw_content_hash
 DEFAULT_CHANNELS = (
     "internshipscambodia",
     "CBjobopportunity",
-    "CamJobFinder",
+    "jobifyworks",
+    "JobNetCambodia",
+    "opportunityforcambodia",
+    "Chanelnha",
+    "cmsmcareers",
+    "lolccareers",
 )
 
 client = HttpClient(delay=3.0, proxy=False)

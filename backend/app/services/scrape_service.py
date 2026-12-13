@@ -21,7 +21,18 @@ from app.core.config import settings
 from app.models.models import RawScrapedJob, Source
 from app.pipeline.run import connect_all, process_pending
 
-_NAMED = {"telegram", "bongthom", "jobnet", "web", "linkedin"}
+_NAMED = {
+    "telegram",
+    "bongthom",
+    "jobnet",
+    "web",
+    "linkedin",
+    "khmer24",
+    "cambojob",
+    "camhr",
+    "jobify",
+    "reliefweb",
+}
 # Hosts already handled by dedicated plug-ins or disallowed for generic web fetch
 _EXCLUDED_WEB_HOSTS = ("bongthom.com", "jobnet.com.kh", "linkedin.com", "t.me")
 

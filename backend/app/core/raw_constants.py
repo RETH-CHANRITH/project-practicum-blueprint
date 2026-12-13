@@ -18,6 +18,9 @@ ALLOWED_PLATFORMS = frozenset({
     "jobnet",
     "khmer24",
     "cambojob",
+    "camhr",
+    "jobify",
+    "reliefweb",
     "web",
 })
 
@@ -35,7 +38,17 @@ def normalize_source_platform(raw_platform: Optional[str]) -> str:
     val = (raw_platform or "").strip().lower()
     if val in ALLOWED_PLATFORMS:
         return val
-    for name in ("telegram", "bongthom", "linkedin", "jobnet", "khmer24", "cambojob"):
+    for name in (
+        "telegram",
+        "bongthom",
+        "linkedin",
+        "jobnet",
+        "khmer24",
+        "cambojob",
+        "camhr",
+        "jobify",
+        "reliefweb",
+    ):
         if name in val:
             return name
     return "web"

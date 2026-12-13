@@ -1,0 +1,862 @@
+{
+  "data": {
+    "page": 1,
+    "size": 5,
+    "offset": 0,
+    "limit": 5,
+    "totalCount": "1058",
+    "totalPage": 212,
+    "result": [
+      {
+        "id": "10675188",
+        "pubdate": "2026-11-28T00:00:00.000+0700",
+        "firstPubdate": "2026-11-28T00:00:00.000+0700",
+        "expdate": "2026-12-27T23:00:00.000+0700",
+        "title": "Noodle Technical Executive to Manager (01post)",
+        "address": "Phnom Penh #168B, St. 1013, Phum. Bayab, Sangkat. Phnom Penh Thmey, Khan. Sensok, Phnom Penh, Cambodia.",
+        "isurgent": true,
+        "updatetime": "2026-12-12T12:29:27.000+0700",
+        "createdate": "2026-11-28T08:12:08.000+0700",
+        "employerId": "10022782",
+        "contactId": "10029574",
+        "termId": {
+          "name": "JOBTERM",
+          "code": "JOBTERM_1",
+          "value": 1,
+          "label": "Full Time"
+        },
+        "salaryId": {
+          "name": "SALARY",
+          "code": "SALARY_1",
+          "value": 1,
+          "label": "Negotiable "
+        },
+        "industrialId": {
+          "name": "INDUSTRIAL",
+          "code": "INDUSTRIAL_19",
+          "value": 19,
+          "label": "Food & Beverages"
+        },
+        "categoryId": {
+          "name": "CATEGORY",
+          "code": "CATEGORY_28",
+          "value": 28,
+          "label": "Manufacturing"
+        },
+        "jobLevelId": {
+          "name": "JOB_LEVEL",
+          "code": "JOB_LEVEL_3",
+          "value": 3,
+          "label": "Senior"
+        },
+        "qualificationId": {
+          "name": "QUALIFICATION",
+          "code": "QUALIFICATION_4",
+          "value": 4,
+          "label": "Bachelor Degree"
+        },
+        "sex": {
+          "name": "SEX",
+          "code": "SEX_3",
+          "value": 3,
+          "label": "Male/Female"
+        },
+        "newJob": true,
+        "followed": false,
+        "hasApplied": false,
+        "communicated": false,
+        "distance": 0,
+        "locations": [
+          {
+            "locationId": {
+              "name": "LOCATION",
+              "code": "LOCATION_1",
+              "value": 1,
+              "label": "Phnom Penh"
+            },
+            "address": null,
+            "addressCode": 2200000000,
+            "addressCodePlace": {
+              "path": [
+                {
+                  "placeId": "2200000000",
+                  "nameEn": "Phnom Penh",
+                  "nameZh": "金边",
+                  "nameKh": "រាជធានីភ្នំពេញ"
+                }
+              ],
+              "name": "Phnom Penh"
+            },
+            "location": "0,0",
+            "distance": 0
+          }
+        ],
+        "contact": {
+          "id": "10029574",
+          "employerId": "0",
+          "name": "HR Department ",
+          "departmentId": {
+            "name": "",
+            "code": "",
+            "value": 0,
+            "label": ""
+          },
+          "positionId": {
+            "name": "",
+            "code": "",
+            "value": 0,
+            "label": ""
+          },
+          "telephone": null,
+          "email": null,
+          "fax": "",
+          "emailCertification": false,
+          "isdelete": false,
+          "emailBlock": false,
+          "avatar": "",
+          "otherConcatInfo": null,
+          "defaultContact": null,
+          "imUsername": null,
+          "imStatus": null,
+          "imPassword": null,
+          "updateAt": "0"
+        },
+        "employer": {
+          "employerId": "10022782",
+          "company": "CAMKO BROTHERS CO.,LTD.",
+          "industrialId": {
+            "name": "INDUSTRIAL",
+            "code": "INDUSTRIAL_19",
+            "value": 19,
+            "label": "Food & Beverages"
+          },
+          "scaleId": {
+            "name": "EMPLOYER_SCALE",
+            "code": "EMPLOYER_SCALE_4",
+            "value": 4,
+            "label": "100-200"
+          },
+          "logo": "https://camhr.oss-ap-southeast-1.aliyuncs.com/employers/logo/39368b588945a7a6b81f429fc32ffcb7e218f3aae2127e095c28b3b3778350ce.jpg"
+        },
+        "hirelings": 1,
+        "workyears": 5,
+        "othersQualification": null,
+        "ageFrom": 25,
+        "ageTo": 45,
+        "major": null,
+        "jobLangs": [
+          {
+            "id": "16889426",
+            "jobId": "10675188",
+            "languageId": {
+              "name": "LANGUAGE",
+              "code": "LANGUAGE_13",
+              "value": 13,
+              "label": "Khmer"
+            },
+            "languageLevelId": {
+              "name": "LANGUAGE_LEVEL",
+              "code": "LANGUAGE_LEVEL_5",
+              "value": 5,
+              "label": "Mother Tongue"
+            }
+          }
+        ],
+        "marital": {
+          "name": "",
+          "code": "",
+          "value": 0,
+          "label": ""
+        }
+      },
+      {
+        "id": "10675633",
+        "pubdate": "2026-12-07T00:00:00.000+0700",
+        "firstPubdate": "2026-12-07T00:00:00.000+0700",
+        "expdate": "2026-12-16T23:00:00.000+0700",
+        "title": "Senior Executive/Assistant Manager, Human Resources",
+        "address": "#15Eo, st 134, Sangkat Mittapheap, Khan 7 Makara, Phnom Penh, Cambodia.",
+        "isurgent": true,
+        "updatetime": "2026-12-11T16:51:38.000+0700",
+        "createdate": "2026-12-07T08:41:28.000+0700",
+        "employerId": "10014164",
+        "contactId": "10056169",
+        "termId": {
+          "name": "JOBTERM",
+          "code": "JOBTERM_1",
+          "value": 1,
+          "label": "Full Time"
+        },
+        "salaryId": {
+          "name": "SALARY",
+          "code": "SALARY_1",
+          "value": 1,
+          "label": "Negotiable "
+        },
+        "industrialId": {
+          "name": "INDUSTRIAL",
+          "code": "INDUSTRIAL_3",
+          "value": 3,
+          "label": "General Business Services"
+        },
+        "categoryId": {
+          "name": "CATEGORY",
+          "code": "CATEGORY_103",
+          "value": 103,
+          "label": "Human Resource"
+        },
+        "jobLevelId": {
+          "name": "JOB_LEVEL",
+          "code": "JOB_LEVEL_3",
+          "value": 3,
+          "label": "Senior"
+        },
+        "qualificationId": {
+          "name": "QUALIFICATION",
+          "code": "QUALIFICATION_4",
+          "value": 4,
+          "label": "Bachelor Degree"
+        },
+        "sex": {
+          "name": "",
+          "code": "",
+          "value": 0,
+          "label": ""
+        },
+        "newJob": false,
+        "followed": false,
+        "hasApplied": false,
+        "communicated": false,
+        "distance": 0,
+        "locations": [
+          {
+            "locationId": {
+              "name": "LOCATION",
+              "code": "LOCATION_1",
+              "value": 1,
+              "label": "Phnom Penh"
+            },
+            "address": null,
+            "addressCode": 2200000000,
+            "addressCodePlace": {
+              "path": [
+                {
+                  "placeId": "2200000000",
+                  "nameEn": "Phnom Penh",
+                  "nameZh": "金边",
+                  "nameKh": "រាជធានីភ្នំពេញ"
+                }
+              ],
+              "name": "Phnom Penh"
+            },
+            "location": "0,0",
+            "distance": 0
+          }
+        ],
+        "contact": {
+          "id": "10056169",
+          "employerId": "0",
+          "name": "HR Department",
+          "departmentId": {
+            "name": "",
+            "code": "",
+            "value": 0,
+            "label": ""
+          },
+          "positionId": {
+            "name": "",
+            "code": "",
+            "value": 0,
+            "label": ""
+          },
+          "telephone": null,
+          "email": null,
+          "fax": "",
+          "emailCertification": false,
+          "isdelete": false,
+          "emailBlock": false,
+          "avatar": "",
+          "otherConcatInfo": null,
+          "defaultContact": null,
+          "imUsername": null,
+          "imStatus": null,
+          "imPassword": null,
+          "updateAt": "0"
+        },
+        "employer": {
+          "employerId": "10014164",
+          "company": "Eragold Corporation Group",
+          "industrialId": {
+            "name": "INDUSTRIAL",
+            "code": "INDUSTRIAL_19",
+            "value": 19,
+            "label": "Food & Beverages"
+          },
+          "scaleId": {
+            "name": "EMPLOYER_SCALE",
+            "code": "EMPLOYER_SCALE_2",
+            "value": 2,
+            "label": "10-50"
+          },
+          "logo": "https://camhr.oss-ap-southeast-1.aliyuncs.com/employers/logo/d72d747e2974b0b906a7394cb438d6b15e41b12bc9fe574eab7de89972794ea0.jpg"
+        },
+        "hirelings": 1,
+        "workyears": 4,
+        "othersQualification": null,
+        "ageFrom": 0,
+        "ageTo": 0,
+        "major": "Human Resource Management, Business Administration or related fields",
+        "jobLangs": [
+          {
+            "id": "16890241",
+            "jobId": "10675633",
+            "languageId": {
+              "name": "LANGUAGE",
+              "code": "LANGUAGE_1",
+              "value": 1,
+              "label": "English"
+            },
+            "languageLevelId": {
+              "name": "LANGUAGE_LEVEL",
+              "code": "LANGUAGE_LEVEL_3",
+              "value": 3,
+              "label": "Good"
+            }
+          }
+        ],
+        "marital": {
+          "name": "",
+          "code": "",
+          "value": 0,
+          "label": ""
+        }
+      },
+      {
+        "id": "10675910",
+        "pubdate": "2026-12-11T00:00:00.000+0700",
+        "firstPubdate": "2026-12-11T00:00:00.000+0700",
+        "expdate": "2026-12-20T23:00:00.000+0700",
+        "title": "អ្នកសម្របសម្រួល ចំណេះទូទៅខ្មែរ ",
+        "address": "No. 03, 60CW Street, Sangkat Chroy Changvar, Khan Chroy Changvar, Phnom Penh.",
+        "isurgent": true,
+        "updatetime": "2026-12-11T16:15:51.000+0700",
+        "createdate": "2026-12-11T14:56:14.000+0700",
+        "employerId": "63554",
+        "contactId": "10063075",
+        "termId": {
+          "name": "JOBTERM",
+          "code": "JOBTERM_1",
+          "value": 1,
+          "label": "Full Time"
+        },
+        "salaryId": {
+          "name": "SALARY",
+          "code": "SALARY_1",
+          "value": 1,
+          "label": "Negotiable "
+        },
+        "industrialId": {
+          "name": "INDUSTRIAL",
+          "code": "INDUSTRIAL_4",
+          "value": 4,
+          "label": "Education"
+        },
+        "categoryId": {
+          "name": "CATEGORY",
+          "code": "CATEGORY_13",
+          "value": 13,
+          "label": "Education/Training"
+        },
+        "jobLevelId": {
+          "name": "",
+          "code": "",
+          "value": 0,
+          "label": ""
+        },
+        "qualificationId": {
+          "name": "QUALIFICATION",
+          "code": "QUALIFICATION_4",
+          "value": 4,
+          "label": "Bachelor Degree"
+        },
+        "sex": {
+          "name": "SEX",
+          "code": "SEX_3",
+          "value": 3,
+          "label": "Male/Female"
+        },
+        "newJob": false,
+        "followed": false,
+        "hasApplied": false,
+        "communicated": false,
+        "distance": 0,
+        "locations": [
+          {
+            "locationId": {
+              "name": "LOCATION",
+              "code": "LOCATION_12",
+              "value": 12,
+              "label": "Kampot"
+            },
+            "address": null,
+            "addressCode": 1700000000,
+            "addressCodePlace": {
+              "path": [
+                {
+                  "placeId": "1700000000",
+                  "nameEn": "Kampot",
+                  "nameZh": "贡布省",
+                  "nameKh": "ខេត្តកំពត"
+                }
+              ],
+              "name": "Kampot"
+            },
+            "location": "0,0",
+            "distance": 0
+          },
+          {
+            "locationId": {
+              "name": "LOCATION",
+              "code": "LOCATION_28",
+              "value": 28,
+              "label": "Svay Rieng"
+            },
+            "address": null,
+            "addressCode": 3000000000,
+            "addressCodePlace": {
+              "path": [
+                {
+                  "placeId": "3000000000",
+                  "nameEn": "Svay Rieng",
+                  "nameZh": "柴楨省",
+                  "nameKh": "ស្វាយរៀង"
+                }
+              ],
+              "name": "Svay Rieng"
+            },
+            "location": "0,0",
+            "distance": 0
+          }
+        ],
+        "contact": {
+          "id": "10063075",
+          "employerId": "0",
+          "name": "HR Department",
+          "departmentId": {
+            "name": "",
+            "code": "",
+            "value": 0,
+            "label": ""
+          },
+          "positionId": {
+            "name": "",
+            "code": "",
+            "value": 0,
+            "label": ""
+          },
+          "telephone": null,
+          "email": null,
+          "fax": "",
+          "emailCertification": false,
+          "isdelete": false,
+          "emailBlock": false,
+          "avatar": "",
+          "otherConcatInfo": null,
+          "defaultContact": null,
+          "imUsername": null,
+          "imStatus": null,
+          "imPassword": null,
+          "updateAt": "0"
+        },
+        "employer": {
+          "employerId": "63554",
+          "company": "NTC Group",
+          "industrialId": {
+            "name": "INDUSTRIAL",
+            "code": "INDUSTRIAL_4",
+            "value": 4,
+            "label": "Education"
+          },
+          "scaleId": {
+            "name": "EMPLOYER_SCALE",
+            "code": "EMPLOYER_SCALE_3",
+            "value": 3,
+            "label": "50-100"
+          },
+          "logo": "https://camhr.oss-ap-southeast-1.aliyuncs.com/employers/logo/2cf74e32897eb4d4c8ac9aa88d0ba7f6dfba65035da524e0624536c40fdb945f.jpg"
+        },
+        "hirelings": 2,
+        "workyears": 2,
+        "othersQualification": null,
+        "ageFrom": 0,
+        "ageTo": 0,
+        "major": null,
+        "jobLangs": [
+          {
+            "id": "16890671",
+            "jobId": "10675910",
+            "languageId": {
+              "name": "LANGUAGE",
+              "code": "LANGUAGE_1",
+              "value": 1,
+              "label": "English"
+            },
+            "languageLevelId": {
+              "name": "LANGUAGE_LEVEL",
+              "code": "LANGUAGE_LEVEL_3",
+              "value": 3,
+              "label": "Good"
+            }
+          }
+        ],
+        "marital": {
+          "name": "",
+          "code": "",
+          "value": 0,
+          "label": ""
+        }
+      },
+      {
+        "id": "10675886",
+        "pubdate": "2026-12-11T00:00:00.000+0700",
+        "firstPubdate": "2026-12-11T00:00:00.000+0700",
+        "expdate": "2027-01-09T23:00:00.000+0700",
+        "title": "Chinese Translator / អ្នកបកប្រែភាសាចិន",
+        "address": "ភូមិ ត្រពាំងលាន​​​​​ឃុំចំបក់ ស្រុកបាទី ខេត្តតាកែវ",
+        "isurgent": true,
+        "updatetime": "2026-12-11T15:02:01.000+0700",
+        "createdate": "2026-12-11T08:52:25.000+0700",
+        "employerId": "10069010",
+        "contactId": "10078406",
+        "termId": {
+          "name": "JOBTERM",
+          "code": "JOBTERM_1",
+          "value": 1,
+          "label": "Full Time"
+        },
+        "salaryId": {
+          "name": "SALARY",
+          "code": "SALARY_1",
+          "value": 1,
+          "label": "Negotiable "
+        },
+        "industrialId": {
+          "name": "INDUSTRIAL",
+          "code": "INDUSTRIAL_8",
+          "value": 8,
+          "label": "Clothing/Garment/Textile"
+        },
+        "categoryId": {
+          "name": "CATEGORY",
+          "code": "CATEGORY_12",
+          "value": 12,
+          "label": "Translation/Interpretation"
+        },
+        "jobLevelId": {
+          "name": "JOB_LEVEL",
+          "code": "JOB_LEVEL_1",
+          "value": 1,
+          "label": "Entry Level"
+        },
+        "qualificationId": {
+          "name": "QUALIFICATION",
+          "code": "QUALIFICATION_15",
+          "value": 15,
+          "label": "Others"
+        },
+        "sex": {
+          "name": "SEX",
+          "code": "SEX_3",
+          "value": 3,
+          "label": "Male/Female"
+        },
+        "newJob": false,
+        "followed": false,
+        "hasApplied": false,
+        "communicated": false,
+        "distance": 0,
+        "locations": [
+          {
+            "locationId": {
+              "name": "LOCATION",
+              "code": "LOCATION_29",
+              "value": 29,
+              "label": "Takeo"
+            },
+            "address": null,
+            "addressCode": 3100000000,
+            "addressCodePlace": {
+              "path": [
+                {
+                  "placeId": "3100000000",
+                  "nameEn": "Takéo",
+                  "nameZh": "茶膠省",
+                  "nameKh": "តាកែវ"
+                }
+              ],
+              "name": "Takéo"
+            },
+            "location": "0,0",
+            "distance": 0
+          }
+        ],
+        "contact": {
+          "id": "10078406",
+          "employerId": "0",
+          "name": "HR",
+          "departmentId": {
+            "name": "",
+            "code": "",
+            "value": 0,
+            "label": ""
+          },
+          "positionId": {
+            "name": "",
+            "code": "",
+            "value": 0,
+            "label": ""
+          },
+          "telephone": null,
+          "email": null,
+          "fax": "",
+          "emailCertification": false,
+          "isdelete": false,
+          "emailBlock": false,
+          "avatar": "",
+          "otherConcatInfo": null,
+          "defaultContact": null,
+          "imUsername": null,
+          "imStatus": null,
+          "imPassword": null,
+          "updateAt": "0"
+        },
+        "employer": {
+          "employerId": "10069010",
+          "company": "KINDLY SHOES NEW MATERIAL(CAMBODIA) CO.,LTD",
+          "industrialId": {
+            "name": "INDUSTRIAL",
+            "code": "INDUSTRIAL_8",
+            "value": 8,
+            "label": "Clothing/Garment/Textile"
+          },
+          "scaleId": {
+            "name": "",
+            "code": "",
+            "value": 0,
+            "label": ""
+          },
+          "logo": null
+        },
+        "hirelings": 1,
+        "workyears": 0,
+        "othersQualification": null,
+        "ageFrom": 0,
+        "ageTo": 0,
+        "major": null,
+        "jobLangs": [
+          {
+            "id": "16890635",
+            "jobId": "10675886",
+            "languageId": {
+              "name": "LANGUAGE",
+              "code": "LANGUAGE_2",
+              "value": 2,
+              "label": "Chinese-Mandarin"
+            },
+            "languageLevelId": {
+              "name": "LANGUAGE_LEVEL",
+              "code": "LANGUAGE_LEVEL_3",
+              "value": 3,
+              "label": "Good"
+            }
+          }
+        ],
+        "marital": {
+          "name": "",
+          "code": "",
+          "value": 0,
+          "label": ""
+        }
+      },
+      {
+        "id": "10675781",
+        "pubdate": "2026-12-11T00:00:00.000+0700",
+        "firstPubdate": "2026-12-11T00:00:00.000+0700",
+        "expdate": "2026-12-20T23:00:00.000+0700",
+        "title": "Accounting & Finance Officer (300$ - 400$)",
+        "address": "The Boss Building 9 floor ",
+        "isurgent": true,
+        "updatetime": "2026-12-11T14:36:12.000+0700",
+        "createdate": "2026-12-09T13:40:28.000+0700",
+        "employerId": "10068970",
+        "contactId": "10078375",
+        "termId": {
+          "name": "JOBTERM",
+          "code": "JOBTERM_1",
+          "value": 1,
+          "label": "Full Time"
+        },
+        "salaryId": {
+          "name": "SALARY",
+          "code": "SALARY_1",
+          "value": 1,
+          "label": "Negotiable "
+        },
+        "industrialId": {
+          "name": "INDUSTRIAL",
+          "code": "INDUSTRIAL_23",
+          "value": 23,
+          "label": "Automotive - Vehicle"
+        },
+        "categoryId": {
+          "name": "CATEGORY",
+          "code": "CATEGORY_1",
+          "value": 1,
+          "label": "Accounting"
+        },
+        "jobLevelId": {
+          "name": "JOB_LEVEL",
+          "code": "JOB_LEVEL_2",
+          "value": 2,
+          "label": "Middle"
+        },
+        "qualificationId": {
+          "name": "QUALIFICATION",
+          "code": "QUALIFICATION_4",
+          "value": 4,
+          "label": "Bachelor Degree"
+        },
+        "sex": {
+          "name": "",
+          "code": "",
+          "value": 0,
+          "label": ""
+        },
+        "newJob": false,
+        "followed": false,
+        "hasApplied": false,
+        "communicated": false,
+        "distance": 0,
+        "locations": [
+          {
+            "locationId": {
+              "name": "LOCATION",
+              "code": "LOCATION_1",
+              "value": 1,
+              "label": "Phnom Penh"
+            },
+            "address": null,
+            "addressCode": 2200000000,
+            "addressCodePlace": {
+              "path": [
+                {
+                  "placeId": "2200000000",
+                  "nameEn": "Phnom Penh",
+                  "nameZh": "金边",
+                  "nameKh": "រាជធានីភ្នំពេញ"
+                }
+              ],
+              "name": "Phnom Penh"
+            },
+            "location": "0,0",
+            "distance": 0
+          }
+        ],
+        "contact": {
+          "id": "10078375",
+          "employerId": "0",
+          "name": "HR Department",
+          "departmentId": {
+            "name": "",
+            "code": "",
+            "value": 0,
+            "label": ""
+          },
+          "positionId": {
+            "name": "",
+            "code": "",
+            "value": 0,
+            "label": ""
+          },
+          "telephone": null,
+          "email": null,
+          "fax": "",
+          "emailCertification": false,
+          "isdelete": false,
+          "emailBlock": false,
+          "avatar": "",
+          "otherConcatInfo": null,
+          "defaultContact": null,
+          "imUsername": null,
+          "imStatus": null,
+          "imPassword": null,
+          "updateAt": "0"
+        },
+        "employer": {
+          "employerId": "10068970",
+          "company": "CAMBODIA CAR CULTURE (CCC)",
+          "industrialId": {
+            "name": "INDUSTRIAL",
+            "code": "INDUSTRIAL_23",
+            "value": 23,
+            "label": "Automotive - Vehicle"
+          },
+          "scaleId": {
+            "name": "",
+            "code": "",
+            "value": 0,
+            "label": ""
+          },
+          "logo": "http://uploadfile.camhr.com/employer/logo/2026/12/09/585460396184230.jpg"
+        },
+        "hirelings": 0,
+        "workyears": 2,
+        "othersQualification": null,
+        "ageFrom": 18,
+        "ageTo": 30,
+        "major": "Accounting, Finance",
+        "jobLangs": [
+          {
+            "id": "16890496",
+            "jobId": "10675781",
+            "languageId": {
+              "name": "LANGUAGE",
+              "code": "LANGUAGE_13",
+              "value": 13,
+              "label": "Khmer"
+            },
+            "languageLevelId": {
+              "name": "LANGUAGE_LEVEL",
+              "code": "LANGUAGE_LEVEL_5",
+              "value": 5,
+              "label": "Mother Tongue"
+            }
+          },
+          {
+            "id": "16890497",
+            "jobId": "10675781",
+            "languageId": {
+              "name": "LANGUAGE",
+              "code": "LANGUAGE_1",
+              "value": 1,
+              "label": "English"
+            },
+            "languageLevelId": {
+              "name": "LANGUAGE_LEVEL",
+              "code": "LANGUAGE_LEVEL_3",
+              "value": 3,
+              "label": "Good"
+            }
+          }
+        ],
+        "marital": {
+          "name": "",
+          "code": "",
+          "value": 0,
+          "label": ""
+        }
+      }
+    ],
+    "data": {}
+  }
+}
