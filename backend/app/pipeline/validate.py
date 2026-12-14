@@ -1,0 +1,195 @@
+"""
+backend/app/pipeline/validate.py
+================================
+Pure Stage 3c (Quality & Completeness Gate) — shared by all sources, ZERO DB access.
+
+Ensures only complete, actionable, real job vacancies enter `job_listings` (and thus
+feed MiniLM matching, the mobile app, and the AI career chatbot). Incomplete teasers,
+clickbait CTAs, fragment titles, or posts missing descriptions/requirements/apply info
+raise `NotAJob("incomplete:<reason>")` so `run.py` records them as `rejected` on
+`raw_scraped_jobs` while keeping the raw post immutable and re-runnable (`--rerun`).
+
+Strict module rules:
+  - NEVER touches the database.
+  - NEVER names a source.
+  - Thresholds are dynamically configurable via `settings` env vars.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any, Dict
+
+from app.core.config import settings
+from app.pipeline.parsed_post import NotAJob
+
+# Generic teaser / CTA / broken fragment titles that are NOT valid job titles.
+_INVALID_TITLE_RE = re.compile(
+    r"^(?:"
+    r"untitled(?:\s+vacancy|\s+position|\s+job)?|"
+    r"apply\s+now[!.:]*|"
+    r"click\s+here[!.:]*|"
+    r"read\s+more[!.:]*|"
+    r"we\s+are\s+hiring[!.:]*|"
+    r"now\s+hiring[!.:]*|"
+    r"urgent\s+hiring[!.:]*|"
+    r"job\s+opportunit(?:y|ies)[!.:]*|"
+    r"and\s+passionate|"
+    r"creative\s+and\s+passionate\s+talents?|"
+    r"https?://\S+|"
+    r"ចុចទីនេះ[!.:]*|"
+    r"ដាក់ពាក្យឥឡូវនេះ[!.:]*|"
+    r"ឱកាសការងារ[!.:]*"
+    r")$",
+    re.IGNORECASE,
+)
+
+# Leading conjunction fragments like "And Qualified ..." or "Or Senior ..."
+_FRAGMENT_PREFIX_RE = re.compile(r"^(?:and|or|with|for|to|of)\s+\w+$", re.IGNORECASE)
+
+# Bilingual (English + Khmer) substance signal groups indicating real job details.
+# Generic words (hiring, position, company, location, cambodia, apply, vacancy,
+# candidate) are intentionally excluded so generic teasers cannot pass.
+_SUBSTANCE_GROUPS: Dict[str, re.Pattern[str]] = {
+    "responsibilities": re.compile(
+        r"\b(?:"
+        r"responsibilit(?:y|ies)|duties|job\s+description|key\s+tasks?|"
+        r"what\s+you(?:'ll|\s+will)\s+do|scope\s+of\s+work|deliverables?|day[- ]to[- ]day|"
+        r"build(?:ing)?|maintain(?:ing)?|coordinate|implement(?:ing)?|analyze|"
+        r"supervise|oversee|report\s+to|prepare\s+reports?|assist\s+(?:in|with)|"
+        r"design(?:ing)?\s+\w+|develop(?:ing)?\s+\w+|manage(?:ment)?\s+\w+"
+        r")\b|"
+        r"តួនាទី|ភារកិច្ច|ការទទួលខុសត្រូវ",
+        re.IGNORECASE,
+    ),
+    "requirements": re.compile(
+        r"\b(?:"
+        r"requirement(?:s)?|qualification(?:s)?|experience|years?\s+of|"
+        r"bachelor(?:'s)?|degree|diploma|fresh\s+graduate|graduat(?:e|ed|ing)|"
+        r"education|fluent|proficiency|proficient|knowledge\s+of|familiar\s+with|"
+        r"background\s+in|must\s+have|preferred"
+        r")\b|"
+        r"លក្ខខណ្ឌ|តម្រូវការ|បទពិសោធន៍|បរិញ្ញាបត្រ|សញ្ញាបត្រ|ឆ្នាំឡើងទៅ",
+        re.IGNORECASE,
+    ),
+    "skills": re.compile(
+        r"\b(?:"
+        r"skills?|competenc(?:y|ies)|python|javascript|typescript|react|flutter|dart|"
+        r"java|kotlin|swift|sql|postgresql|mysql|docker|git|rest\s+api|html|css|"
+        r"excel|word|powerpoint|accounting|audit|marketing|seo|photoshop|illustrator|"
+        r"figma|english|khmer|chinese"
+        r")\b|"
+        r"ជំនាញ|ភាសាអង់គ្លេស|កុំព្យូទ័រ",
+        re.IGNORECASE,
+    ),
+    "compensation": re.compile(
+        r"\b(?:"
+        r"salary|salaries|compensation|negotiable|benefit(?:s)?|allowance|bonus|"
+        r"nssf|insurance|annual\s+leave|incentive|commission|per\s+month|/\s*month|"
+        r"usd|\$\s*\d{2,4}"
+        r")\b|"
+        r"ប្រាក់ខែ|ប្រាក់បៀវត្ស|អត្ថប្រយោធន៍|ប្រាក់ឧបត្ថម្ភ|ធានារ៉ាប់រង",
+        re.IGNORECASE,
+    ),
+    "schedule": re.compile(
+        r"\b(?:"
+        r"full[- ]?time|part[- ]?time|intern(?:ship)?|contract|remote|hybrid|on[- ]?site|"
+        r"working\s+(?:hours?|days?)|work\s+schedule|"
+        r"monday\s*(?:to|-|–)\s*(?:friday|saturday)|deadline|closing\s+date"
+        r")\b|"
+        r"ម៉ោងធ្វើការ|ពេញម៉ោង|ក្រៅម៉ោង|កម្មសិក្សា|ច័ន្ទ\s*[-–]\s*(?:សុក្រ|សៅរ៍)|ផុតកំណត់",
+        re.IGNORECASE,
+    ),
+}
+
+_PLACEHOLDER_COMPANIES = {
+    "cambodia hiring organization",
+    "hiring organization",
+}
+_GENERIC_JOB_CATEGORIES = {"", "general", "other", "unknown"}
+_DEFAULT_JOB_TYPES = {"", "full_time", "full-time"}
+_DEFAULT_EXPERIENCE_LEVELS = {"", "entry"}
+
+_TOKEN_RE = re.compile(r"[\w\u1780-\u17ff]+", re.UNICODE)
+
+
+def _meaningful_word_count(text: str) -> int:
+    """Count meaningful words/tokens (handles both space-separated English and Khmer)."""
+    tokens = _TOKEN_RE.findall(text or "")
+    # Khmer text doesn't always use ASCII spaces between words, so count long Khmer runs proportionally.
+    count = 0
+    for tok in tokens:
+        if any("\u1780" <= ch <= "\u17ff" for ch in tok) and len(tok) > 10:
+            count += max(2, len(tok) // 6)
+        else:
+            count += 1
+    return count
+
+
+def validate_job_values(values: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Validate a normalized+linked `job_listings` values dict before deduplication & save.
+
+    Raises `NotAJob("incomplete:<reason>")` when a job fails any required criterion.
+    Returns `values` unchanged when valid.
+    """
+    if not getattr(settings, "JOB_QUALITY_GATE_ENABLED", True):
+        return values
+
+    title = str(values.get("title") or "").strip()
+    description = str(values.get("description") or "").strip()
+    company = str(values.get("company") or "").strip()
+    location = str(values.get("normalized_location") or values.get("location") or "").strip()
+    skills = values.get("skill_ids") or values.get("skills") or []
+
+    # 1. Valid real job title
+    if (
+        len(title) < 4
+        or _INVALID_TITLE_RE.match(title)
+        or _FRAGMENT_PREFIX_RE.match(title)
+    ):
+        raise NotAJob("incomplete:invalid_title")
+
+    # 2. Clear, non-trivial description (not just repeating the title)
+    min_chars = max(20, int(getattr(settings, "JOB_MIN_DESCRIPTION_CHARS", 50)))
+    min_words = max(4, int(getattr(settings, "JOB_MIN_DESCRIPTION_WORDS", 8)))
+    if len(description) < min_chars or _meaningful_word_count(description) < min_words:
+        raise NotAJob("incomplete:description_too_short")
+
+    if description.lower() == title.lower():
+        raise NotAJob("incomplete:description_matches_title_only")
+
+    # 3. Job substance (must have distinct signal groups, not just generic teaser words)
+    min_signals = max(1, int(getattr(settings, "JOB_QUALITY_MIN_SIGNALS", 2)))
+    group_count = sum(1 for pattern in _SUBSTANCE_GROUPS.values() if pattern.search(description))
+    has_substance = group_count >= min_signals or (len(skills) >= 1 and group_count >= 1)
+    if not has_substance:
+        raise NotAJob("incomplete:missing_job_details")
+
+    # 4. Actionable apply path (at least one URL or contact channel)
+    has_apply_channel = any(
+        bool(str(values.get(k) or "").strip())
+        for k in ("application_url", "source_url", "apply_email", "apply_phone", "apply_telegram")
+    )
+    if not has_apply_channel:
+        raise NotAJob("incomplete:no_apply_channel")
+
+    # 5. Structured metadata completeness (require >= 1 real non-default attribute)
+    job_category = str(values.get("job_category") or "").strip().lower()
+    job_type = str(values.get("job_type") or "").strip().lower()
+    exp_level = str(values.get("experience_level") or "").strip().lower()
+    has_metadata = any(
+        [
+            bool(skills),
+            bool(location),
+            bool(company) and company.lower() not in _PLACEHOLDER_COMPANIES,
+            values.get("salary_min") is not None or values.get("salary_max") is not None,
+            job_category not in _GENERIC_JOB_CATEGORIES,
+            job_type not in _DEFAULT_JOB_TYPES,
+            exp_level not in _DEFAULT_EXPERIENCE_LEVELS,
+        ]
+    )
+    if not has_metadata:
+        raise NotAJob("incomplete:insufficient_metadata")
+
+    return values

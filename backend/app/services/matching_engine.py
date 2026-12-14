@@ -129,6 +129,11 @@ def _get_embedding_model():
     return _embedding_model
 
 
+def get_minilm_model():
+    """Public accessor for the shared local MiniLM SentenceTransformer singleton."""
+    return _get_embedding_model()
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Canonical Skill Normalization & Aliases
 # ─────────────────────────────────────────────────────────────────────────────

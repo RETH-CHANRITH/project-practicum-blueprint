@@ -32,6 +32,7 @@ from app.pipeline.link import link
 from app.pipeline.normalize import normalize
 from app.pipeline.parsed_post import NotAJob
 from app.pipeline.save import save_in_transaction
+from app.pipeline.validate import validate_job_values
 
 logger = logging.getLogger("app.pipeline.run")
 
@@ -225,10 +226,19 @@ def process_pending(
         "duplicates": 0,
         "rejected": 0,
         "failed": 0,
+        "by_source": {},
     }
+
+    def _bump(plat: str, key: str) -> None:
+        bucket = summary["by_source"].setdefault(
+            plat or "unknown",
+            {"scanned": 0, "processed": 0, "duplicates": 0, "rejected": 0, "failed": 0},
+        )
+        bucket[key] += 1
 
     for raw_row in rows:
         platform = (raw_row.source_platform or "").strip().lower()
+        _bump(platform, "scanned")
         parser = parser_by_name.get(platform)
         if parser is None:
             raw_row.processing_status = "failed"
@@ -236,6 +246,7 @@ def process_pending(
             raw_row.processed_at = datetime.now(timezone.utc)
             db.commit()
             summary["failed"] += 1
+            _bump(platform, "failed")
             continue
 
         try:
@@ -247,6 +258,7 @@ def process_pending(
             raw_row.processed_at = datetime.now(timezone.utc)
             db.commit()
             summary["rejected"] += 1
+            _bump(platform, "rejected")
             continue
         except Exception as exc:
             db.rollback()
@@ -255,6 +267,7 @@ def process_pending(
             raw_row.processed_at = datetime.now(timezone.utc)
             db.commit()
             summary["failed"] += 1
+            _bump(platform, "failed")
             continue
 
         try:
@@ -262,14 +275,26 @@ def process_pending(
             values = normalize(parsed, raw_row)
             # Stage 3b: Link (in memory, read-only DB lookups)
             linked = link(db, values)
+            # Stage 3c: Quality & completeness gate (in memory, pure, zero DB)
+            validate_job_values(linked)
             # Stage 4a: Dedup (read-only vacancy match)
             match, match_reason = find_match(db, linked)
             # Stage 4b: Save (one atomic transaction)
             _, outcome, _ = save_in_transaction(db, raw_row, linked, match, match_reason)
             if outcome == "duplicate":
                 summary["duplicates"] += 1
+                _bump(platform, "duplicates")
             else:
                 summary["processed"] += 1
+                _bump(platform, "processed")
+        except NotAJob as rej:
+            db.rollback()
+            raw_row.processing_status = "rejected"
+            raw_row.rejection_reason = rej.reason[:500]
+            raw_row.processed_at = datetime.now(timezone.utc)
+            db.commit()
+            summary["rejected"] += 1
+            _bump(platform, "rejected")
         except Exception as exc:
             db.rollback()
             logger.exception("Pipeline failed on raw_scraped_jobs.id=%s: %s", raw_row.id, exc)
@@ -278,5 +303,6 @@ def process_pending(
             raw_row.processed_at = datetime.now(timezone.utc)
             db.commit()
             summary["failed"] += 1
+            _bump(platform, "failed")
 
     return summary

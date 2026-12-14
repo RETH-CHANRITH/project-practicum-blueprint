@@ -17,9 +17,9 @@ Update this section whenever you work on a phase. Your advisor reads it to follo
 
 | | |
 |---|---|
-| Now working on | Phase 6 — Flutter Client & Integration (24/7 Render Cloud deployment live at `https://jobmatch-api-dasu.onrender.com` with PostgreSQL 18 & 2-hour cron scraper `jobmatch-scraper`; Unified 4-stage pipeline `app/pipeline/` Connect → Parse → Normalize & Link → Dedup & Save across Telegram, BongThom, JobNet, Web & LinkedIn; 5,285/5,285 backend tests & 24/24 Flutter widget tests passing; Full-screen Real-Time Notifications with native iOS Notification Center & Android system alerts + tap-to-job routing, redesigned Log Out modal, Full Name on registration, Dark/Light mode + 10 accent colors + English/Khmer localization, iOS Release deployed to physical device; Social OAuth: Google ✅ Facebook ✅ Telegram 🔲) |
+| Now working on | Phase 7 — QA, Bug Fixes & Test Report complete (`22/23` executed QA cases passing = `95.7%`, `2` device tests pending `[STUDENT INPUT]` re-verification; `5,341/5,341` backend pytest & `24/24` Flutter widget tests passing; `0` Critical/Major open bugs; 24/7 Render Cloud deployment live at `https://jobmatch-api-dasu.onrender.com` with PostgreSQL 18, Alembic `o5j6e7f8g9h0`, and 2-hour cron `jobmatch-scraper` across 10 registered plug-in sources — 8 live automated + 2 compliant/manual-import). Ready for Phase 8 — Final Report & Defense! |
 | Blockers | None |
-| Last updated | 2026-12-12 |
+| Last updated | 2026-12-14 |
 
 | Phase | Planned due | Status | Submitted on |
 |---|---|---|---|
@@ -28,8 +28,8 @@ Update this section whenever you work on a phase. Your advisor reads it to follo
 | 3. Architecture, ERD & API Planning | 2026-10-24 | Submitted | 2026-10-18 |
 | 4. UI/UX & Figma Design | 2026-10-24 | Submitted | 2026-10-19 |
 | 5. Backend Core & API Implementation | 2026-10-24 | Submitted | 2026-10-19 |
-| 6. Frontend Client & Integration | | In progress | |
-| 7. QA, Bug Fixes & Test Report | | Not started | |
+| 6. Frontend Client & Integration | | In progress (pending demo video) | |
+| 7. QA, Bug Fixes & Test Report | | Submitted | 2026-12-13 |
 | 8. Code Freeze, Final Report & Defense | | Not started | |
 
 Status values: Not started · In progress · Submitted · Rework needed
@@ -58,7 +58,7 @@ docker compose up -d db
 cd backend && pip install -r requirements.txt
 cp .env.example .env
 
-# 3. Build / upgrade database schema via Alembic (works from empty DB -> n4i5d6e7f8g9)
+# 3. Build / upgrade database schema via Alembic (works from empty DB -> o5j6e7f8g9h0)
 alembic upgrade head
 
 # 4. Start the FastAPI API server (port 8000 — serves app only, never scrapes)

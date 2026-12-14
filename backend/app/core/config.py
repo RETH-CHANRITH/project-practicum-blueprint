@@ -75,6 +75,29 @@ class Settings(BaseSettings):
     LINKEDIN_AUTHORIZED_FEED_URL: str = ""
     LINKEDIN_API_TIMEOUT_SECONDS: int = 15
 
+    # Stage 3c: Strict Job Quality & Completeness Gate (dynamic env-configurable)
+    JOB_QUALITY_GATE_ENABLED: bool = True
+    JOB_MIN_DESCRIPTION_CHARS: int = 50
+    JOB_MIN_DESCRIPTION_WORDS: int = 8
+    JOB_QUALITY_MIN_SIGNALS: int = 2
+
+    # Optional Bilingual RAG Chatbot (BGE-M3 / MiniLM + Qdrant / Postgres + Qwen 3 / Gemini)
+    RAG_ENABLED: bool = False
+    RAG_TOP_K: int = 5
+    RAG_EMBEDDING_PROVIDER: str = "local"  # "local" (MiniLM) or "api" (BGE-M3 OpenAI-compatible/HF API)
+    RAG_EMBEDDING_API_URL: str = ""
+    RAG_EMBEDDING_API_KEY: str = ""
+    RAG_EMBEDDING_MODEL: str = "BAAI/bge-m3"
+    RAG_VECTOR_STORE: str = "postgres"  # "postgres" (hybrid in-process) or "qdrant" (Qdrant REST API)
+    QDRANT_URL: str = ""
+    QDRANT_API_KEY: str = ""
+    QDRANT_COLLECTION: str = "jobmatch_jobs"
+    RAG_LLM_PROVIDER: str = "auto"  # "auto" | "openai_compatible" (Qwen 3 4B/8B) | "gemini"
+    RAG_LLM_API_URL: str = ""       # e.g. https://openrouter.ai/api/v1/chat/completions or http://localhost:11434/v1/chat/completions
+    RAG_LLM_API_KEY: str = ""
+    RAG_LLM_MODEL: str = "qwen/qwen3-8b"
+    RAG_LLM_TIMEOUT_SECONDS: int = 12
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     def is_proxy_enabled_for(self, source_name: str) -> bool:

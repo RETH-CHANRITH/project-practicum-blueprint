@@ -122,9 +122,51 @@ def run_worker_cycle(
             "rejected": int(proc_res.get("rejected", 0)),
             "failed": int(proc_res.get("failed", 0)),
             "scanned": int(proc_res.get("scanned", 0)),
+            "by_source": proc_res.get("by_source", {}),
         }
     finally:
         db.close()
+
+
+def _log_per_source_summary(summary: Dict[str, Any]) -> None:
+    """Emit one concise INFO summary line per source for Render cron observability."""
+    by_source = summary.get("by_source") or {}
+    connect_sources = summary.get("sources") or []
+    seen = set()
+
+    for src_res in connect_sources:
+        name = str(src_res.get("source") or "unknown")
+        seen.add(name)
+        proc = by_source.get(name) or {}
+        fetched = int(src_res.get("inserted", 0)) + int(src_res.get("updated", 0)) + int(src_res.get("unchanged", 0))
+        staged = int(src_res.get("staged_pending", 0))
+        unchanged = int(src_res.get("unchanged", 0))
+        err = src_res.get("error")
+        status = f"blocked:{err}" if err else "ok"
+        logger.info(
+            "Source summary [%s]: fetched=%s staged=%s unchanged=%s parsed=%s duplicates=%s rejected=%s failed=%s status=%s",
+            name,
+            fetched,
+            staged,
+            unchanged,
+            int(proc.get("processed", 0)),
+            int(proc.get("duplicates", 0)),
+            int(proc.get("rejected", 0)),
+            int(proc.get("failed", 0)),
+            status,
+        )
+
+    for name, proc in by_source.items():
+        if name in seen:
+            continue
+        logger.info(
+            "Source summary [%s]: fetched=0 staged=0 unchanged=0 parsed=%s duplicates=%s rejected=%s failed=%s status=ok",
+            name,
+            int(proc.get("processed", 0)),
+            int(proc.get("duplicates", 0)),
+            int(proc.get("rejected", 0)),
+            int(proc.get("failed", 0)),
+        )
 
 
 def run_worker_loop(
@@ -149,6 +191,7 @@ def run_worker_loop(
             rerun=rerun,
             source_names=source_names,
         )
+        _log_per_source_summary(summary)
         logger.info(
             "Worker cycle complete: staged=%s, reset=%s, scanned=%s, processed=%s, duplicates=%s, rejected=%s, failed=%s",
             summary["staged_pending"],
@@ -174,6 +217,7 @@ def run_worker_loop(
                 rerun=False,
                 source_names=source_names,
             )
+            _log_per_source_summary(summary)
             logger.info(
                 "Worker cycle complete: staged=%s, scanned=%s, processed=%s, duplicates=%s, rejected=%s, failed=%s",
                 summary["staged_pending"],
