@@ -2487,6 +2487,9 @@
   gap: 12px;
   align-items: start;
 }
+.raw-card.open {
+  grid-column: 1 / -1;
+}
 @media (max-width: 960px) {
   .raw-cards-grid {
     grid-template-columns: 1fr;
@@ -5329,26 +5332,71 @@
 .typing-dots span:nth-child(3) { animation-delay: 0.3s; }
 
 @keyframes viewEnter {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
 }
 
 @keyframes slideInFromRight {
-  from { opacity: 0.25; transform: translateX(34px); }
-  to { opacity: 1; transform: translateX(0); }
+  from {
+    opacity: 0;
+    transform: translate3d(32px, 6px, 0) scale(0.986);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
 }
 
 @keyframes slideInFromLeft {
-  from { opacity: 0.25; transform: translateX(-34px); }
-  to { opacity: 1; transform: translateX(0); }
+  from {
+    opacity: 0;
+    transform: translate3d(-32px, 6px, 0) scale(0.986);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes rawExpandReveal {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scaleY(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scaleY(1);
+  }
 }
 
 .swipe-next {
-  animation: slideInFromRight 0.34s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  animation: slideInFromRight 0.38s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  will-change: transform, opacity;
 }
 
 .swipe-prev {
-  animation: slideInFromLeft 0.34s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  animation: slideInFromLeft 0.38s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  will-change: transform, opacity;
+}
+
+.raw-card.open .raw-expand-body {
+  transform-origin: top center;
+  animation: rawExpandReveal 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.job-detail-page {
+  animation: viewEnter 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nav-pill:active,
+.rail-btn:active {
+  transform: scale(0.95);
 }
 
 .swipe-stage {

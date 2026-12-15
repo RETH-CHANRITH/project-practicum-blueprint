@@ -194,6 +194,9 @@ function setActiveView(viewName) {
     }
   });
   renderCurrentView();
+  if (window.scrollY > 12) {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
   if (viewName === "ai") {
     const aiInput = document.getElementById("ai-chat-input");
     if (aiInput) aiInput.focus();
