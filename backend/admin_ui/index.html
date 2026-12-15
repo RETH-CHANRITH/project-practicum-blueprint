@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="css/tokens.css" />
   <link rel="stylesheet" href="css/layout.css" />
   <link rel="stylesheet" href="css/components.css" />
+  <link rel="stylesheet" href="css/theme.css" />
 </head>
 <body>
   <!-- Smooth Top Real-Time Progress Bar -->
@@ -167,6 +168,9 @@
             <button id="refresh-btn" class="icon-circle has-live-dot" title="Live auto-refresh active (every 10s) — click to refresh now" aria-label="Live auto-refresh active, click to refresh now">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
               <span class="live-dot" aria-hidden="true"></span>
+            </button>
+            <button type="button" id="theme-toggle-btn" class="icon-circle" title="Switch to Dark Mode" aria-label="Switch to Dark Mode" aria-pressed="false">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
             </button>
             <div class="admin-profile-wrap">
               <button type="button" id="admin-profile-btn" class="admin-profile-pill" aria-haspopup="true" aria-expanded="false" title="Admin account">

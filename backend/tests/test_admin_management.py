@@ -140,3 +140,19 @@ def test_ep34_create_admin_skill_and_reject_duplicate(test_client, test_db):
     # Case-insensitive duplicate rejected
     r2 = client.post("/api/v1/admin/skills", json={"name": "fastapi", "category": "Backend"}, headers=_headers(admin))
     assert r2.status_code == 409
+
+
+def test_admin_chat_returns_real_live_pipeline_counts(test_client, test_db):
+    client = test_client
+    admin, _, job = _seed_admin_and_candidate(test_db)
+    resp = client.post(
+        "/api/v1/chat",
+        json={"message": "can u count the job that scrap today ??", "model": "local-fallback", "history": []},
+        headers=_headers(admin),
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["model"] == "local-live-stats"
+    assert "no skills added yet" not in body["reply"].lower()
+    assert "Scraped today" in body["reply"]
+    assert "Total active jobs in database" in body["reply"]

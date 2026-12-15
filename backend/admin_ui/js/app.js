@@ -26,6 +26,7 @@ import {
 } from "./api.js";
 import { renderCatalogView, renderUsersView } from "./admin_views.js";
 import { createAiRobotController } from "./ai_robot.js";
+import { initThemeController } from "./theme.js";
 import { renderSourceStack, renderTimeline } from "./timeline.js";
 import { renderJobsView, renderRawQueueView, renderSourcesView } from "./views.js";
 import { renderAiContextStats, renderChatMessages, renderPipelineHealth, renderSkillsDemandChart } from "./widgets.js";
@@ -987,6 +988,7 @@ function bindEvents() {
 }
 
 async function boot() {
+  initThemeController("theme-toggle-btn");
   bindEvents();
   aiRobot = createAiRobotController([
     { el: "ai-hero-robot", size: 96, showDots: true },

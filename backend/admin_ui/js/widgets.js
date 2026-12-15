@@ -534,6 +534,84 @@ export function renderAiContextStats(stats, rawData) {
   setVal("ai-ctx-pending", counts.pending || 0);
 }
 
+function formatInlineMarkdown(safeText) {
+  return safeText
+    .replace(/`([^`]+)`/g, '<code class="chat-code">$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(
+      /(https?:\/\/[^\s<]+)/g,
+      '<a class="chat-link" href="$1" target="_blank" rel="noopener noreferrer">$1</a>'
+    );
+}
+
+function formatChatMarkdown(rawText) {
+  const lines = String(rawText || "").replace(/\r\n/g, "\n").split("\n");
+  const out = [];
+  let inUl = false;
+  let inOl = false;
+
+  const closeLists = () => {
+    if (inUl) {
+      out.push("</ul>");
+      inUl = false;
+    }
+    if (inOl) {
+      out.push("</ol>");
+      inOl = false;
+    }
+  };
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      closeLists();
+      continue;
+    }
+
+    const headingMatch = trimmed.match(/^#{1,4}\s+(.+)$/);
+    if (headingMatch) {
+      closeLists();
+      const title = formatInlineMarkdown(escapeHtml(headingMatch[1].replace(/^\*\*|\*\*$/g, "")));
+      out.push(`<h4 class="chat-h">${title}</h4>`);
+      continue;
+    }
+
+    const ulMatch = trimmed.match(/^[-*•]\s+(.+)$/);
+    if (ulMatch) {
+      if (inOl) {
+        out.push("</ol>");
+        inOl = false;
+      }
+      if (!inUl) {
+        out.push('<ul class="chat-list">');
+        inUl = true;
+      }
+      out.push(`<li>${formatInlineMarkdown(escapeHtml(ulMatch[1]))}</li>`);
+      continue;
+    }
+
+    const olMatch = trimmed.match(/^\d+\.\s+(.+)$/);
+    if (olMatch) {
+      if (inUl) {
+        out.push("</ul>");
+        inUl = false;
+      }
+      if (!inOl) {
+        out.push('<ol class="chat-list ordered">');
+        inOl = true;
+      }
+      out.push(`<li>${formatInlineMarkdown(escapeHtml(olMatch[1]))}</li>`);
+      continue;
+    }
+
+    closeLists();
+    out.push(`<p class="chat-p">${formatInlineMarkdown(escapeHtml(trimmed))}</p>`);
+  }
+
+  closeLists();
+  return out.join("");
+}
+
 export function renderChatMessages(container, messages) {
   if (!container) return;
   const shell = document.getElementById("ai-assistant-card");
@@ -543,14 +621,52 @@ export function renderChatMessages(container, messages) {
     return;
   }
   container.innerHTML = messages
-    .map((m) => {
+    .map((m, idx) => {
       if (m.thinking) {
-        return `<div class="chat-bubble ai"><span class="typing-dots"><span></span><span></span><span></span></span></div>`;
+        return `
+          <div class="chat-row ai">
+            <span class="chat-ai-avatar" aria-hidden="true">AI</span>
+            <div class="chat-bubble ai"><span class="typing-dots"><span></span><span></span><span></span></span></div>
+          </div>
+        `;
       }
-      const cls = m.role === "user" ? "user" : "ai";
-      const meta = m.meta ? `<span class="chat-meta">${escapeHtml(m.meta)}</span>` : "";
-      return `<div class="chat-bubble ${cls}">${escapeHtml(m.text)}${meta}</div>`;
+      if (m.role === "user") {
+        return `
+          <div class="chat-row user">
+            <div class="chat-bubble user">${escapeHtml(m.text)}</div>
+          </div>
+        `;
+      }
+      const metaLabel = m.meta ? `<span class="chat-model-chip">${escapeHtml(m.meta)}</span>` : "";
+      return `
+        <div class="chat-row ai">
+          <span class="chat-ai-avatar" aria-hidden="true">AI</span>
+          <div class="chat-bubble ai formatted">
+            <div class="chat-rich-body">${formatChatMarkdown(m.text)}</div>
+            <div class="chat-bubble-foot">
+              ${metaLabel}
+              <button type="button" class="chat-copy-btn" data-copy-idx="${idx}" title="Copy response">Copy</button>
+            </div>
+          </div>
+        </div>
+      `;
     })
     .join("");
+
+  container.querySelectorAll("[data-copy-idx]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const idx = Number(btn.getAttribute("data-copy-idx"));
+      const msg = messages[idx];
+      if (!msg?.text) return;
+      try {
+        await navigator.clipboard.writeText(msg.text);
+        btn.textContent = "Copied ✓";
+        setTimeout(() => (btn.textContent = "Copy"), 1600);
+      } catch {
+        btn.textContent = "Copy";
+      }
+    });
+  });
+
   container.scrollTop = container.scrollHeight;
 }
