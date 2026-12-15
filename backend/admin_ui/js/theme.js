@@ -32,6 +32,31 @@ export function initThemeController(buttonId = "theme-toggle-btn") {
   let current = getPreferredTheme();
   applyTheme(current, btn);
 
+  // Subtle GPU-accelerated parallax on the Dark Mode Earth globe
+  const earthStage = document.getElementById("earth-globe-stage");
+  const reduceMotionPref = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  if (earthStage && !reduceMotionPref) {
+    let rafId = 0;
+    let targetX = 0;
+    let targetY = 0;
+    window.addEventListener(
+      "pointermove",
+      (e) => {
+        if (document.documentElement.getAttribute("data-theme") !== "dark") return;
+        targetX = ((e.clientX / Math.max(1, window.innerWidth)) - 0.5) * -22;
+        targetY = ((e.clientY / Math.max(1, window.innerHeight)) - 0.5) * -16;
+        if (!rafId) {
+          rafId = requestAnimationFrame(() => {
+            earthStage.style.setProperty("--earth-px", `${targetX.toFixed(1)}px`);
+            earthStage.style.setProperty("--earth-py", `${targetY.toFixed(1)}px`);
+            rafId = 0;
+          });
+        }
+      },
+      { passive: true }
+    );
+  }
+
   // Follow OS/device theme live if user hasn't manually overridden
   if (window.matchMedia) {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");

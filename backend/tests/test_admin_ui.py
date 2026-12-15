@@ -37,6 +37,7 @@ def test_admin_ui_modular_assets_are_served():
         "/admin/js/theme.js",
         "/admin/js/app.js",
         "/admin/assets/app_logo.png",
+        "/admin/assets/dark_earth.jpg",
     ):
         resp = client.get(asset_path)
         assert resp.status_code == 200, f"Expected 200 for {asset_path}, got {resp.status_code}"

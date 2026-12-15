@@ -73,17 +73,141 @@ html[data-theme="dark"] {
 
 html[data-theme="dark"],
 html[data-theme="dark"] body {
-  background: radial-gradient(circle at 12% 10%, #111c33 0%, #070b14 55%, #050811 100%);
+  background: radial-gradient(circle at 50% 42%, #071226 0%, #030712 62%, #02040a 100%);
   color: var(--text-primary);
 }
 
+/* ============================================================
+ * DARK MODE LIVE EARTH SPACE BACKDROP (Cambodia / SE Asia)
+ * ============================================================ */
+.dark-earth-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.65s ease;
+}
+
+html[data-theme="dark"] .dark-earth-backdrop {
+  opacity: 1;
+  visibility: visible;
+}
+
+.page-frame {
+  position: relative;
+  z-index: 1;
+}
+
+.earth-stars {
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(1.5px 1.5px at 14% 22%, rgba(255, 255, 255, 0.55), transparent),
+    radial-gradient(1px 1px at 28% 76%, rgba(191, 219, 254, 0.45), transparent),
+    radial-gradient(1.5px 1.5px at 78% 18%, rgba(255, 255, 255, 0.6), transparent),
+    radial-gradient(1px 1px at 86% 68%, rgba(147, 197, 253, 0.45), transparent),
+    radial-gradient(1.2px 1.2px at 42% 14%, rgba(255, 255, 255, 0.45), transparent),
+    radial-gradient(1px 1px at 64% 84%, rgba(224, 242, 254, 0.4), transparent),
+    radial-gradient(1.5px 1.5px at 9% 62%, rgba(255, 255, 255, 0.4), transparent),
+    radial-gradient(1.2px 1.2px at 92% 36%, rgba(191, 219, 254, 0.5), transparent);
+  animation: starsTwinkle 7s ease-in-out infinite alternate;
+}
+
+.earth-orbit-glow {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(86vw, 860px);
+  height: min(86vw, 860px);
+  transform: translate(-50%, -48%);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(56, 189, 248, 0.24) 0%,
+    rgba(37, 99, 235, 0.14) 44%,
+    rgba(15, 23, 42, 0) 72%
+  );
+  filter: blur(26px);
+  animation: earthGlowPulse 10s ease-in-out infinite alternate;
+}
+
+.earth-globe-stage {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(76vw, 760px);
+  height: min(76vw, 760px);
+  transform: translate(
+    calc(-50% + var(--earth-px, 0px)),
+    calc(-48% + var(--earth-py, 0px))
+  );
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.earth-globe-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  border-radius: 50%;
+  mix-blend-mode: screen;
+  opacity: 0.72;
+  filter: saturate(1.12) contrast(1.06) drop-shadow(0 0 46px rgba(56, 189, 248, 0.32));
+  -webkit-mask-image: radial-gradient(circle, #000 62%, transparent 74%);
+  mask-image: radial-gradient(circle, #000 62%, transparent 74%);
+  animation: earthFloatOrbit 24s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes earthFloatOrbit {
+  0%, 100% {
+    transform: translateY(0px) scale(1) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-10px) scale(1.035) rotate(1.4deg);
+  }
+}
+
+@keyframes earthGlowPulse {
+  0% {
+    opacity: 0.72;
+    transform: translate(-50%, -48%) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -48%) scale(1.05);
+  }
+}
+
+@keyframes starsTwinkle {
+  0% { opacity: 0.5; }
+  100% { opacity: 0.95; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .earth-globe-img,
+  .earth-orbit-glow,
+  .earth-stars {
+    animation: none !important;
+  }
+}
+
+/* Frosted Glass Dark Surfaces so the Real Earth shines smoothly behind UI */
 html[data-theme="dark"] .app-shell {
-  background: var(--bg-shell);
-  border-color: var(--border-subtle);
+  background: rgba(7, 12, 26, 0.56);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
 }
 
 html[data-theme="dark"] .icon-rail {
-  background: var(--bg-rail);
+  background: rgba(11, 18, 34, 0.68);
+  backdrop-filter: blur(16px);
   border-color: var(--border-subtle);
 }
 
@@ -93,7 +217,7 @@ html[data-theme="dark"] .rail-btn:hover {
 }
 
 html[data-theme="dark"] .topbar {
-  background: rgba(19, 28, 49, 0.86);
+  background: rgba(13, 21, 40, 0.72);
   border-color: rgba(148, 163, 184, 0.16);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
 }
@@ -169,8 +293,10 @@ html[data-theme="dark"] .search-dd-footer {
 }
 
 html[data-theme="dark"] .card {
-  background: var(--bg-card);
-  border-color: var(--border-subtle);
+  background: rgba(14, 22, 42, 0.68);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-color: rgba(148, 163, 184, 0.15);
 }
 
 /* Timeline dark surfaces */
@@ -245,7 +371,7 @@ html[data-theme="dark"] .source-card,
 html[data-theme="dark"] .user-card,
 html[data-theme="dark"] .skill-group-card,
 html[data-theme="dark"] .event-card {
-  background: #17223a;
+  background: rgba(20, 31, 56, 0.72);
   border-color: var(--border-subtle);
   color: var(--text-primary);
 }
