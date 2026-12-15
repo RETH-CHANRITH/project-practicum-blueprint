@@ -1,0 +1,46 @@
+"""
+Smoke tests for the lightweight Admin Web Dashboard static mount (`/admin`).
+
+Confirms HTML and modular CSS/JS assets are served cleanly and that `/admin`
+does not shadow protected `/api/v1/admin/*` endpoints.
+"""
+
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+
+from main import app
+
+
+def test_admin_ui_index_is_served():
+    client = TestClient(app)
+    resp = client.get("/admin/")
+    assert resp.status_code == 200
+    assert "text/html" in resp.headers.get("content-type", "")
+    assert "JobMatch" in resp.text
+    assert "Pipeline Ingestion Schedule" in resp.text
+
+
+def test_admin_ui_modular_assets_are_served():
+    client = TestClient(app)
+    for asset_path in (
+        "/admin/css/tokens.css",
+        "/admin/css/layout.css",
+        "/admin/css/components.css",
+        "/admin/js/api.js",
+        "/admin/js/timeline.js",
+        "/admin/js/widgets.js",
+        "/admin/js/views.js",
+        "/admin/js/admin_views.js",
+        "/admin/js/ai_robot.js",
+        "/admin/js/app.js",
+        "/admin/assets/app_logo.png",
+    ):
+        resp = client.get(asset_path)
+        assert resp.status_code == 200, f"Expected 200 for {asset_path}, got {resp.status_code}"
+
+
+def test_admin_ui_does_not_shadow_admin_api():
+    client = TestClient(app)
+    resp = client.get("/api/v1/admin/stats")
+    assert resp.status_code == 401

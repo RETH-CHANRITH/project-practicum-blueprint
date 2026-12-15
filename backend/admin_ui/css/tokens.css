@@ -1,0 +1,98 @@
+/*
+ * JobMatch Cambodia Admin Dashboard — Design Tokens
+ * Soft frosted bento aesthetic tailored to Phase 1.1 domain terminology.
+ */
+
+@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap");
+
+:root {
+  /* Surfaces */
+  --bg-outer: #dde3ec;
+  --bg-shell: #e6ebf2;
+  --bg-card: #f7f9fc;
+  --bg-card-pure: #ffffff;
+  --bg-card-soft: #eef2f7;
+  --bg-pill: #ffffff;
+  --bg-pill-active: #eef2ff;
+  --bg-rail: rgba(255, 255, 255, 0.86);
+
+  /* Text */
+  --text-primary: #0f172a;
+  --text-secondary: #64748b;
+  --text-muted: #94a3b8;
+
+  /* Borders & shadows */
+  --border-subtle: rgba(15, 23, 42, 0.06);
+  --border-strong: rgba(15, 23, 42, 0.11);
+  --shadow-shell: 0 24px 60px rgba(15, 23, 42, 0.08);
+  --shadow-card: 0 8px 28px rgba(15, 23, 42, 0.045);
+  --shadow-pill: 0 4px 14px rgba(15, 23, 42, 0.06);
+  --shadow-pill-active: 0 6px 18px rgba(37, 99, 235, 0.16);
+
+  /* Accents */
+  --accent-blue: #2563eb;
+  --accent-blue-soft: #dbeafe;
+  --accent-violet: #7c3aed;
+  --accent-violet-light: #a78bfa;
+  --accent-green: #10b981;
+  --accent-green-light: #34d399;
+  --accent-sky: #60a5fa;
+  --accent-sky-light: #bae6fd;
+  --accent-yellow-start: #fde047;
+  --accent-yellow-end: #facc15;
+  --accent-amber: #f59e0b;
+  --accent-red: #ef4444;
+  --accent-red-soft: #fee2e2;
+
+  /* Radii */
+  --radius-shell: 28px;
+  --radius-card: 22px;
+  --radius-inner: 16px;
+  --radius-pill: 999px;
+
+  /* Typography */
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  /* Pattern for inactive timeline days */
+  --hatch-bg: repeating-linear-gradient(
+    -45deg,
+    #f1f5f9,
+    #f1f5f9 5px,
+    #e2e8f0 5px,
+    #e2e8f0 7px
+  );
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-sans);
+  color: var(--text-primary);
+  background: radial-gradient(circle at 12% 10%, #f1f5f9 0%, var(--bg-outer) 52%, #dfe6f0 100%);
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.hidden {
+  display: none !important;
+}

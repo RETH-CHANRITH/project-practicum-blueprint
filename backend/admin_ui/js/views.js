@@ -1,0 +1,575 @@
+/*
+ * JobMatch Cambodia Admin Dashboard — Secondary Views
+ */
+
+import { escapeHtml } from "./api.js";
+
+const JOBS_PAGE_SIZE = 12;
+
+function renderSourceLogoBox(rawSource, size = 38) {
+  const brand = sourceBrandMeta(rawSource);
+  const logoInner = brand.logoUrl
+    ? `<img src="${escapeHtml(brand.logoUrl)}" alt="${escapeHtml(rawSource)}" class="source-logo-img" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex';" /><span class="source-logo-fallback" style="display:none;background:${brand.color};">${escapeHtml(brand.abbr)}</span>`
+    : `<span class="source-logo-fallback" style="background:${brand.color};">${escapeHtml(brand.abbr)}</span>`;
+  return `<span class="source-logo-box" style="width:${size}px;height:${size}px;border-radius:${Math.round(size * 0.28)}px;padding:${Math.max(4, Math.round(size * 0.13))}px;">${logoInner}</span>`;
+}
+
+function sourceAvatarMeta(rawSource) {
+  const s = String(rawSource || "").trim().toLowerCase();
+  if (s.includes("camhr")) return { abbr: "CH", color: "#7c3aed" };
+  if (s.includes("bongthom")) return { abbr: "BT", color: "#059669" };
+  if (s.includes("jobify")) return { abbr: "JF", color: "#2563eb" };
+  if (s.includes("jobnet")) return { abbr: "JN", color: "#0284c7" };
+  if (s.startsWith("@") || s.includes("telegram")) return { abbr: "TG", color: "#0ea5e9" };
+  if (s.includes("cambojob")) return { abbr: "CJ", color: "#6d28d9" };
+  if (s.includes("reliefweb")) return { abbr: "RW", color: "#10b981" };
+  return { abbr: (rawSource || "JB").slice(0, 2).toUpperCase(), color: "#64748b" };
+}
+
+function attachSwipeHandler(el, onNext, onPrev) {
+  if (!el) return;
+  let startX = 0;
+  let startY = 0;
+  let active = false;
+
+  el.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("a, button, input, select")) return;
+    startX = e.clientX;
+    startY = e.clientY;
+    active = true;
+  });
+
+  el.addEventListener("pointerup", (e) => {
+    if (!active) return;
+    active = false;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+    if (dx < 0) onNext();
+    else onPrev();
+  });
+
+  el.addEventListener("pointercancel", () => {
+    active = false;
+  });
+}
+
+export function renderJobsView(
+  container,
+  jobs,
+  stats,
+  filterState,
+  onFilterChange,
+  swipeDir = "",
+  onToggleJob = null,
+  onDeleteJob = null
+) {
+  if (!container) return;
+  const allJobs = jobs || [];
+  const totalPages = Math.max(1, Math.ceil(allJobs.length / JOBS_PAGE_SIZE));
+  const currentPage = Math.min(totalPages, Math.max(1, Number(filterState.page || 1)));
+  const startIdx = (currentPage - 1) * JOBS_PAGE_SIZE;
+  const pageJobs = allJobs.slice(startIdx, startIdx + JOBS_PAGE_SIZE);
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const scrapedToday = allJobs.filter((j) => String(j.scraped_at || "").slice(0, 10) === todayIso).length;
+  const uniqueCategories = new Set(allJobs.map((j) => j.job_category).filter(Boolean)).size;
+  const activeSources = stats?.active_sources || [];
+
+  const sourcePills = [
+    `<button type="button" class="filter-pill ${!filterState.source ? "active" : ""}" data-src-pill="">All Sources</button>`,
+    ...activeSources.map(
+      (s) =>
+        `<button type="button" class="filter-pill ${filterState.source === s ? "active" : ""}" data-src-pill="${escapeHtml(s)}">${escapeHtml(s)}</button>`
+    ),
+  ].join("");
+
+  const cards = pageJobs
+    .map((job) => {
+      const brand = sourceBrandMeta(job.source);
+      const url = job.application_url || job.source_url || "";
+      const dateStr = job.scraped_at ? String(job.scraped_at).slice(0, 10) : "—";
+      const company = job.company || "Cambodia Hiring Organization";
+      const loc = job.location || "Cambodia";
+      const cat = job.job_category || "General";
+      const sal =
+        job.salary_min != null
+          ? `$${job.salary_min}${job.salary_max && job.salary_max !== job.salary_min ? `–$${job.salary_max}` : ""}`
+          : job.is_negotiable
+            ? "Negotiable"
+            : "";
+      const openBtn = url
+        ? `<a class="job-open-btn" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Open Original ↗</a>`
+        : `<span class="job-date-pill">No link</span>`;
+      return `
+        <article class="job-card" style="--src-color:${brand.color};">
+          <div>
+            <div class="job-card-head">
+              <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                ${renderSourceLogoBox(job.source, 36)}
+                <div style="min-width:0;">
+                  <div class="raw-source-name">${escapeHtml(job.source || "Job Source")}</div>
+                  <div style="font-size:11px;color:var(--text-muted);">${escapeHtml(brand.domain)}</div>
+                </div>
+              </div>
+              <span class="job-date-pill">${escapeHtml(dateStr)}</span>
+            </div>
+
+            <div style="margin-top:12px;">
+              <div class="job-card-title" title="${escapeHtml(job.title)}">${escapeHtml(job.title || "Untitled Job Listing")}</div>
+              <div class="job-card-company">${escapeHtml(company)}</div>
+            </div>
+
+            <div class="job-card-tags" style="margin-top:10px;">
+              <span class="job-cat-pill">${escapeHtml(cat)}</span>
+              <span class="job-date-pill">${escapeHtml(loc)}</span>
+              ${sal ? `<span class="job-salary-pill">${escapeHtml(sal)}</span>` : ""}
+            </div>
+          </div>
+
+          <div class="job-card-footer">
+            <span style="font-size:11px;color:var(--text-muted);font-weight:600;">#${escapeHtml(job.id)} · ${escapeHtml(job.job_type || "full_time").replace("_", " ")}</span>
+            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+              <button type="button" class="job-act-btn" data-toggle-job="${escapeHtml(job.id)}" data-toggle-active="${job.status === "closed" ? "true" : "false"}" title="${job.status === "closed" ? "Activate" : "Deactivate"} job">${job.status === "closed" ? "Activate" : "Hide"}</button>
+              <button type="button" class="job-act-btn danger" data-delete-job="${escapeHtml(job.id)}" title="Delete job listing">Delete</button>
+              ${openBtn}
+            </div>
+          </div>
+        </article>
+      `;
+    })
+    .join("");
+
+  container.innerHTML = `
+    <article class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title-xl">Job Listings</h2>
+          <p style="margin:4px 0 0;font-size:13px;color:var(--text-secondary);">Normalized vacancies across active Job Sources</p>
+        </div>
+        <div class="search-pill" style="box-shadow:none;">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="jobs-search-input" type="search" placeholder="Filter by title or company…" value="${escapeHtml(filterState.search || "")}" style="width:200px;" />
+        </div>
+      </div>
+
+      <div class="jobs-kpi-strip">
+        <div class="kpi-mini">
+          <div class="kpi-mini-top">
+            <div class="kpi-mini-left">
+              <span class="kpi-icon-dot blue"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></span>
+              <div><div class="kpi-mini-val">${allJobs.length}</div><div class="kpi-mini-label">Matching Jobs</div></div>
+            </div>
+            <span class="kpi-pct-pill">Page ${currentPage}</span>
+          </div>
+          <div class="kpi-bar"><div class="kpi-bar-fill" style="width:100%;background:#2563eb;"></div></div>
+        </div>
+
+        <div class="kpi-mini">
+          <div class="kpi-mini-top">
+            <div class="kpi-mini-left">
+              <span class="kpi-icon-dot green"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>
+              <div><div class="kpi-mini-val">${scrapedToday}</div><div class="kpi-mini-label">Scraped Today</div></div>
+            </div>
+            <span class="kpi-pct-pill" style="background:#d1fae5;color:#047857;">Today</span>
+          </div>
+          <div class="kpi-bar"><div class="kpi-bar-fill" style="width:${allJobs.length ? Math.round((scrapedToday / allJobs.length) * 100) : 0}%;background:#10b981;"></div></div>
+        </div>
+
+        <div class="kpi-mini">
+          <div class="kpi-mini-top">
+            <div class="kpi-mini-left">
+              <span class="kpi-icon-dot violet"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 16v-5"/><path d="M12 16V8"/><path d="M17 16v-3"/></svg></span>
+              <div><div class="kpi-mini-val">${activeSources.length}</div><div class="kpi-mini-label">Active Sources</div></div>
+            </div>
+            <span class="kpi-pct-pill">Live</span>
+          </div>
+          <div class="kpi-bar"><div class="kpi-bar-fill" style="width:100%;background:#7c3aed;"></div></div>
+        </div>
+
+        <div class="kpi-mini">
+          <div class="kpi-mini-top">
+            <div class="kpi-mini-left">
+              <span class="kpi-icon-dot amber"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg></span>
+              <div><div class="kpi-mini-val">${uniqueCategories}</div><div class="kpi-mini-label">Job Categories</div></div>
+            </div>
+            <span class="kpi-pct-pill">Tagged</span>
+          </div>
+          <div class="kpi-bar"><div class="kpi-bar-fill" style="width:100%;background:#f59e0b;"></div></div>
+        </div>
+      </div>
+
+      <div class="filter-pills-row">${sourcePills}</div>
+
+      <div class="jobs-cards-grid swipe-stage ${swipeDir ? `swipe-${swipeDir}` : ""}">
+        ${cards || `<p style="color:var(--text-muted);font-size:13px;padding:18px 4px;">No matching Job Listings.</p>`}
+      </div>
+
+      <div class="pagination-bar">
+        <span>Showing ${allJobs.length ? startIdx + 1 : 0}–${Math.min(startIdx + JOBS_PAGE_SIZE, allJobs.length)} of ${allJobs.length} · <span style="opacity:0.75;">Swipe or ← / →</span></span>
+        <div class="page-btns">
+          <button type="button" class="page-btn" id="jobs-prev-btn" ${currentPage <= 1 ? "disabled" : ""}>← Prev</button>
+          <span style="font-weight:700;">Page ${currentPage} / ${totalPages}</span>
+          <button type="button" class="page-btn" id="jobs-next-btn" ${currentPage >= totalPages ? "disabled" : ""}>Next →</button>
+        </div>
+      </div>
+    </article>
+  `;
+
+  const searchInput = container.querySelector("#jobs-search-input");
+  if (searchInput) {
+    searchInput.addEventListener("change", () =>
+      onFilterChange({ ...filterState, search: searchInput.value.trim(), page: 1 }, "")
+    );
+  }
+  container.querySelectorAll("[data-src-pill]").forEach((btn) => {
+    btn.addEventListener("click", () =>
+      onFilterChange({ ...filterState, source: btn.getAttribute("data-src-pill") || "", page: 1 }, "")
+    );
+  });
+  const goNext = () => {
+    if (currentPage < totalPages) onFilterChange({ ...filterState, page: currentPage + 1 }, "next");
+  };
+  const goPrev = () => {
+    if (currentPage > 1) onFilterChange({ ...filterState, page: currentPage - 1 }, "prev");
+  };
+  const prevBtn = container.querySelector("#jobs-prev-btn");
+  const nextBtn = container.querySelector("#jobs-next-btn");
+  if (prevBtn) prevBtn.addEventListener("click", goPrev);
+  if (nextBtn) nextBtn.addEventListener("click", goNext);
+  if (onToggleJob) {
+    container.querySelectorAll("[data-toggle-job]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const jid = Number(btn.getAttribute("data-toggle-job"));
+        const nextActive = btn.getAttribute("data-toggle-active") === "true";
+        const jobObj = allJobs.find((j) => Number(j.id) === jid);
+        if (jobObj) onToggleJob(jobObj, nextActive);
+      });
+    });
+  }
+  if (onDeleteJob) {
+    container.querySelectorAll("[data-delete-job]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const jid = Number(btn.getAttribute("data-delete-job"));
+        const jobObj = allJobs.find((j) => Number(j.id) === jid);
+        if (jobObj) onDeleteJob(jobObj);
+      });
+    });
+  }
+  attachSwipeHandler(container.querySelector(".jobs-cards-grid"), goNext, goPrev);
+}
+
+function splitRawHeadline(rawText) {
+  const clean = String(rawText || "").replace(/\r/g, "").trim();
+  if (!clean) return { headline: "(empty raw text)", preview: "" };
+  const stripLeadNoise = (str) =>
+    str
+      .replace(/^[\p{Extended_Pictographic}\p{Emoji_Presentation}\u200d\ufe0f\s•·\-|!*:]+/gu, "")
+      .replace(/^Announcement\s+Description\s*/i, "")
+      .trim();
+
+  const lines = clean
+    .split("\n")
+    .map((l) => stripLeadNoise(l))
+    .filter((l) => l.length >= 6);
+
+  let headline = lines[0] || stripLeadNoise(clean.replace(/\s+/g, " "));
+  if (!headline) headline = clean.replace(/\s+/g, " ").trim();
+  if (headline.length > 74) headline = headline.slice(0, 74).trim() + "…";
+
+  const flat = stripLeadNoise(clean.replace(/\s+/g, " "));
+  const preview = flat.length > 130 ? flat.slice(0, 130).trim() + "…" : flat;
+  return { headline, preview };
+}
+
+export function renderRawQueueView(
+  container,
+  rawData,
+  statusFilter,
+  currentPageInput,
+  onStatusChange,
+  onPageChange,
+  onProcessPending,
+  swipeDir = ""
+) {
+  if (!container) return;
+  const counts = rawData?.counts_by_status || {};
+  const allItems = rawData?.items || [];
+  const totalAll = Object.values(counts).reduce((a, b) => a + Number(b || 0), 0);
+  const denom = Math.max(1, totalAll);
+  const processedCount = Number(counts.processed || 0);
+  const dupCount = Number(counts.duplicate || 0);
+  const rejectedFailed = Number(counts.rejected || 0) + Number(counts.failed || 0);
+
+  const pctProcessed = Math.round((processedCount / denom) * 100);
+  const pctDup = Math.round((dupCount / denom) * 100);
+  const pctRej = Math.round((rejectedFailed / denom) * 100);
+
+  const totalPages = Math.max(1, Math.ceil(allItems.length / JOBS_PAGE_SIZE));
+  const currentPage = Math.min(totalPages, Math.max(1, Number(currentPageInput || 1)));
+  const startIdx = (currentPage - 1) * JOBS_PAGE_SIZE;
+  const pageItems = allItems.slice(startIdx, startIdx + JOBS_PAGE_SIZE);
+
+  const statuses = ["", "pending", "processed", "duplicate", "rejected", "failed"];
+  const pills = statuses
+    .map((st) => {
+      const label = st ? `${st} (${counts[st] || 0})` : `All (${totalAll})`;
+      return `<button type="button" class="filter-pill ${statusFilter === st ? "active" : ""}" data-raw-status="${escapeHtml(st)}">${escapeHtml(label)}</button>`;
+    })
+    .join("");
+
+  const cards = pageItems
+    .map((row) => {
+      const st = String(row.processing_status || "unknown").toLowerCase();
+      const brand = sourceBrandMeta(row.source_platform || row.source_name);
+      const { headline, preview } = splitRawHeadline(row.raw_text);
+      const reason = row.rejection_reason || row.match_reason || "";
+      const reasonHtml = reason
+        ? `<span class="raw-reason-chip" title="${escapeHtml(reason)}">${escapeHtml(reason.slice(0, 28))}${reason.length > 28 ? "…" : ""}</span>`
+        : "";
+      const srcLink = row.source_url
+        ? `<a href="${escapeHtml(row.source_url)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-blue);font-weight:700;">Open source ↗</a>`
+        : "";
+      return `
+        <div class="raw-card" data-raw-card style="--src-color:${brand.color};">
+          <div class="raw-card-grid-head">
+            <div class="raw-meta-left">
+              ${renderSourceLogoBox(row.source_platform || row.source_name, 38)}
+              <div style="min-width:0;">
+                <div class="raw-source-name">${escapeHtml(row.source_name || row.source_platform || "—")}</div>
+                <div style="display:flex;align-items:center;gap:6px;margin-top:2px;">
+                  <span class="raw-id-chip">#${escapeHtml(row.id)}</span>
+                  <span style="font-size:11px;color:var(--text-muted);">${escapeHtml(brand.domain)}</span>
+                </div>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+              <span class="status-badge ${escapeHtml(st)}">${escapeHtml(st)}</span>
+              <span class="raw-chevron" aria-hidden="true">▾</span>
+            </div>
+          </div>
+
+          <div class="raw-card-grid-body">
+            <div class="raw-title-line" title="${escapeHtml(headline)}">${escapeHtml(headline)}</div>
+            <div class="raw-preview-lines">${escapeHtml(preview)}</div>
+            ${reasonHtml ? `<div style="margin-top:8px;">${reasonHtml}</div>` : ""}
+          </div>
+
+          <div class="raw-expand-body">
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+              <span><strong>Platform:</strong> ${escapeHtml(row.source_platform || "—")} · <strong>Status:</strong> ${escapeHtml(st)}${reason ? ` · <strong>Reason:</strong> ${escapeHtml(reason)}` : ""}</span>
+              ${srcLink}
+            </div>
+            <pre class="raw-expand-pre">${escapeHtml(row.raw_text || "(empty raw text)")}</pre>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+
+  container.innerHTML = `
+    <article class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title-xl">Raw Queue</h2>
+          <p style="margin:4px 0 0;font-size:13px;color:var(--text-secondary);">Immutable staging queue before normalization &amp; Stage 3c quality gate · click any row to inspect</p>
+        </div>
+        <button id="raw-process-btn" class="btn-primary-pill solid">Process Pending</button>
+      </div>
+
+      <div class="jobs-kpi-strip">
+        <div class="kpi-mini">
+          <div class="kpi-mini-top">
+            <div class="kpi-mini-left">
+              <span class="kpi-icon-dot blue"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg></span>
+              <div><div class="kpi-mini-val">${totalAll}</div><div class="kpi-mini-label">Total Staged</div></div>
+            </div>
+            <span class="kpi-pct-pill">100%</span>
+          </div>
+          <div class="kpi-bar"><div class="kpi-bar-fill" style="width:100%;background:#2563eb;"></div></div>
+        </div>
+
+        <div class="kpi-mini">
+          <div class="kpi-mini-top">
+            <div class="kpi-mini-left">
+              <span class="kpi-icon-dot green"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 6 9 17l-5-5"/></svg></span>
+              <div><div class="kpi-mini-val">${processedCount}</div><div class="kpi-mini-label">Processed</div></div>
+            </div>
+            <span class="kpi-pct-pill" style="background:#d1fae5;color:#047857;">${pctProcessed}%</span>
+          </div>
+          <div class="kpi-bar"><div class="kpi-bar-fill" style="width:${pctProcessed}%;background:#10b981;"></div></div>
+        </div>
+
+        <div class="kpi-mini">
+          <div class="kpi-mini-top">
+            <div class="kpi-mini-left">
+              <span class="kpi-icon-dot sky"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></span>
+              <div><div class="kpi-mini-val">${dupCount}</div><div class="kpi-mini-label">Duplicates</div></div>
+            </div>
+            <span class="kpi-pct-pill" style="background:#e0f2fe;color:#0369a1;">${pctDup}%</span>
+          </div>
+          <div class="kpi-bar"><div class="kpi-bar-fill" style="width:${pctDup}%;background:#0ea5e9;"></div></div>
+        </div>
+
+        <div class="kpi-mini">
+          <div class="kpi-mini-top">
+            <div class="kpi-mini-left">
+              <span class="kpi-icon-dot rose"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg></span>
+              <div><div class="kpi-mini-val">${rejectedFailed}</div><div class="kpi-mini-label">Rejected / Failed</div></div>
+            </div>
+            <span class="kpi-pct-pill" style="background:#fee2e2;color:#b91c1c;">${pctRej}%</span>
+          </div>
+          <div class="kpi-bar"><div class="kpi-bar-fill" style="width:${pctRej}%;background:#ef4444;"></div></div>
+        </div>
+      </div>
+
+      <div class="filter-pills-row">${pills}</div>
+
+      <div class="raw-cards-grid swipe-stage ${swipeDir ? `swipe-${swipeDir}` : ""}">
+        ${cards || `<p style="color:var(--text-muted);font-size:13px;padding:18px 4px;">No rows in Raw Queue for this filter.</p>`}
+      </div>
+
+      <div class="pagination-bar">
+        <span>Showing ${allItems.length ? startIdx + 1 : 0}–${Math.min(startIdx + JOBS_PAGE_SIZE, allItems.length)} of ${allItems.length} loaded · <span style="opacity:0.75;">Swipe or ← / →</span></span>
+        <div class="page-btns">
+          <button type="button" class="page-btn" id="raw-prev-btn" ${currentPage <= 1 ? "disabled" : ""}>← Prev</button>
+          <span style="font-weight:700;">Page ${currentPage} / ${totalPages}</span>
+          <button type="button" class="page-btn" id="raw-next-btn" ${currentPage >= totalPages ? "disabled" : ""}>Next →</button>
+        </div>
+      </div>
+    </article>
+  `;
+
+  container.querySelectorAll("[data-raw-card]").forEach((card) => {
+    card.addEventListener("click", (e) => {
+      if (e.target.closest("a")) return;
+      card.classList.toggle("open");
+    });
+  });
+  container.querySelectorAll("[data-raw-status]").forEach((btn) => {
+    btn.addEventListener("click", () => onStatusChange(btn.getAttribute("data-raw-status") || ""));
+  });
+  const goNext = () => {
+    if (currentPage < totalPages) onPageChange(currentPage + 1, "next");
+  };
+  const goPrev = () => {
+    if (currentPage > 1) onPageChange(currentPage - 1, "prev");
+  };
+  const prevBtn = container.querySelector("#raw-prev-btn");
+  const nextBtn = container.querySelector("#raw-next-btn");
+  if (prevBtn) prevBtn.addEventListener("click", goPrev);
+  if (nextBtn) nextBtn.addEventListener("click", goNext);
+  attachSwipeHandler(container.querySelector(".raw-cards-grid"), goNext, goPrev);
+  const procBtn = container.querySelector("#raw-process-btn");
+  if (procBtn) procBtn.addEventListener("click", onProcessPending);
+}
+
+function sourceBrandMeta(rawSource) {
+  const s = String(rawSource || "").trim().toLowerCase();
+  if (s.includes("camhr")) return { abbr: "CH", color: "#7c3aed", domain: "camhr.com", logoUrl: "https://www.google.com/s2/favicons?domain=camhr.com&sz=128" };
+  if (s.includes("bongthom")) return { abbr: "BT", color: "#059669", domain: "bongthom.com", logoUrl: "https://www.google.com/s2/favicons?domain=bongthom.com&sz=128" };
+  if (s.includes("jobify")) return { abbr: "JF", color: "#2563eb", domain: "jobify.works", logoUrl: "https://www.google.com/s2/favicons?domain=jobify.works&sz=128" };
+  if (s.includes("jobnet")) return { abbr: "JN", color: "#0284c7", domain: "jobnet.com.kh", logoUrl: "https://www.google.com/s2/favicons?domain=jobnet.com.kh&sz=128" };
+  if (s.startsWith("@") || s.includes("telegram") || s.includes("internships cam")) return { abbr: "TG", color: "#0ea5e9", domain: "t.me (Telegram)", logoUrl: "assets/telegram.svg" };
+  if (s.includes("cambojob")) return { abbr: "CJ", color: "#6d28d9", domain: "cambojob.com", logoUrl: "https://www.google.com/s2/favicons?domain=cambojob.com&sz=128" };
+  if (s.includes("reliefweb")) return { abbr: "RW", color: "#10b981", domain: "reliefweb.int", logoUrl: "https://www.google.com/s2/favicons?domain=reliefweb.int&sz=128" };
+  if (s.includes("linkedin")) return { abbr: "LI", color: "#0a66c2", domain: "linkedin.com", logoUrl: "https://www.google.com/s2/favicons?domain=linkedin.com&sz=128" };
+  if (s.includes("khmer24")) return { abbr: "K24", color: "#0284c7", domain: "khmer24.com", logoUrl: "https://www.google.com/s2/favicons?domain=khmer24.com&sz=128" };
+  if (s.includes("workingna")) return { abbr: "WN", color: "#ea580c", domain: "workingna.com", logoUrl: "https://www.google.com/s2/favicons?domain=workingna.com&sz=128" };
+  if (s.includes("asean")) return { abbr: "AW", color: "#4f46e5", domain: "asean-works.com", logoUrl: "https://www.google.com/s2/favicons?domain=asean-works.com&sz=128" };
+  return { abbr: (rawSource || "JB").slice(0, 2).toUpperCase(), color: "#64748b", domain: "Job Source", logoUrl: "" };
+}
+
+export function renderSourcesView(container, stats, sources, onScrapeSource, statusFilter = "all", onFilterChange = null) {
+  if (!container) return;
+  const countsBySource = stats?.jobs_by_source || {};
+  const allList = Array.from(new Set([...Object.keys(countsBySource), ...(sources || []).map((s) => s.name)]));
+  const totalJobs = Math.max(1, Object.values(countsBySource).reduce((a, b) => a + Number(b || 0), 0));
+
+  allList.sort((a, b) => Number(countsBySource[b] || 0) - Number(countsBySource[a] || 0));
+
+  const liveCount = allList.filter((name) => Number(countsBySource[name] || 0) > 0).length;
+  const standbyCount = allList.length - liveCount;
+  const list = allList.filter((name) => {
+    const isLive = Number(countsBySource[name] || 0) > 0;
+    if (statusFilter === "live") return isLive;
+    if (statusFilter === "standby") return !isLive;
+    return true;
+  });
+
+  const cards = list
+    .map((name, idx) => {
+      const count = Number(countsBySource[name] || 0);
+      const pct = Math.min(100, Math.round((count / totalJobs) * 100));
+      const brand = sourceBrandMeta(name);
+      const isLive = count > 0;
+      const srcKey = name.toLowerCase().startsWith("@") ? "telegram" : name.toLowerCase();
+      const logoInner = brand.logoUrl
+        ? `<img src="${escapeHtml(brand.logoUrl)}" alt="${escapeHtml(name)}" class="source-logo-img" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex';" /><span class="source-logo-fallback" style="display:none;background:${brand.color};">${escapeHtml(brand.abbr)}</span>`
+        : `<span class="source-logo-fallback" style="background:${brand.color};">${escapeHtml(brand.abbr)}</span>`;
+      return `
+        <div class="source-card" style="--src-color:${brand.color};animation-delay:${Math.min(idx * 25, 220)}ms;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+            <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+              <span class="source-logo-box">${logoInner}</span>
+              <div style="min-width:0;">
+                <div class="source-card-title" title="${escapeHtml(name)}">${escapeHtml(name)}</div>
+                <div class="source-card-domain">${escapeHtml(brand.domain)}</div>
+              </div>
+            </div>
+            <span class="status-badge ${isLive ? "active" : "standby"}">${isLive ? "● Live" : "Standby"}</span>
+          </div>
+          <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:2px;">
+            <span style="font-size:28px;font-weight:800;letter-spacing:-0.03em;font-variant-numeric:tabular-nums;">${count.toLocaleString()}</span>
+            <span style="font-size:12px;font-weight:700;color:var(--text-muted);">${pct}% share</span>
+          </div>
+          <div class="source-bar-track"><div class="source-bar-fill" style="width:${pct}%;background:${brand.color};"></div></div>
+          <div style="font-size:12px;color:var(--text-muted);">Normalized Job Listings</div>
+          <button class="btn-primary-pill" data-scrape-one="${escapeHtml(srcKey)}" style="justify-content:center;margin-top:2px;">
+            Scrape Now
+          </button>
+        </div>
+      `;
+    })
+    .join("");
+
+  container.innerHTML = `
+    <article class="card">
+      <div class="card-header">
+        <div>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <h2 class="card-title-xl">Job Sources</h2>
+            <span class="live-inline-pill"><i class="live-inline-dot"></i>${liveCount} Live</span>
+          </div>
+          <p style="margin:4px 0 0;font-size:13px;color:var(--text-secondary);">Active scraper plug-ins · Interval: every ${escapeHtml(stats?.next_scrape_in_minutes || 15)} min · ${allList.length} registered</p>
+        </div>
+        <div class="demand-toggle" role="group" aria-label="Filter sources">
+          <button type="button" class="demand-tab ${statusFilter === "all" ? "active" : ""}" data-src-filter="all">All (${allList.length})</button>
+          <button type="button" class="demand-tab ${statusFilter === "live" ? "active" : ""}" data-src-filter="live">Live (${liveCount})</button>
+          <button type="button" class="demand-tab ${statusFilter === "standby" ? "active" : ""}" data-src-filter="standby">Standby (${standbyCount})</button>
+        </div>
+      </div>
+      <div class="sources-grid">${cards || `<p style="color:var(--text-muted);">No Job Sources match this filter.</p>`}</div>
+    </article>
+  `;
+
+  if (typeof onFilterChange === "function") {
+    container.querySelectorAll("[data-src-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => onFilterChange(btn.getAttribute("data-src-filter") || "all"));
+    });
+  }
+
+  container.querySelectorAll("[data-scrape-one]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const target = btn.getAttribute("data-scrape-one") || "all";
+      btn.disabled = true;
+      btn.textContent = "Scraping…";
+      try {
+        await onScrapeSource(target);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Scrape Now";
+      }
+    });
+  });
+}

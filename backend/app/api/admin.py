@@ -1,11 +1,11 @@
 from typing import Optional
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from app.core.config import settings
 from app.core.database import get_db
 from app.api.deps import get_current_admin_user
-from app.models.models import User, JobListing, Skill, RawScrapedJob
+from app.models.models import User, JobListing, JobSkill, SavedJob, Profile, ProfileSkill, Skill, RawScrapedJob
 from app.schemas.schemas import (
     ScrapeResponse,
     ScrapeRequest,
@@ -14,6 +14,12 @@ from app.schemas.schemas import (
     RawScrapedJobListResponse,
     ProcessRawJobsRequest,
     ProcessRawJobsResponse,
+    AdminJobStatusRequest,
+    AdminJobActionResponse,
+    AdminUserSummary,
+    AdminUserListResponse,
+    AdminSkillCreateRequest,
+    SkillResponse,
 )
 from app.pipeline.run import process_pending
 from app.pipeline.tools.raw_hash import ALLOWED_STATUSES, normalize_source_platform
@@ -211,3 +217,145 @@ def trigger_process_raw_jobs(
         source_platform=request.source_platform,
     )
     return ProcessRawJobsResponse(status="completed", **result)
+
+
+@router.patch("/jobs/{job_id}/status", response_model=AdminJobActionResponse, status_code=status.HTTP_200_OK)
+def update_job_status(
+    job_id: int,
+    payload: AdminJobStatusRequest,
+    admin: User = Depends(get_current_admin_user),
+    db: Session = Depends(get_db),
+):
+    """EP-31: Activate or deactivate a JobListing without deleting staging history."""
+    job = db.query(JobListing).filter(JobListing.id == job_id).first()
+    if not job:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"error": {"code": "NOT_FOUND", "message": f"Job listing with ID {job_id} not found", "details": []}},
+        )
+    job.is_active = bool(payload.is_active)
+    job.status = "active" if payload.is_active else "closed"
+    db.commit()
+    db.refresh(job)
+    action = "activated" if job.is_active else "deactivated"
+    return AdminJobActionResponse(
+        id=job.id,
+        is_active=job.is_active,
+        status=job.status,
+        deleted=False,
+        message=f"Job listing {action}",
+    )
+
+
+@router.delete("/jobs/{job_id}", response_model=AdminJobActionResponse, status_code=status.HTTP_200_OK)
+def delete_job_listing(
+    job_id: int,
+    admin: User = Depends(get_current_admin_user),
+    db: Session = Depends(get_db),
+):
+    """EP-32: Permanently delete a JobListing after unlinking raw rows & duplicates."""
+    job = db.query(JobListing).filter(JobListing.id == job_id).first()
+    if not job:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"error": {"code": "NOT_FOUND", "message": f"Job listing with ID {job_id} not found", "details": []}},
+        )
+    db.query(RawScrapedJob).filter(RawScrapedJob.processed_job_id == job.id).update(
+        {
+            "processed_job_id": None,
+            "processing_status": "rejected",
+            "rejection_reason": "deleted_by_admin",
+        },
+        synchronize_session=False,
+    )
+    db.query(JobListing).filter(JobListing.duplicate_of == job.id).update(
+        {"duplicate_of": None}, synchronize_session=False
+    )
+    db.query(JobSkill).filter(JobSkill.job_id == job.id).delete(synchronize_session=False)
+    db.query(SavedJob).filter(SavedJob.job_id == job.id).delete(synchronize_session=False)
+    db.delete(job)
+    db.commit()
+    return AdminJobActionResponse(id=job_id, deleted=True, message="Job listing deleted")
+
+
+@router.get("/users", response_model=AdminUserListResponse, status_code=status.HTTP_200_OK)
+def list_admin_users(
+    role: Optional[str] = Query(None),
+    search: Optional[str] = Query(None),
+    admin: User = Depends(get_current_admin_user),
+    db: Session = Depends(get_db),
+):
+    """EP-33: Read-only directory of User accounts with linked Profile & Skill names (no password_hash)."""
+    candidates = db.query(User).filter(User.role == "user").count()
+    admins = db.query(User).filter(User.role == "admin").count()
+
+    q = (
+        db.query(User)
+        .options(selectinload(User.profile).selectinload(Profile.skills).selectinload(ProfileSkill.skill))
+        .order_by(User.id.desc())
+    )
+    if role and role.strip():
+        q = q.filter(User.role == role.strip().lower())
+
+    users = q.all()
+    term = (search or "").strip().lower()
+    items = []
+    for u in users:
+        prof = u.profile
+        full_name = prof.full_name if prof else None
+        if term:
+            haystack = " ".join(str(x or "").lower() for x in (u.email, u.phone_number, full_name))
+            if term not in haystack:
+                continue
+        skills = sorted(
+            [ps.skill.name for ps in (prof.skills if prof else []) if ps.skill and ps.skill.name]
+        )
+        items.append(
+            AdminUserSummary(
+                id=u.id,
+                email=u.email,
+                phone_number=u.phone_number,
+                role=u.role,
+                auth_provider=getattr(u, "auth_provider", None) or "email",
+                full_name=full_name,
+                preferred_role=prof.preferred_role if prof else None,
+                preferred_location=prof.preferred_location if prof else None,
+                experience_level=prof.experience_level if prof else None,
+                skills=skills,
+                created_at=u.created_at,
+            )
+        )
+
+    return AdminUserListResponse(
+        total=candidates + admins,
+        candidates=candidates,
+        admins=admins,
+        items=items,
+    )
+
+
+@router.post("/skills", response_model=SkillResponse, status_code=status.HTTP_201_CREATED)
+def create_admin_skill(
+    payload: AdminSkillCreateRequest,
+    admin: User = Depends(get_current_admin_user),
+    db: Session = Depends(get_db),
+):
+    """EP-34: Create a normalized Skill tag in the master taxonomy."""
+    clean_name = payload.name.strip()
+    clean_cat = payload.category.strip() or "General"
+    if not clean_name:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"error": {"code": "VALIDATION_ERROR", "message": "Skill name cannot be blank", "details": []}},
+        )
+    existing = db.query(Skill).filter(func.lower(Skill.name) == clean_name.lower()).first()
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"error": {"code": "CONFLICT", "message": f"Skill '{clean_name}' already exists", "details": []}},
+        )
+    skill = Skill(name=clean_name, category=clean_cat)
+    db.add(skill)
+    db.commit()
+    db.refresh(skill)
+    return skill

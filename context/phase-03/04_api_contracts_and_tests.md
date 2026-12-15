@@ -575,12 +575,15 @@ Request body:
 {
   "message": "What skills am I missing for Junior Flutter Developer jobs?",
   "job_id": 1,
+  "model": "gemini",
   "history": [
     {"role": "user", "content": "Hi"},
     {"role": "assistant", "content": "Hello! Ask me about your matched jobs or skills."}
   ]
 }
 ```
+
+Optional `model` selects the preferred AI tier (`"gemini"`, `"qwen3"`, or `"local-fallback"`); when omitted, the backend auto-selects the best configured tier and degrades smoothly to `"local-fallback"`.
 
 Response body (200 OK):
 
@@ -843,6 +846,49 @@ Success response, 200 OK:
 
 ---
 
+### EP-31 — PATCH /api/v1/admin/jobs/{job_id}/status
+
+Admin-only endpoint to activate or deactivate a `JobListing` (soft visibility control without deleting historical staging rows).
+
+- **Auth:** Required (`role == "admin"`)
+- **Request Body:** `{ "is_active": false }`
+- **Response `200 OK`:** `{ "id": 123, "is_active": false, "status": "closed", "message": "Job listing deactivated" }`
+- **Errors:** `401 UNAUTHORIZED`, `403 FORBIDDEN`, `404 NOT_FOUND`
+
+---
+
+### EP-32 — DELETE /api/v1/admin/jobs/{job_id}
+
+Admin-only endpoint to permanently remove a bad or expired `JobListing` after unlinking `raw_scraped_jobs.processed_job_id` and removing child `job_skills` and `saved_jobs`.
+
+- **Auth:** Required (`role == "admin"`)
+- **Response `200 OK`:** `{ "id": 123, "deleted": true, "message": "Job listing deleted" }`
+- **Errors:** `401 UNAUTHORIZED`, `403 FORBIDDEN`, `404 NOT_FOUND`
+
+---
+
+### EP-33 — GET /api/v1/admin/users
+
+Admin-only read-only directory of registered `User` accounts (`user` and `admin`) with linked `Profile` and normalized `Skill` names. Never discloses `password_hash`.
+
+- **Auth:** Required (`role == "admin"`)
+- **Query Params:** optional `role` (`"user"` | `"admin"`), optional `search` (matches email, phone, or full name)
+- **Response `200 OK`:** `{ "total": 5, "candidates": 4, "admins": 1, "items": [...] }`
+- **Errors:** `401 UNAUTHORIZED`, `403 FORBIDDEN`
+
+---
+
+### EP-34 — POST /api/v1/admin/skills
+
+Admin-only endpoint to create a new normalized `Skill` tag in the master taxonomy.
+
+- **Auth:** Required (`role == "admin"`)
+- **Request Body:** `{ "name": "FastAPI", "category": "Backend" }`
+- **Response `201 Created`:** `SkillResponse` (`{ "id": 53, "name": "FastAPI", "category": "Backend" }`)
+- **Errors:** `401 UNAUTHORIZED`, `403 FORBIDDEN`, `409 CONFLICT` (case-insensitive duplicate)
+
+---
+
 ## 4. Test Collection
 
 The API test collection is exported as a standard Postman/Bruno collection located at:
@@ -877,3 +923,7 @@ The API test collection is exported as a standard Postman/Bruno collection locat
 | EP-28 | EP-28 Verify Reset OTP         | status 200 with `valid: true` on valid OTP; status 400 on invalid/expired OTP |
 | EP-29 | EP-29 List Raw Scraped Jobs    | status 200 for admin with `counts_by_status` and `items`; status 403 for candidate |
 | EP-30 | EP-30 Process Pending Raw Jobs | status 200 for admin with `scanned`/`processed`/`duplicates`/`rejected`/`failed`; status 403 for candidate |
+| EP-31 | EP-31 Toggle Job Active Status | status 200 for admin updating `is_active`/`status`; status 404 on missing job; status 403 for candidate |
+| EP-32 | EP-32 Delete Job Listing       | status 200 for admin with `deleted: true`; unlinks raw rows cleanly; status 403 for candidate |
+| EP-33 | EP-33 List Admin Users         | status 200 for admin with `total`/`candidates`/`admins`/`items` and no `password_hash`; status 403 for candidate |
+| EP-34 | EP-34 Create Normalized Skill  | status 201 for admin; status 409 on duplicate skill; status 403 for candidate |

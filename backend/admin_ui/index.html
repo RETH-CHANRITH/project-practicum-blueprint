@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JobMatch Cambodia — Admin Pipeline Dashboard</title>
+  <link rel="icon" type="image/png" href="assets/app_logo.png" />
+  <link rel="apple-touch-icon" href="assets/app_logo.png" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/layout.css" />
+  <link rel="stylesheet" href="css/components.css" />
+</head>
+<body>
+  <!-- Smooth Top Real-Time Progress Bar -->
+  <div id="top-load-bar" class="top-load-bar" aria-hidden="true"></div>
+
+  <!-- Admin Sign-In Overlay -->
+  <div id="login-overlay" class="modal-backdrop">
+    <form id="login-form" class="modal-card login-card">
+      <div class="login-hero">
+        <div class="login-logo-ring" aria-hidden="true">
+          <img src="assets/app_logo.png" alt="JobMatch Cambodia" class="brand-logo" />
+        </div>
+        <span class="login-badge"><span class="login-dot"></span> Admin Console</span>
+        <h2>JobMatch Admin</h2>
+        <p>Pipeline &amp; Job Source Control Center</p>
+      </div>
+
+      <div id="login-error" class="error-banner hidden"></div>
+
+      <div class="field">
+        <label for="login-email">Admin Email</label>
+        <div class="input-wrap">
+          <svg class="input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+          <input id="login-email" type="email" required placeholder="admin@jobmatch.com" autocomplete="username" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="login-password">Password</label>
+        <div class="input-wrap">
+          <svg class="input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+          <input id="login-password" type="password" required placeholder="Enter admin password" autocomplete="current-password" />
+          <button type="button" id="toggle-password-btn" class="input-eye-btn" aria-label="Show or hide password" title="Show or hide password">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="field">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <label>Backend Environment</label>
+          <button type="button" id="toggle-custom-url-btn" class="link-btn">Custom URL</button>
+        </div>
+        <div class="env-segment" role="group" aria-label="Backend environment">
+          <button type="button" class="env-btn active" data-env-url="https://jobmatch-api-dasu.onrender.com">Render Cloud (Live)</button>
+          <button type="button" class="env-btn" data-env-url="http://localhost:8000">Local (:8000)</button>
+        </div>
+        <div id="custom-url-wrap" class="input-wrap hidden" style="margin-top:6px;">
+          <svg class="input-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>
+          <input id="api-base-input" type="url" placeholder="https://jobmatch-api-dasu.onrender.com" />
+        </div>
+      </div>
+
+      <button id="login-submit" type="submit" class="btn-login-gradient">
+        Sign in to Admin Console
+        <span aria-hidden="true">→</span>
+      </button>
+
+      <div class="login-footer-pill">
+        2-Role Scope · Admin Only · No Employer Portal
+      </div>
+    </form>
+  </div>
+
+  <!-- Main Dashboard Shell -->
+  <div class="page-frame">
+    <div class="app-shell">
+      <!-- Slim Left Icon Rail -->
+      <aside class="icon-rail" aria-label="Primary icon navigation">
+        <div class="rail-top">
+          <div class="brand-mark" title="JobMatch Cambodia Admin">
+            <img src="assets/app_logo.png" alt="JobMatch Cambodia" class="brand-logo" />
+          </div>
+        </div>
+
+        <div class="rail-mid">
+          <div class="rail-group">
+            <button type="button" class="rail-btn active" data-view="dashboard" data-tooltip="Dashboard" aria-label="Dashboard">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>
+            </button>
+            <button type="button" class="rail-btn" data-view="jobs" data-tooltip="Job Listings" aria-label="Job Listings">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+            </button>
+            <button type="button" class="rail-btn" data-view="raw" data-tooltip="Raw Queue" aria-label="Raw Queue">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="m9 14 2 2 4-4"/></svg>
+            </button>
+            <button type="button" class="rail-btn" data-view="sources" data-tooltip="Job Sources" aria-label="Job Sources">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 16v-5"/><path d="M12 16V8"/><path d="M17 16v-3"/></svg>
+            </button>
+            <button type="button" class="rail-btn" data-view="users" data-tooltip="User Profiles" aria-label="User Profiles">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/></svg>
+            </button>
+            <button type="button" class="rail-btn" data-view="catalog" data-tooltip="Catalog" aria-label="Skills and Companies Catalog">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+            </button>
+            <button type="button" class="rail-btn" id="rail-ai-btn" data-view="ai" data-tooltip="AI Assistant" aria-label="AI Pipeline Assistant">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="rail-bottom">
+          <button type="button" class="rail-btn" id="logout-btn" data-tooltip="Sign Out" aria-label="Sign out">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          </button>
+        </div>
+      </aside>
+
+      <!-- Main Content Area -->
+      <main class="main-area">
+        <!-- Top Pill Bar -->
+        <header class="topbar">
+          <div class="topbar-left">
+            <button class="nav-pill active" data-view="dashboard">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+              Dashboard
+            </button>
+            <button class="nav-pill" data-view="jobs">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+              Job Listings
+            </button>
+            <button class="nav-pill" data-view="raw">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/></svg>
+              Raw Queue
+            </button>
+            <button class="nav-pill" data-view="sources">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 16v-5"/><path d="M12 16V8"/><path d="M17 16v-3"/></svg>
+              Job Sources
+            </button>
+            <button class="nav-pill" data-view="users">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+              User Profiles
+            </button>
+            <button class="nav-pill" data-view="catalog">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+              Catalog
+            </button>
+            <button class="nav-pill" data-view="ai">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
+              AI Assistant
+            </button>
+            <div class="search-wrap">
+              <div class="search-pill">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <input id="global-search" type="text" autocomplete="off" placeholder="Search jobs, skills..." />
+                <kbd class="search-kbd" aria-hidden="true">⌘K</kbd>
+                <button type="button" id="global-search-clear" class="search-clear-btn hidden" aria-label="Clear search" title="Clear search">×</button>
+              </div>
+              <div id="global-search-dropdown" class="search-dropdown hidden" role="listbox" aria-label="Instant search results"></div>
+            </div>
+          </div>
+
+          <div class="topbar-right">
+            <div id="topbar-source-stack" class="source-stack" title="Active Job Sources"></div>
+            <button id="open-scrape-btn" class="btn-primary-pill">+ Trigger Scrape</button>
+            <button id="refresh-btn" class="icon-circle has-live-dot" title="Live auto-refresh active (every 10s) — click to refresh now" aria-label="Live auto-refresh active, click to refresh now">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+              <span class="live-dot" aria-hidden="true"></span>
+            </button>
+            <div class="admin-profile-wrap">
+              <button type="button" id="admin-profile-btn" class="admin-profile-pill" aria-haspopup="true" aria-expanded="false" title="Admin account">
+                <span id="admin-avatar" class="admin-avatar">AD</span>
+                <span class="admin-profile-info">
+                  <strong id="admin-name-label">Admin</strong>
+                  <small id="admin-email-label">admin@jobmatch.com</small>
+                </span>
+              </button>
+              <div id="admin-profile-menu" class="admin-profile-menu hidden" role="menu">
+                <div class="admin-menu-head">
+                  <strong id="admin-menu-email">admin@jobmatch.com</strong>
+                  <span class="admin-role-badge">Admin</span>
+                </div>
+                <div class="admin-menu-env" id="admin-menu-env">Backend: —</div>
+                <button type="button" id="admin-menu-logout" class="admin-menu-logout">Sign out</button>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <!-- Primary View: Bento Dashboard -->
+        <section id="view-dashboard" class="bento-grid">
+          <article id="timeline-card" class="card">
+            <div class="card-header">
+              <div>
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <h1 class="card-title-xl">Pipeline Ingestion Schedule</h1>
+                  <span class="live-inline-pill"><i class="live-inline-dot"></i>Real-time</span>
+                </div>
+                <p id="timeline-subtitle" class="tl-subtitle">Last 12 days · Auto-syncing every 10s</p>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span id="last-scraped-chip" class="chip-btn">Loading…</span>
+                <button type="button" id="timeline-toggle-all-btn" class="chip-btn">Show All Sources</button>
+                <button id="timeline-process-btn" class="chip-btn">Process Pending</button>
+                <button class="chip-btn" data-view="raw">↗ View Raw Queue</button>
+              </div>
+            </div>
+            <div id="timeline-body" class="timeline-scroll"></div>
+          </article>
+
+          <div class="bento-bottom">
+            <article id="latest-jobs-card" class="card">
+              <div class="card-header">
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <h2 id="demand-card-title" class="card-title">Top In-Demand Skills</h2>
+                  <span class="live-inline-pill"><i class="live-inline-dot"></i>Live</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <div class="demand-toggle" role="group" aria-label="Chart type">
+                    <button type="button" class="demand-tab active" data-chart-type="bar" title="Column Chart">Bar</button>
+                    <button type="button" class="demand-tab" data-chart-type="donut" title="Donut Chart">Donut</button>
+                  </div>
+                  <div class="demand-toggle" role="group" aria-label="Demand chart mode">
+                    <button type="button" id="demand-mode-skills" class="demand-tab active" data-demand-mode="skills">Skills</button>
+                    <button type="button" id="demand-mode-categories" class="demand-tab" data-demand-mode="categories">Categories</button>
+                  </div>
+                  <button class="chip-btn" data-view="catalog">↗ Catalog</button>
+                </div>
+              </div>
+              <div id="latest-jobs-body" class="skill-demand-wrap"></div>
+            </article>
+
+            <article id="health-card" class="card">
+              <div class="card-header">
+                <h2 class="card-title">Pipeline Health</h2>
+                <button class="chip-btn" data-view="sources">↗ View all</button>
+              </div>
+              <div id="health-body" class="health-grid"></div>
+            </article>
+          </div>
+        </section>
+
+        <!-- Secondary Views -->
+        <section id="view-jobs" class="view-panel hidden"></section>
+        <section id="view-raw" class="view-panel hidden"></section>
+        <section id="view-sources" class="view-panel hidden"></section>
+        <section id="view-users" class="view-panel hidden"></section>
+        <section id="view-catalog" class="view-panel hidden"></section>
+        <section id="view-ai" class="view-panel ai-workspace hidden">
+          <!-- Main Full-Height AI Chat Canvas -->
+          <article id="ai-assistant-card" class="card ai-chat-shell">
+            <header class="ai-topbar">
+              <div class="ai-topbar-left">
+                <span id="ai-mini-robot" class="ai-mini-robot" aria-hidden="true"></span>
+                <div>
+                  <h2 class="ai-topbar-title">JobMatch AI Pipeline Assistant</h2>
+                  <p class="ai-topbar-sub">Grounded on live Cambodia job listings · Bilingual EN / KH</p>
+                </div>
+              </div>
+              <div class="ai-topbar-right">
+                <span class="ai-status-pill"><span class="ai-status-dot"></span> RAG Online</span>
+                <button type="button" id="ai-clear-btn" class="chip-btn" title="Start a new chat">New Chat</button>
+              </div>
+            </header>
+
+            <div class="ai-stage">
+              <!-- Welcome Hero (auto-hides once conversation starts) -->
+              <div id="ai-hero" class="ai-hero">
+                <div class="ai-orb-wrap">
+                  <div id="ai-hero-robot" class="ai-hero-robot"></div>
+                </div>
+                <div class="ai-greeting">
+                  <h3 id="ai-welcome-title">Welcome, Admin</h3>
+                  <p>Ask about live vacancies, skill demand, salary trends, or pipeline status.</p>
+                </div>
+                <div class="ai-starter-grid">
+                  <button type="button" class="ai-starter-card" data-prompt="Summarize our top active tech jobs in Phnom Penh.">
+                    <span class="ai-starter-icon blue">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                    </span>
+                    <span class="ai-starter-text">
+                      <strong>Summarize Active Tech Jobs</strong>
+                      <small>Top open IT &amp; software roles in Phnom Penh</small>
+                    </span>
+                  </button>
+                  <button type="button" class="ai-starter-card" data-prompt="What skills appear most in Cambodia vacancies right now?">
+                    <span class="ai-starter-icon violet">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+                    </span>
+                    <span class="ai-starter-text">
+                      <strong>Most In-Demand Skills</strong>
+                      <small>Trending skills across all scraped sources</small>
+                    </span>
+                  </button>
+                  <button type="button" class="ai-starter-card" data-prompt="What are typical salary ranges for software and IT roles in Cambodia?">
+                    <span class="ai-starter-icon green">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                    </span>
+                    <span class="ai-starter-text">
+                      <strong>Salary Benchmarks</strong>
+                      <small>Compare junior to senior pay ranges</small>
+                    </span>
+                  </button>
+                  <button type="button" class="ai-starter-card" data-prompt="Which companies are actively hiring the most right now?">
+                    <span class="ai-starter-icon amber">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>
+                    </span>
+                    <span class="ai-starter-text">
+                      <strong>Top Hiring Companies</strong>
+                      <small>Employers with the most active listings</small>
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Conversation Transcript -->
+              <div id="ai-messages" class="ai-messages"></div>
+            </div>
+
+            <!-- Sticky Bottom Composer -->
+            <form id="ai-chat-form" class="ai-input-box ai-composer">
+              <div class="ai-input-top">
+                <input id="ai-chat-input" type="text" maxlength="300" placeholder="Ask anything about live jobs, skills, or companies..." />
+                <button id="ai-send-btn" type="submit" class="ai-send-btn" aria-label="Send message">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                </button>
+              </div>
+              <div class="ai-input-footer">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span class="meta-pill" style="padding:2px 8px;font-size:10.5px;">RAG · Live Jobs</span>
+                  <select id="ai-model-select" class="ai-model-select" aria-label="Choose AI model" title="Choose AI model">
+                    <option value="gemini" selected>Gemini Flash</option>
+                    <option value="qwen3">Qwen 3 (RAG)</option>
+                    <option value="local-fallback">Local MiniLM</option>
+                  </select>
+                  <span style="font-size:11px;color:var(--text-muted);">Press Enter to send</span>
+                </div>
+                <span id="ai-char-count">0/300</span>
+              </div>
+            </form>
+          </article>
+
+          <!-- Right Live RAG Context & Quick Actions Sidebar -->
+          <aside class="ai-sidebar" aria-label="Live RAG context and actions">
+            <article class="card ai-side-card">
+              <div class="ai-side-header">
+                <h3>Live RAG Knowledge</h3>
+                <span class="ai-side-badge">Auto-synced</span>
+              </div>
+              <p class="ai-side-desc">Real-time database records powering AI answers right now.</p>
+              <div id="ai-context-stats" class="ai-context-grid">
+                <div class="ai-stat-box">
+                  <span class="ai-stat-val" id="ai-ctx-jobs">—</span>
+                  <span class="ai-stat-lbl">Active Jobs</span>
+                </div>
+                <div class="ai-stat-box">
+                  <span class="ai-stat-val" id="ai-ctx-skills">—</span>
+                  <span class="ai-stat-lbl">Skills</span>
+                </div>
+                <div class="ai-stat-box">
+                  <span class="ai-stat-val" id="ai-ctx-sources">—</span>
+                  <span class="ai-stat-lbl">Sources</span>
+                </div>
+                <div class="ai-stat-box">
+                  <span class="ai-stat-val" id="ai-ctx-pending">—</span>
+                  <span class="ai-stat-lbl">Raw Pending</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="card ai-side-card">
+              <div class="ai-side-header">
+                <h3>Quick Pipeline Actions</h3>
+              </div>
+              <div class="ai-action-list">
+                <button type="button" id="quick-raw-btn" class="ai-action-btn">
+                  <span>Inspect Raw Queue</span>
+                  <span aria-hidden="true">↗</span>
+                </button>
+                <button type="button" id="ai-process-pending-btn" class="ai-action-btn">
+                  <span>Process Pending Raw</span>
+                  <span aria-hidden="true">⚡</span>
+                </button>
+                <button type="button" id="ai-open-scrape-btn" class="ai-action-btn primary">
+                  <span>+ Trigger Live Scrape</span>
+                  <span aria-hidden="true">→</span>
+                </button>
+              </div>
+            </article>
+
+            <article class="card ai-side-card">
+              <div class="ai-side-header">
+                <h3>Quick Prompts</h3>
+              </div>
+              <div class="ai-prompt-chips">
+                <button type="button" class="ai-prompt-pill" data-prompt="Show remote or hybrid friendly jobs currently open in Cambodia.">Remote &amp; hybrid roles</button>
+                <button type="button" class="ai-prompt-pill" data-prompt="List entry-level and internship opportunities for fresh graduates.">Fresh graduate / internships</button>
+                <button type="button" class="ai-prompt-pill" data-prompt="Compare demand for Frontend, Backend, and Mobile developers.">Dev role demand comparison</button>
+              </div>
+            </article>
+          </aside>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Trigger Scrape Modal -->
+  <div id="scrape-modal" class="modal-backdrop hidden">
+    <form id="scrape-form" class="modal-card scrape-modal-card">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;">
+        <div style="display:flex;align-items:center;gap:12px;">
+          <span class="kpi-icon-dot blue" style="width:44px;height:44px;border-radius:14px;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          </span>
+          <div>
+            <h2 style="font-size:19px;margin:0;">Trigger Job Pipeline</h2>
+            <p style="margin:2px 0 0;font-size:12.5px;color:var(--text-secondary);">Pull fresh vacancies on demand across all 4 stages</p>
+          </div>
+        </div>
+        <button type="button" id="close-scrape-x" class="modal-x-btn" aria-label="Close modal">×</button>
+      </div>
+
+      <div class="stage-stepper" aria-label="4 pipeline stages">
+        <span class="stage-pill"><b>1</b> Connect</span>
+        <span class="stage-arrow">→</span>
+        <span class="stage-pill"><b>2</b> Parse</span>
+        <span class="stage-arrow">→</span>
+        <span class="stage-pill"><b>3</b> Normalize</span>
+        <span class="stage-arrow">→</span>
+        <span class="stage-pill"><b>4</b> Dedup</span>
+      </div>
+
+      <div class="field">
+        <label>Select Job Source</label>
+        <input id="scrape-source" type="hidden" value="all" />
+        <div class="source-picker-grid" role="group" aria-label="Job source picker">
+          <button type="button" class="source-pick-chip active" data-pick-source="all">All Sources</button>
+          <button type="button" class="source-pick-chip" data-pick-source="camhr">CamHR</button>
+          <button type="button" class="source-pick-chip" data-pick-source="bongthom">BongThom</button>
+          <button type="button" class="source-pick-chip" data-pick-source="jobify">Jobify</button>
+          <button type="button" class="source-pick-chip" data-pick-source="jobnet">JobNet</button>
+          <button type="button" class="source-pick-chip" data-pick-source="telegram">Telegram</button>
+          <button type="button" class="source-pick-chip" data-pick-source="cambojob">CamboJob</button>
+          <button type="button" class="source-pick-chip" data-pick-source="reliefweb">ReliefWeb</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="scrape-custom-target">Custom URL or Telegram Channel (optional)</label>
+        <div class="input-wrap">
+          <svg class="input-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>
+          <input id="scrape-custom-target" type="text" placeholder="@jobifyworks or https://example.com/jobs" />
+        </div>
+      </div>
+
+      <label class="toggle-row" for="scrape-dry-run">
+        <div>
+          <div style="font-size:13px;font-weight:700;color:var(--text-primary);">Dry run mode</div>
+          <div style="font-size:11.5px;color:var(--text-muted);">Safe test — does not fetch or save anything</div>
+        </div>
+        <span class="toggle-switch">
+          <input id="scrape-dry-run" type="checkbox" />
+          <span class="toggle-slider"></span>
+        </span>
+      </label>
+
+      <div class="modal-actions" style="margin-top:6px;">
+        <button type="button" id="close-scrape-btn" class="btn-primary-pill">Cancel</button>
+        <button type="submit" id="submit-scrape-btn" class="btn-login-gradient" style="padding:10px 18px;font-size:13.5px;">
+          Run Pipeline Now <span aria-hidden="true">→</span>
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <div id="toast-stack" class="toast-stack"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

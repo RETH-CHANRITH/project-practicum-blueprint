@@ -232,6 +232,7 @@ def generate_career_chat_reply(
     message: str,
     job_id: Optional[int] = None,
     history: Optional[List[Dict[str, str]]] = None,
+    preferred_model: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Answer a candidate's career or job question using grounded Gemini API,
@@ -266,8 +267,20 @@ def generate_career_chat_reply(
     )
     top_matches = ranked[:5]
 
+    pref = (preferred_model or "").strip().lower()
+    if pref in ("local-fallback", "local", "minilm", "offline"):
+        return {
+            "reply": _build_offline_fallback_reply(
+                candidate, target_job, all_matches, message
+            ),
+            "model": "local-fallback",
+            "source": "fallback",
+            "used_job_id": target_job.id if target_job else None,
+        }
+
     use_openai_rag = is_openai_compatible_configured()
     use_gemini = is_gemini_configured()
+    prefer_gemini_only = pref.startswith("gemini")
     if settings.RAG_ENABLED or use_openai_rag or use_gemini:
         context_blocks = [
             "CANDIDATE PROFILE:",
@@ -315,8 +328,8 @@ def generate_career_chat_reply(
         grounded_prompt = "\n".join(context_blocks) + f"\n\nUSER QUESTION:\n{message.strip()}"
         trimmed_history = (history or [])[-6:]
 
-        # Prefer Qwen 3 / OpenAI-compatible RAG LLM when explicitly configured
-        if use_openai_rag or settings.RAG_ENABLED:
+        # Prefer Qwen 3 / OpenAI-compatible RAG LLM when explicitly configured (unless Gemini was selected)
+        if not prefer_gemini_only and (use_openai_rag or settings.RAG_ENABLED):
             rag_res = generate_rag_reply(
                 prompt=grounded_prompt,
                 system_instruction=system_instruction,

@@ -537,6 +537,7 @@ class ChatMessageTurn(BaseModel):
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=2000, description="Candidate question in Khmer or English")
     job_id: Optional[int] = Field(None, description="Optional job ID for job-specific advice")
+    model: Optional[str] = Field(None, max_length=80, description="Optional preferred AI model tier: gemini | qwen3 | local-fallback")
     history: List[ChatMessageTurn] = Field(default_factory=list, max_length=12)
 
 
@@ -604,6 +605,48 @@ class ProcessRawJobsResponse(BaseModel):
     duplicates: int
     rejected: int
     failed: int
+
+
+# ---------------------------------------------------------------------------
+# Admin Management Endpoints (EP-31 – EP-34)
+# ---------------------------------------------------------------------------
+
+class AdminJobStatusRequest(BaseModel):
+    is_active: bool
+
+
+class AdminJobActionResponse(BaseModel):
+    id: int
+    is_active: Optional[bool] = None
+    status: Optional[str] = None
+    deleted: bool = False
+    message: str
+
+
+class AdminUserSummary(BaseModel):
+    id: int
+    email: Optional[str] = None
+    phone_number: Optional[str] = None
+    role: str
+    auth_provider: str = "email"
+    full_name: Optional[str] = None
+    preferred_role: Optional[str] = None
+    preferred_location: Optional[str] = None
+    experience_level: Optional[str] = None
+    skills: List[str] = []
+    created_at: Optional[datetime] = None
+
+
+class AdminUserListResponse(BaseModel):
+    total: int
+    candidates: int
+    admins: int
+    items: List[AdminUserSummary]
+
+
+class AdminSkillCreateRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    category: str = Field("General", min_length=1, max_length=100)
 
 
 

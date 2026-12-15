@@ -1,0 +1,1036 @@
+/*
+ * JobMatch Cambodia Admin Dashboard — Main Application Controller
+ */
+
+import {
+  createAdminSkill,
+  deleteJob,
+  escapeHtml,
+  getAdminStats,
+  getAdminUsers,
+  getApiBase,
+  getCompanies,
+  getJobs,
+  getMe,
+  getRawJobs,
+  getSkills,
+  getSources,
+  getToken,
+  login,
+  processPendingRaw,
+  sendChat,
+  setApiBase,
+  setToken,
+  toggleJobStatus,
+  triggerScrape,
+} from "./api.js";
+import { renderCatalogView, renderUsersView } from "./admin_views.js";
+import { createAiRobotController } from "./ai_robot.js";
+import { renderSourceStack, renderTimeline } from "./timeline.js";
+import { renderJobsView, renderRawQueueView, renderSourcesView } from "./views.js";
+import { renderAiContextStats, renderChatMessages, renderPipelineHealth, renderSkillsDemandChart } from "./widgets.js";
+
+const AUTO_REFRESH_INTERVAL_MS = 10000;
+
+const state = {
+  view: "dashboard",
+  user: null,
+  isLoading: false,
+  lastLoadedAt: 0,
+  lastDataSignature: "",
+  timelineShowAll: false,
+  sourcesStatusFilter: "all",
+  demandChartMode: "skills",
+  demandChartType: "bar",
+  stats: null,
+  jobs: [],
+  sources: [],
+  rawData: { counts_by_status: {}, items: [] },
+  rawStatusFilter: "",
+  rawPage: 1,
+  rawSwipeDir: "",
+  jobFilter: { search: "", source: "", page: 1 },
+  jobsSwipeDir: "",
+  userData: { total: 0, candidates: 0, admins: 0, items: [] },
+  userRoleFilter: "",
+  skills: [],
+  companies: [],
+  catalogTab: "skills",
+  catalogCompanyState: { search: "", page: 1, swipeDir: "" },
+  chatHistory: [],
+  chatDisplay: [],
+};
+
+function setTopLoader(active) {
+  const bar = document.getElementById("top-load-bar");
+  if (!bar) return;
+  if (active) {
+    bar.classList.remove("done");
+    void bar.offsetWidth;
+    bar.classList.add("loading");
+  } else {
+    bar.classList.remove("loading");
+    bar.classList.add("done");
+    setTimeout(() => bar.classList.remove("done"), 450);
+  }
+}
+
+function renderDashboardSkeletons() {
+  const tl = document.getElementById("timeline-body");
+  if (tl && !state.stats) {
+    tl.innerHTML = `<div class="skeleton-stack">
+      <div class="skeleton-box" style="height:42px;"></div>
+      <div class="skeleton-box" style="height:42px;"></div>
+      <div class="skeleton-box" style="height:42px;"></div>
+      <div class="skeleton-box" style="height:42px;"></div>
+    </div>`;
+  }
+  const demand = document.getElementById("latest-jobs-body");
+  if (demand && !state.stats) {
+    demand.innerHTML = `<div class="skeleton-stack">
+      <div class="skeleton-box" style="height:220px;"></div>
+      <div class="skeleton-box" style="height:48px;"></div>
+    </div>`;
+  }
+  const health = document.getElementById("health-body");
+  if (health && !state.stats) {
+    health.innerHTML = `<div class="skeleton-grid-2" style="grid-column:1/-1;">
+      <div class="skeleton-box" style="height:118px;"></div>
+      <div class="skeleton-box" style="height:118px;"></div>
+      <div class="skeleton-box" style="height:118px;"></div>
+      <div class="skeleton-box" style="height:118px;"></div>
+    </div>`;
+  }
+}
+
+function showToast(message, kind = "info") {
+  const stack = document.getElementById("toast-stack");
+  if (!stack) return;
+  const el = document.createElement("div");
+  el.className = `toast ${kind}`;
+  el.textContent = message;
+  stack.appendChild(el);
+  setTimeout(() => el.remove(), 3800);
+}
+
+const RENDER_API_URL = "https://jobmatch-api-dasu.onrender.com";
+
+function syncEnvButtons(activeUrl) {
+  document.querySelectorAll("[data-env-url]").forEach((btn) => {
+    btn.classList.toggle("active", btn.getAttribute("data-env-url") === activeUrl);
+  });
+}
+
+function showLoginOverlay(errorMsg = "") {
+  const overlay = document.getElementById("login-overlay");
+  const errEl = document.getElementById("login-error");
+  const baseInput = document.getElementById("api-base-input");
+  const currentBase = getApiBase();
+  const preferredBase =
+    window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
+      ? (localStorage.getItem("jobmatch_admin_api_base") || RENDER_API_URL)
+      : currentBase;
+  if (baseInput) baseInput.value = preferredBase;
+  syncEnvButtons(preferredBase);
+  overlay.classList.remove("hidden");
+  if (errorMsg) {
+    errEl.textContent = errorMsg;
+    errEl.classList.remove("hidden");
+  } else {
+    errEl.classList.add("hidden");
+  }
+}
+
+function hideLoginOverlay() {
+  document.getElementById("login-overlay").classList.add("hidden");
+}
+
+const VIEW_ORDER = ["dashboard", "jobs", "raw", "sources", "users", "catalog", "ai"];
+
+function setActiveView(viewName) {
+  const prevIdx = VIEW_ORDER.indexOf(state.view);
+  const nextIdx = VIEW_ORDER.indexOf(viewName);
+  const dirClass = prevIdx !== -1 && nextIdx !== -1 && prevIdx !== nextIdx
+    ? (nextIdx > prevIdx ? "swipe-next" : "swipe-prev")
+    : "";
+
+  state.view = viewName;
+  document.querySelectorAll("[data-view]").forEach((el) => {
+    const isTarget = el.getAttribute("data-view") === viewName;
+    if (el.classList.contains("nav-pill") || el.classList.contains("rail-btn")) {
+      el.classList.toggle("active", isTarget);
+    }
+  });
+  VIEW_ORDER.forEach((name) => {
+    const sec = document.getElementById(`view-${name}`);
+    if (!sec) return;
+    sec.classList.remove("swipe-next", "swipe-prev");
+    const isHidden = name !== viewName;
+    sec.classList.toggle("hidden", isHidden);
+    if (!isHidden && dirClass) {
+      void sec.offsetWidth;
+      sec.classList.add(dirClass);
+    }
+  });
+  renderCurrentView();
+  if (viewName === "ai") {
+    const aiInput = document.getElementById("ai-chat-input");
+    if (aiInput) aiInput.focus();
+  }
+  // Auto-refresh fresh data whenever switching to any page
+  if (state.user && getToken()) {
+    loadAllData({ silent: true });
+  }
+}
+
+function renderTimelineCardOnly() {
+  renderTimeline(
+    document.getElementById("timeline-body"),
+    state.jobs,
+    state.rawData?.items || [],
+    state.stats,
+    state.sources,
+    { showAll: state.timelineShowAll }
+  );
+  const toggleAllBtn = document.getElementById("timeline-toggle-all-btn");
+  if (toggleAllBtn) {
+    toggleAllBtn.textContent = state.timelineShowAll ? "Active Only" : "Show All Sources";
+    toggleAllBtn.classList.toggle("active", state.timelineShowAll);
+  }
+  document.querySelectorAll("[data-timeline-source]").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      const label = pill.getAttribute("data-timeline-source") || "";
+      const needle = label.toLowerCase();
+      state.jobFilter.source =
+        needle === "telegram"
+          ? "Telegram"
+          : (state.stats?.active_sources || []).find((s) => String(s).toLowerCase().includes(needle)) || "";
+      state.jobFilter.page = 1;
+      setActiveView("jobs");
+    });
+  });
+}
+
+function renderDemandCardOnly() {
+  renderSkillsDemandChart(
+    document.getElementById("latest-jobs-body"),
+    state.jobs,
+    state.skills,
+    state.demandChartMode,
+    (picked) => {
+      state.jobFilter.search = picked;
+      state.jobFilter.source = "";
+      state.jobFilter.page = 1;
+      const searchEl = document.getElementById("global-search");
+      if (searchEl) searchEl.value = picked;
+      setActiveView("jobs");
+    },
+    state.demandChartType
+  );
+  const titleEl = document.getElementById("demand-card-title");
+  if (titleEl) {
+    titleEl.textContent = state.demandChartMode === "categories" ? "Top Hiring Categories" : "Top In-Demand Skills";
+  }
+  document.querySelectorAll("[data-demand-mode]").forEach((btn) => {
+    btn.classList.toggle("active", btn.getAttribute("data-demand-mode") === state.demandChartMode);
+  });
+  document.querySelectorAll("[data-chart-type]").forEach((btn) => {
+    btn.classList.toggle("active", btn.getAttribute("data-chart-type") === state.demandChartType);
+  });
+}
+
+function renderCurrentView() {
+  const searchTerm = (state.jobFilter.search || "").toLowerCase();
+  const filteredJobs = state.jobs.filter((j) => {
+    const skillNames = (j.skills || [])
+      .map((s) => (typeof s === "string" ? s : s?.name || ""))
+      .join(" ")
+      .toLowerCase();
+    const matchesSearch =
+      !searchTerm ||
+      String(j.title || "").toLowerCase().includes(searchTerm) ||
+      String(j.company || "").toLowerCase().includes(searchTerm) ||
+      String(j.job_category || "").toLowerCase().includes(searchTerm) ||
+      String(j.normalized_location || j.location || "").toLowerCase().includes(searchTerm) ||
+      skillNames.includes(searchTerm);
+    const srcFilter = state.jobFilter.source || "";
+    const matchesSource =
+      !srcFilter ||
+      j.source === srcFilter ||
+      (srcFilter.toLowerCase() === "telegram" &&
+        (String(j.source || "").startsWith("@") || String(j.source || "").toLowerCase().includes("telegram")));
+    return matchesSearch && matchesSource;
+  });
+
+  if (state.view === "dashboard") {
+    const chip = document.getElementById("last-scraped-chip");
+    if (chip) {
+      chip.textContent = state.stats?.last_scraped_at
+        ? `Last run: ${String(state.stats.last_scraped_at).slice(0, 16).replace("T", " ")} UTC`
+        : "Pipeline ready";
+    }
+    renderSourceStack(document.getElementById("topbar-source-stack"), state.stats);
+    renderTimelineCardOnly();
+    renderDemandCardOnly();
+    renderPipelineHealth(document.getElementById("health-body"), state.stats, state.rawData, setActiveView);
+  } else if (state.view === "ai") {
+    renderAiContextStats(state.stats, state.rawData);
+    renderChatMessages(document.getElementById("ai-messages"), state.chatDisplay);
+  } else if (state.view === "jobs") {
+    const dir = state.jobsSwipeDir;
+    state.jobsSwipeDir = "";
+    renderJobsView(
+      document.getElementById("view-jobs"),
+      filteredJobs,
+      state.stats,
+      state.jobFilter,
+      (nextFilter, swipeDir = "") => {
+        state.jobFilter = nextFilter;
+        state.jobsSwipeDir = swipeDir;
+        renderCurrentView();
+      },
+      dir,
+      handleToggleJob,
+      handleDeleteJob
+    );
+  } else if (state.view === "raw") {
+    const dir = state.rawSwipeDir;
+    state.rawSwipeDir = "";
+    renderRawQueueView(
+      document.getElementById("view-raw"),
+      state.rawData,
+      state.rawStatusFilter,
+      state.rawPage,
+      async (statusVal) => {
+        state.rawStatusFilter = statusVal;
+        state.rawPage = 1;
+        state.rawSwipeDir = "";
+        await refreshRawOnly();
+      },
+      (nextPage, swipeDir = "") => {
+        state.rawPage = nextPage;
+        state.rawSwipeDir = swipeDir;
+        renderCurrentView();
+      },
+      handleProcessPending,
+      dir
+    );
+  } else if (state.view === "sources") {
+    renderSourcesView(
+      document.getElementById("view-sources"),
+      state.stats,
+      state.sources,
+      handleQuickScrape,
+      state.sourcesStatusFilter,
+      (nextStatus) => {
+        state.sourcesStatusFilter = nextStatus;
+        renderCurrentView();
+      }
+    );
+  } else if (state.view === "users") {
+    renderUsersView(
+      document.getElementById("view-users"),
+      state.userData,
+      state.userRoleFilter,
+      async (nextRole) => {
+        state.userRoleFilter = nextRole;
+        try {
+          state.userData = await getAdminUsers({ role: nextRole });
+          renderCurrentView();
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      }
+    );
+  } else if (state.view === "catalog") {
+    const compState = state.catalogCompanyState;
+    renderCatalogView(
+      document.getElementById("view-catalog"),
+      state.skills,
+      state.companies,
+      state.catalogTab,
+      compState,
+      (tab) => {
+        state.catalogTab = tab;
+        renderCurrentView();
+      },
+      (nextCompState) => {
+        state.catalogCompanyState = nextCompState;
+        renderCurrentView();
+      },
+      handleAddSkill
+    );
+    state.catalogCompanyState = { ...state.catalogCompanyState, swipeDir: "" };
+  }
+}
+
+async function refreshRawOnly() {
+  try {
+    state.rawData = await getRawJobs({ status: state.rawStatusFilter, limit: 50 });
+    renderCurrentView();
+  } catch (err) {
+    if (err.status === 401) showLoginOverlay("Session expired. Please sign in again.");
+    else showToast(err.message, "error");
+  }
+}
+
+function isTypingInActivePanel() {
+  const active = document.activeElement;
+  if (!active || !active.matches("input, textarea, select")) return false;
+  return Boolean(active.closest(".view-panel"));
+}
+
+function computeDataSignature() {
+  const topJob = state.jobs[0];
+  const topRaw = state.rawData?.items?.[0];
+  return JSON.stringify({
+    jTotal: state.stats?.total_jobs || 0,
+    cTotal: state.stats?.total_candidates || 0,
+    sTotal: state.stats?.total_skills || 0,
+    lastRun: state.stats?.last_scraped_at || "",
+    bySrc: state.stats?.jobs_by_source || {},
+    topJobId: topJob?.id || 0,
+    topJobStatus: topJob?.status || "",
+    jobsLen: state.jobs.length,
+    rawCounts: state.rawData?.counts_by_status || {},
+    topRawId: topRaw?.id || 0,
+    sourcesLen: state.sources.length,
+    usersTotal: state.userData?.total || 0,
+    skillsLen: state.skills.length,
+    companiesLen: state.companies.length,
+  });
+}
+
+async function fetchAllActiveJobs(totalExpected = 100) {
+  const firstPage = await getJobs({ limit: 100, skip: 0 });
+  const items = Array.isArray(firstPage?.jobs) ? [...firstPage.jobs] : [];
+  const total = Math.min(500, Number(firstPage?.total || totalExpected || items.length));
+  if (items.length < 100 || total <= items.length) return items;
+
+  const extraCalls = [];
+  for (let skip = 100; skip < total; skip += 100) {
+    extraCalls.push(getJobs({ limit: 100, skip }).catch(() => ({ jobs: [] })));
+  }
+  const extraPages = await Promise.all(extraCalls);
+  for (const p of extraPages) {
+    if (Array.isArray(p?.jobs)) items.push(...p.jobs);
+  }
+  return items;
+}
+
+async function loadAllData({ silent = false } = {}) {
+  if (state.isLoading) return;
+  if (!getToken()) return;
+  state.isLoading = true;
+  if (!silent) setTopLoader(true);
+  if (!state.stats) renderDashboardSkeletons();
+  const refreshBtn = document.getElementById("refresh-btn");
+  if (refreshBtn && !silent) refreshBtn.classList.add("spinning");
+  try {
+    const [stats, rawRes, sources, userRes, skillsRes, companiesRes] = await Promise.all([
+      getAdminStats(),
+      getRawJobs({ status: state.rawStatusFilter, limit: 50 }),
+      getSources(),
+      getAdminUsers({ role: state.userRoleFilter }).catch(() => ({ total: 0, candidates: 0, admins: 0, items: [] })),
+      getSkills().catch(() => []),
+      getCompanies({ limit: 100 }).catch(() => []),
+    ]);
+    const allJobs = await fetchAllActiveJobs(stats?.total_jobs || 100);
+    state.stats = stats;
+    state.jobs = allJobs;
+    state.rawData = rawRes || { counts_by_status: {}, items: [] };
+    state.sources = Array.isArray(sources) ? sources : [];
+    state.userData = userRes || { total: 0, candidates: 0, admins: 0, items: [] };
+    state.skills = Array.isArray(skillsRes) ? skillsRes : [];
+    state.companies = Array.isArray(companiesRes) ? companiesRes : [];
+    state.lastLoadedAt = Date.now();
+
+    if (refreshBtn) {
+      const hhmmss = new Date(state.lastLoadedAt).toTimeString().slice(0, 8);
+      refreshBtn.title = `Live · synced at ${hhmmss} (auto-refresh every 10s) — click to refresh now`;
+    }
+
+    const nextSig = computeDataSignature();
+    const changed = nextSig !== state.lastDataSignature;
+    state.lastDataSignature = nextSig;
+
+    // Skip DOM rebuild on silent polls when nothing changed (zero flicker / scroll jump)
+    if ((!silent || changed) && (!silent || !isTypingInActivePanel())) {
+      const prevScrollY = window.scrollY;
+      renderCurrentView();
+      if (silent && prevScrollY > 0) {
+        window.scrollTo({ top: prevScrollY, behavior: "instant" });
+      }
+    }
+  } catch (err) {
+    if (err.status === 401) {
+      showLoginOverlay("Session expired. Please sign in again.");
+    } else if (!silent) {
+      showToast(`Failed to load dashboard: ${err.message}`, "error");
+    }
+  } finally {
+    state.isLoading = false;
+    if (!silent) setTopLoader(false);
+    if (refreshBtn) refreshBtn.classList.remove("spinning");
+  }
+}
+
+async function handleProcessPending() {
+  try {
+    const res = await processPendingRaw(200);
+    showToast(
+      `Processed: ${res.processed || 0} saved, ${res.duplicates || 0} dup, ${res.rejected || 0} rejected.`,
+      "success"
+    );
+    await loadAllData();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function handleQuickScrape(source = "all", dryRun = false) {
+  try {
+    showToast(`Running pipeline for ${source}…`);
+    const res = await triggerScrape(source, dryRun);
+    showToast(res.message || `Scrape completed (${res.new_jobs_added || 0} added).`, "success");
+    await loadAllData();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function handleToggleJob(job, nextActive) {
+  try {
+    const res = await toggleJobStatus(job.id, nextActive);
+    showToast(res.message || "Job status updated.", "success");
+    await loadAllData();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function handleDeleteJob(job) {
+  if (!window.confirm(`Delete "${job.title}" (#${job.id})? Linked raw posts remain preserved in Raw Queue.`)) {
+    return;
+  }
+  try {
+    const res = await deleteJob(job.id);
+    showToast(res.message || "Job listing deleted.", "success");
+    await loadAllData();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function handleAddSkill(name, category) {
+  try {
+    const created = await createAdminSkill(name, category);
+    showToast(`Added skill "${created.name}" (${created.category}).`, "success");
+    await loadAllData();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+let aiRobot = null;
+
+async function handleChatSend(messageText) {
+  const clean = (messageText || "").trim();
+  if (!clean) return;
+  const sendBtn = document.getElementById("ai-send-btn");
+  const input = document.getElementById("ai-chat-input");
+
+  state.chatDisplay.push({ role: "user", text: clean });
+  state.chatDisplay.push({ role: "ai", thinking: true });
+  aiRobot?.setThinking(true);
+  renderChatMessages(document.getElementById("ai-messages"), state.chatDisplay);
+  if (input) input.value = "";
+  if (sendBtn) sendBtn.disabled = true;
+
+  const selectedModel = document.getElementById("ai-model-select")?.value || null;
+  try {
+    const res = await sendChat(clean, state.chatHistory.slice(-6), selectedModel);
+    state.chatDisplay = state.chatDisplay.filter((m) => !m.thinking);
+    state.chatHistory.push({ role: "user", content: clean });
+    state.chatHistory.push({ role: "assistant", content: res.reply });
+    state.chatDisplay.push({
+      role: "ai",
+      text: res.reply,
+      meta: `${res.model || "assistant"} · ${res.source || "live"}`,
+    });
+    renderChatMessages(document.getElementById("ai-messages"), state.chatDisplay);
+  } catch (err) {
+    state.chatDisplay = state.chatDisplay.filter((m) => !m.thinking);
+    renderChatMessages(document.getElementById("ai-messages"), state.chatDisplay);
+    showToast(`AI chat failed: ${err.message}`, "error");
+  } finally {
+    aiRobot?.setThinking(false);
+    if (sendBtn) sendBtn.disabled = false;
+  }
+}
+
+function updateAdminHeader(user) {
+  const email = user?.email || "admin@jobmatch.com";
+  const label = email.split("@")[0] || "Admin";
+  const initials = label.slice(0, 2).toUpperCase();
+  const avatar = document.getElementById("admin-avatar");
+  const nameEl = document.getElementById("admin-name-label");
+  const emailEl = document.getElementById("admin-email-label");
+  const menuEmailEl = document.getElementById("admin-menu-email");
+  const menuEnvEl = document.getElementById("admin-menu-env");
+  const welcome = document.getElementById("ai-welcome-title");
+  if (avatar) avatar.textContent = initials;
+  if (nameEl) nameEl.textContent = label;
+  if (emailEl) emailEl.textContent = email;
+  if (menuEmailEl) menuEmailEl.textContent = email;
+  if (menuEnvEl) menuEnvEl.textContent = `Backend: ${getApiBase()}`;
+  if (welcome) welcome.textContent = `Welcome, ${label}`;
+}
+
+function bindEvents() {
+  const pwdInput = document.getElementById("login-password");
+  const togglePwdBtn = document.getElementById("toggle-password-btn");
+  if (togglePwdBtn && pwdInput) {
+    togglePwdBtn.addEventListener("click", () => {
+      pwdInput.type = pwdInput.type === "password" ? "text" : "password";
+    });
+  }
+
+  document.querySelectorAll("[data-env-url]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const url = btn.getAttribute("data-env-url") || "";
+      document.getElementById("api-base-input").value = url;
+      setApiBase(url);
+      syncEnvButtons(url);
+    });
+  });
+
+  const customUrlBtn = document.getElementById("toggle-custom-url-btn");
+  const customUrlWrap = document.getElementById("custom-url-wrap");
+  if (customUrlBtn && customUrlWrap) {
+    customUrlBtn.addEventListener("click", () => {
+      customUrlWrap.classList.toggle("hidden");
+      if (!customUrlWrap.classList.contains("hidden")) {
+        document.getElementById("api-base-input").focus();
+      }
+    });
+  }
+
+  document.getElementById("login-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const email = document.getElementById("login-email").value.trim();
+    const password = document.getElementById("login-password").value;
+    const baseInput = document.getElementById("api-base-input").value.trim();
+    const submitBtn = document.getElementById("login-submit");
+
+    setApiBase(baseInput);
+    submitBtn.disabled = true;
+    try {
+      const auth = await login(email, password);
+      const token = auth?.access_token || auth?.token;
+      if (!token) throw new Error("No access token returned.");
+      setToken(token);
+      const me = await getMe();
+      if (me?.role !== "admin") {
+        setToken("");
+        throw new Error("Admin privileges required. Standard candidate accounts cannot access this dashboard.");
+      }
+      state.user = me;
+      updateAdminHeader(me);
+      hideLoginOverlay();
+      await loadAllData();
+    } catch (err) {
+      showLoginOverlay(err.message);
+    } finally {
+      submitBtn.disabled = false;
+    }
+  });
+
+  document.querySelectorAll("[data-view]").forEach((el) => {
+    el.addEventListener("click", () => setActiveView(el.getAttribute("data-view")));
+  });
+
+  document.getElementById("quick-raw-btn").addEventListener("click", () => setActiveView("raw"));
+  const aiProcessBtn = document.getElementById("ai-process-pending-btn");
+  if (aiProcessBtn) aiProcessBtn.addEventListener("click", handleProcessPending);
+  const aiOpenScrapeBtn = document.getElementById("ai-open-scrape-btn");
+  if (aiOpenScrapeBtn) {
+    aiOpenScrapeBtn.addEventListener("click", () => {
+      document.getElementById("scrape-modal")?.classList.remove("hidden");
+    });
+  }
+  const aiClearBtn = document.getElementById("ai-clear-btn");
+  if (aiClearBtn) {
+    aiClearBtn.addEventListener("click", () => {
+      state.chatHistory = [];
+      state.chatDisplay = [];
+      renderChatMessages(document.getElementById("ai-messages"), state.chatDisplay);
+      const aiInput = document.getElementById("ai-chat-input");
+      if (aiInput) aiInput.focus();
+      showToast("Started a new AI conversation.");
+    });
+  }
+  document.getElementById("timeline-process-btn").addEventListener("click", handleProcessPending);
+  const timelineToggleBtn = document.getElementById("timeline-toggle-all-btn");
+  if (timelineToggleBtn) {
+    timelineToggleBtn.addEventListener("click", () => {
+      state.timelineShowAll = !state.timelineShowAll;
+      renderTimelineCardOnly();
+    });
+  }
+  document.querySelectorAll("[data-demand-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.demandChartMode = btn.getAttribute("data-demand-mode") || "skills";
+      renderDemandCardOnly();
+    });
+  });
+  document.querySelectorAll("[data-chart-type]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.demandChartType = btn.getAttribute("data-chart-type") || "bar";
+      renderDemandCardOnly();
+    });
+  });
+  document.getElementById("refresh-btn").addEventListener("click", () => {
+    loadAllData();
+    showToast("Refreshed live pipeline data.");
+  });
+
+  const performLogout = () => {
+    setToken("");
+    state.user = null;
+    state.lastDataSignature = "";
+    state.chatHistory = [];
+    state.chatDisplay = [];
+    state.jobFilter = { search: "", source: "", page: 1 };
+    const searchEl = document.getElementById("global-search");
+    if (searchEl) searchEl.value = "";
+    document.getElementById("admin-profile-menu")?.classList.add("hidden");
+    showLoginOverlay();
+  };
+
+  document.getElementById("logout-btn").addEventListener("click", performLogout);
+  document.getElementById("admin-menu-logout")?.addEventListener("click", performLogout);
+
+  const profileBtn = document.getElementById("admin-profile-btn");
+  const profileMenu = document.getElementById("admin-profile-menu");
+  if (profileBtn && profileMenu) {
+    profileBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const willOpen = profileMenu.classList.contains("hidden");
+      profileMenu.classList.toggle("hidden", !willOpen);
+      profileBtn.setAttribute("aria-expanded", String(willOpen));
+    });
+    document.addEventListener("click", (e) => {
+      if (!profileMenu.classList.contains("hidden") && !e.target.closest(".admin-profile-wrap")) {
+        profileMenu.classList.add("hidden");
+        profileBtn.setAttribute("aria-expanded", "false");
+      }
+    });
+  }
+
+  const searchInput = document.getElementById("global-search");
+  const searchClearBtn = document.getElementById("global-search-clear");
+  const searchDropdown = document.getElementById("global-search-dropdown");
+  let searchDebounce = null;
+
+  const highlightMatch = (text, query) => {
+    const safe = escapeHtml(text || "");
+    if (!query) return safe;
+    const escapedQ = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return safe.replace(new RegExp(`(${escapedQ})`, "ig"), "<mark>$1</mark>");
+  };
+
+  const closeSearchDropdown = () => {
+    if (searchDropdown) searchDropdown.classList.add("hidden");
+  };
+
+  const renderSearchDropdown = (rawQuery) => {
+    if (!searchDropdown) return;
+    const q = (rawQuery || "").trim();
+    if (!q) {
+      closeSearchDropdown();
+      return;
+    }
+    const needle = q.toLowerCase();
+
+    const matchedJobs = state.jobs.filter((j) => {
+      const skillNames = (j.skills || [])
+        .map((s) => (typeof s === "string" ? s : s?.name || ""))
+        .join(" ")
+        .toLowerCase();
+      return (
+        String(j.title || "").toLowerCase().includes(needle) ||
+        String(j.company || "").toLowerCase().includes(needle) ||
+        String(j.job_category || "").toLowerCase().includes(needle) ||
+        String(j.normalized_location || j.location || "").toLowerCase().includes(needle) ||
+        String(j.source || "").toLowerCase().includes(needle) ||
+        skillNames.includes(needle)
+      );
+    });
+
+    const matchedSkills = state.skills
+      .filter((s) => String(s?.name || "").toLowerCase().includes(needle))
+      .slice(0, 6);
+
+    const matchedCompanies = state.companies
+      .filter((c) => String(c?.name || "").toLowerCase().includes(needle))
+      .slice(0, 5);
+
+    if (!matchedJobs.length && !matchedSkills.length && !matchedCompanies.length) {
+      searchDropdown.innerHTML = `<div class="search-dd-empty">No matching jobs, skills, or companies for "<strong>${escapeHtml(q)}</strong>"</div>`;
+      searchDropdown.classList.remove("hidden");
+      return;
+    }
+
+    let html = `
+      <div class="search-dd-header">
+        <span><strong>${matchedJobs.length}</strong> matching job${matchedJobs.length === 1 ? "" : "s"}</span>
+        <span>Enter to view all</span>
+      </div>
+    `;
+
+    if (matchedJobs.length) {
+      html += `<div class="search-dd-group-title">Job Listings</div>`;
+      html += matchedJobs
+        .slice(0, 5)
+        .map(
+          (j) => `
+            <button type="button" class="search-dd-item" data-search-pick-job="${escapeHtml(j.title || "")}">
+              <span class="search-dd-main">
+                <span class="search-dd-title">${highlightMatch(j.title || "Untitled Job", q)}</span>
+                <span class="search-dd-sub">${escapeHtml(j.company || "Cambodia Hiring Org")} · ${escapeHtml(j.normalized_location || j.location || "Cambodia")}</span>
+              </span>
+              <span class="search-dd-pill">${escapeHtml(j.source || "Source")}</span>
+            </button>
+          `
+        )
+        .join("");
+    }
+
+    if (matchedSkills.length) {
+      html += `<div class="search-dd-group-title">Skills</div><div class="search-dd-chips">`;
+      html += matchedSkills
+        .map(
+          (s) =>
+            `<button type="button" class="search-dd-chip" data-search-pick-term="${escapeHtml(s.name)}">${highlightMatch(s.name, q)}</button>`
+        )
+        .join("");
+      html += `</div>`;
+    }
+
+    if (matchedCompanies.length) {
+      html += `<div class="search-dd-group-title">Companies</div><div class="search-dd-chips">`;
+      html += matchedCompanies
+        .map(
+          (c) =>
+            `<button type="button" class="search-dd-chip" data-search-pick-term="${escapeHtml(c.name)}">${highlightMatch(c.name, q)}</button>`
+        )
+        .join("");
+      html += `</div>`;
+    }
+
+    if (matchedJobs.length > 0) {
+      html += `<button type="button" class="search-dd-footer" id="search-dd-view-all">View all ${matchedJobs.length} matching jobs in Job Listings →</button>`;
+    }
+
+    searchDropdown.innerHTML = html;
+    searchDropdown.classList.remove("hidden");
+
+    const applySearchAndOpenJobs = (term) => {
+      state.jobFilter.search = term;
+      state.jobFilter.source = "";
+      state.jobFilter.page = 1;
+      if (searchInput) searchInput.value = term;
+      if (searchClearBtn) searchClearBtn.classList.toggle("hidden", !term);
+      closeSearchDropdown();
+      setActiveView("jobs");
+    };
+
+    searchDropdown.querySelectorAll("[data-search-pick-job]").forEach((btn) => {
+      btn.addEventListener("click", () => applySearchAndOpenJobs(btn.getAttribute("data-search-pick-job") || q));
+    });
+    searchDropdown.querySelectorAll("[data-search-pick-term]").forEach((btn) => {
+      btn.addEventListener("click", () => applySearchAndOpenJobs(btn.getAttribute("data-search-pick-term") || q));
+    });
+    document.getElementById("search-dd-view-all")?.addEventListener("click", () => applySearchAndOpenJobs(q));
+  };
+
+  if (searchInput) {
+    searchInput.addEventListener("input", (e) => {
+      const val = e.target.value.trim();
+      state.jobFilter.search = val;
+      state.jobFilter.page = 1;
+      if (searchClearBtn) searchClearBtn.classList.toggle("hidden", !val);
+      clearTimeout(searchDebounce);
+      searchDebounce = setTimeout(() => {
+        if (state.view === "jobs") {
+          renderCurrentView();
+        }
+        renderSearchDropdown(val);
+      }, 110);
+    });
+
+    searchInput.addEventListener("focus", () => {
+      if (searchInput.value.trim()) renderSearchDropdown(searchInput.value.trim());
+    });
+
+    searchInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        const val = searchInput.value.trim();
+        state.jobFilter.search = val;
+        state.jobFilter.page = 1;
+        closeSearchDropdown();
+        if (val) setActiveView("jobs");
+      } else if (e.key === "Escape") {
+        if (searchDropdown && !searchDropdown.classList.contains("hidden")) {
+          closeSearchDropdown();
+        } else if (searchInput.value) {
+          searchInput.value = "";
+          state.jobFilter.search = "";
+          state.jobFilter.page = 1;
+          if (searchClearBtn) searchClearBtn.classList.add("hidden");
+          if (state.view === "jobs") renderCurrentView();
+        }
+      }
+    });
+  }
+
+  if (searchClearBtn && searchInput) {
+    searchClearBtn.addEventListener("click", () => {
+      searchInput.value = "";
+      state.jobFilter.search = "";
+      state.jobFilter.page = 1;
+      searchClearBtn.classList.add("hidden");
+      closeSearchDropdown();
+      if (state.view === "jobs") renderCurrentView();
+      searchInput.focus();
+    });
+  }
+
+  document.addEventListener("click", (e) => {
+    if (searchDropdown && !searchDropdown.classList.contains("hidden") && !e.target.closest(".search-wrap")) {
+      closeSearchDropdown();
+    }
+  });
+
+  const modal = document.getElementById("scrape-modal");
+  const closeModal = () => modal.classList.add("hidden");
+  document.getElementById("open-scrape-btn").addEventListener("click", () => modal.classList.remove("hidden"));
+  document.getElementById("close-scrape-btn").addEventListener("click", closeModal);
+  const closeX = document.getElementById("close-scrape-x");
+  if (closeX) closeX.addEventListener("click", closeModal);
+  modal.addEventListener("click", (e) => {
+    if (e.target === modal) closeModal();
+  });
+  document.querySelectorAll("[data-pick-source]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const val = btn.getAttribute("data-pick-source") || "all";
+      document.getElementById("scrape-source").value = val;
+      document.querySelectorAll("[data-pick-source]").forEach((b) => b.classList.toggle("active", b === btn));
+      const customEl = document.getElementById("scrape-custom-target");
+      if (customEl) customEl.value = "";
+    });
+  });
+  document.getElementById("scrape-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const customTarget = (document.getElementById("scrape-custom-target")?.value || "").trim();
+    const src = customTarget || document.getElementById("scrape-source").value;
+    const dryRun = document.getElementById("scrape-dry-run").checked;
+    closeModal();
+    const customInput = document.getElementById("scrape-custom-target");
+    if (customInput) customInput.value = "";
+    await handleQuickScrape(src, dryRun);
+  });
+
+  document.querySelectorAll("[data-prompt]").forEach((btn) => {
+    btn.addEventListener("click", () => handleChatSend(btn.getAttribute("data-prompt")));
+  });
+
+  const aiInput = document.getElementById("ai-chat-input");
+  const aiCount = document.getElementById("ai-char-count");
+  if (aiInput && aiCount) {
+    aiInput.addEventListener("input", () => {
+      aiCount.textContent = `${aiInput.value.length}/300`;
+    });
+  }
+
+  document.getElementById("ai-chat-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    handleChatSend(document.getElementById("ai-chat-input").value);
+    if (aiCount) aiCount.textContent = "0/300";
+  });
+
+  // Keyboard shortcuts: Cmd/Ctrl+K to search, ArrowLeft/ArrowRight page swipe
+  document.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      if (state.user) {
+        const s = document.getElementById("global-search");
+        if (s) {
+          s.focus();
+          s.select();
+        }
+      }
+      return;
+    }
+    if (e.target.closest("input, textarea, select")) return;
+    if (!state.user) return;
+    if (e.key === "ArrowRight") {
+      if (state.view === "jobs") document.getElementById("jobs-next-btn")?.click();
+      else if (state.view === "raw") document.getElementById("raw-next-btn")?.click();
+    } else if (e.key === "ArrowLeft") {
+      if (state.view === "jobs") document.getElementById("jobs-prev-btn")?.click();
+      else if (state.view === "raw") document.getElementById("raw-prev-btn")?.click();
+    }
+  });
+}
+
+async function boot() {
+  bindEvents();
+  aiRobot = createAiRobotController([
+    { el: "ai-hero-robot", size: 96, showDots: true },
+    { el: "ai-mini-robot", size: 36, showDots: false },
+  ]);
+  if (!getToken()) {
+    showLoginOverlay();
+    return;
+  }
+  try {
+    const me = await getMe();
+    if (me?.role !== "admin") {
+      setToken("");
+      showLoginOverlay("Admin privileges required.");
+      return;
+    }
+    state.user = me;
+    updateAdminHeader(me);
+    hideLoginOverlay();
+    await loadAllData();
+  } catch {
+    showLoginOverlay();
+  }
+}
+
+boot();
+
+// Automatic live refresh across all pages:
+// 1. Every 15s while signed in and tab is visible
+setInterval(() => {
+  if (state.user && getToken() && document.visibilityState === "visible") {
+    loadAllData({ silent: true });
+  }
+}, AUTO_REFRESH_INTERVAL_MS);
+
+// 2. Immediately when returning to the browser tab or window
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && state.user && getToken()) {
+    loadAllData({ silent: true });
+  }
+});
+
+window.addEventListener("focus", () => {
+  if (state.user && getToken() && Date.now() - state.lastLoadedAt > 3000) {
+    loadAllData({ silent: true });
+  }
+});

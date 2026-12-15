@@ -81,6 +81,10 @@ _UPLOADS_DIR = Path(__file__).resolve().parent / "uploads"
 (_UPLOADS_DIR / "avatars").mkdir(parents=True, exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=str(_UPLOADS_DIR)), name="uploads")
 
+_ADMIN_UI_DIR = Path(__file__).resolve().parent / "admin_ui"
+if _ADMIN_UI_DIR.is_dir():
+    app.mount("/admin", StaticFiles(directory=str(_ADMIN_UI_DIR), html=True), name="admin_ui")
+
 @app.get(f"{settings.API_V1_STR}/health", tags=["System"])
 @app.get("/health", tags=["System"])
 def health_check():

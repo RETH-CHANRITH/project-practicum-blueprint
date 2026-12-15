@@ -1,0 +1,142 @@
+"""
+API contract tests for Admin Management Endpoints (EP-31 – EP-34).
+"""
+
+from __future__ import annotations
+
+from app.core.security import create_access_token
+from app.models.models import JobListing, Profile, ProfileSkill, RawScrapedJob, Skill, User
+
+
+def _headers(user: User) -> dict:
+    token = create_access_token(user.id)
+    return {"Authorization": f"Bearer {token}"}
+
+
+def _seed_admin_and_candidate(test_db):
+    admin = User(email="adm_mgmt@example.com", password_hash="hashed_pw", role="admin")
+    cand = User(email="cand_mgmt@example.com", password_hash="secret_hash", role="user")
+    skill = Skill(name="Flutter", category="Mobile")
+    test_db.add_all([admin, cand, skill])
+    test_db.flush()
+
+    prof = Profile(
+        user_id=cand.id,
+        full_name="Dara Test",
+        preferred_role="Mobile Developer",
+        preferred_location="Phnom Penh",
+        experience_level="entry",
+    )
+    test_db.add(prof)
+    test_db.flush()
+    test_db.add(ProfileSkill(profile_id=prof.id, skill_id=skill.id))
+    test_db.commit()
+    return admin, cand, skill
+
+
+def test_ep31_toggle_job_status(test_client, test_db):
+    client = test_client
+    admin, cand, _ = _seed_admin_and_candidate(test_db)
+    job = JobListing(
+        title="Backend Engineer",
+        company="Tech KH",
+        location="Phnom Penh",
+        description="Build FastAPI services.",
+        source="Jobify",
+        source_url="https://jobify.works/jobs/adm-31",
+        dedup_hash="adm-31-hash",
+        is_active=True,
+        status="active",
+    )
+    test_db.add(job)
+    test_db.commit()
+
+    # Non-admin blocked
+    assert client.patch(f"/api/v1/admin/jobs/{job.id}/status", json={"is_active": False}, headers=_headers(cand)).status_code == 403
+    # Missing job
+    assert client.patch("/api/v1/admin/jobs/999999/status", json={"is_active": False}, headers=_headers(admin)).status_code == 404
+    # Deactivate
+    r1 = client.patch(f"/api/v1/admin/jobs/{job.id}/status", json={"is_active": False}, headers=_headers(admin))
+    assert r1.status_code == 200
+    assert r1.json()["is_active"] is False
+    assert r1.json()["status"] == "closed"
+    # Reactivate
+    r2 = client.patch(f"/api/v1/admin/jobs/{job.id}/status", json={"is_active": True}, headers=_headers(admin))
+    assert r2.status_code == 200
+    assert r2.json()["is_active"] is True
+    assert r2.json()["status"] == "active"
+
+
+def test_ep32_delete_job_unlinks_raw_rows(test_client, test_db):
+    client = test_client
+    admin, cand, _ = _seed_admin_and_candidate(test_db)
+    job = JobListing(
+        title="Temporary Role",
+        company="Temp Co",
+        location="Phnom Penh",
+        description="Role to delete.",
+        source="CamHR",
+        source_url="https://www.camhr.com/a/job/adm-32",
+        dedup_hash="adm-32-hash",
+        is_active=True,
+    )
+    test_db.add(job)
+    test_db.flush()
+    raw = RawScrapedJob(
+        source_platform="camhr",
+        source_name="CamHR",
+        external_id="adm-32-raw",
+        source_url="https://www.camhr.com/a/job/adm-32",
+        raw_text="Temporary Role",
+        raw_payload={},
+        content_hash="adm-32-raw-hash",
+        processing_status="processed",
+        processed_job_id=job.id,
+    )
+    test_db.add(raw)
+    test_db.commit()
+
+    assert client.delete(f"/api/v1/admin/jobs/{job.id}", headers=_headers(cand)).status_code == 403
+    assert client.delete("/api/v1/admin/jobs/999999", headers=_headers(admin)).status_code == 404
+
+    res = client.delete(f"/api/v1/admin/jobs/{job.id}", headers=_headers(admin))
+    assert res.status_code == 200
+    assert res.json()["deleted"] is True
+
+    test_db.refresh(raw)
+    assert raw.processed_job_id is None
+    assert test_db.query(JobListing).filter(JobListing.id == job.id).first() is None
+
+
+def test_ep33_list_admin_users_without_password_hash(test_client, test_db):
+    client = test_client
+    admin, cand, _ = _seed_admin_and_candidate(test_db)
+    assert client.get("/api/v1/admin/users", headers=_headers(cand)).status_code == 403
+
+    res = client.get("/api/v1/admin/users", headers=_headers(admin))
+    assert res.status_code == 200
+    body = res.json()
+    assert body["total"] == 2
+    assert body["candidates"] == 1
+    assert body["admins"] == 1
+    assert "password_hash" not in res.text
+    assert "secret_hash" not in res.text
+
+    dara = next(u for u in body["items"] if u["email"] == "cand_mgmt@example.com")
+    assert dara["full_name"] == "Dara Test"
+    assert dara["skills"] == ["Flutter"]
+
+
+def test_ep34_create_admin_skill_and_reject_duplicate(test_client, test_db):
+    client = test_client
+    admin, cand, _ = _seed_admin_and_candidate(test_db)
+    assert client.post("/api/v1/admin/skills", json={"name": "FastAPI", "category": "Backend"}, headers=_headers(cand)).status_code == 403
+
+    r1 = client.post("/api/v1/admin/skills", json={"name": "FastAPI", "category": "Backend"}, headers=_headers(admin))
+    assert r1.status_code == 201
+    assert r1.json()["name"] == "FastAPI"
+    assert r1.json()["category"] == "Backend"
+
+    # Case-insensitive duplicate rejected
+    r2 = client.post("/api/v1/admin/skills", json={"name": "fastapi", "category": "Backend"}, headers=_headers(admin))
+    assert r2.status_code == 409
