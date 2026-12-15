@@ -160,7 +160,7 @@ function showToast(message, kind = "info", { actionLabel = "", onAction = null, 
   timer = setTimeout(() => el.remove(), actionLabel ? Math.max(durationMs, 7500) : durationMs);
 }
 
-const RENDER_API_URL = "https://jobmatch-api-dasu.onrender.com";
+const RENDER_API_URL = "https://jobmatchcambodia.app";
 
 function syncEnvButtons(activeUrl) {
   document.querySelectorAll("[data-env-url]").forEach((btn) => {

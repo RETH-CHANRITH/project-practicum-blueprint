@@ -471,10 +471,54 @@ html[data-theme="dark"] .job-cat-pill {
 html[data-theme="dark"] input,
 html[data-theme="dark"] select,
 html[data-theme="dark"] textarea {
-  color: var(--text-primary);
+  color: #f8fafc;
+  caret-color: #60a5fa;
 }
-html[data-theme="dark"] .input-wrap,
-html[data-theme="dark"] .catalog-add-form input,
+html[data-theme="dark"] input::placeholder,
+html[data-theme="dark"] textarea::placeholder {
+  color: #64748b;
+  opacity: 1;
+}
+html[data-theme="dark"] .field .input-wrap input,
+html[data-theme="dark"] .input-wrap input,
+html[data-theme="dark"] .field input,
+html[data-theme="dark"] .field select,
+html[data-theme="dark"] .field textarea,
+html[data-theme="dark"] .catalog-add-form input {
+  background: #0f172a;
+  border-color: rgba(148, 163, 184, 0.24);
+  color: #f8fafc;
+}
+html[data-theme="dark"] .field .input-wrap input:focus,
+html[data-theme="dark"] .input-wrap input:focus,
+html[data-theme="dark"] .field input:focus,
+html[data-theme="dark"] .field select:focus,
+html[data-theme="dark"] .field textarea:focus {
+  background: #131f38;
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3.5px rgba(59, 130, 246, 0.22);
+}
+html[data-theme="dark"] input:-webkit-autofill,
+html[data-theme="dark"] input:-webkit-autofill:hover,
+html[data-theme="dark"] input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px #0f172a inset !important;
+  -webkit-text-fill-color: #f8fafc !important;
+  caret-color: #60a5fa;
+  transition: background-color 9999s ease-in-out 0s;
+}
+html[data-theme="dark"] .input-icon {
+  color: #94a3b8;
+}
+html[data-theme="dark"] .input-eye-btn {
+  color: #94a3b8;
+}
+html[data-theme="dark"] .input-eye-btn:hover {
+  background: rgba(148, 163, 184, 0.16);
+  color: #f8fafc;
+}
+html[data-theme="dark"] .input-wrap {
+  background: transparent;
+}
 html[data-theme="dark"] .stage-stepper,
 html[data-theme="dark"] .toggle-row,
 html[data-theme="dark"] .source-pick-chip:not(.active),
