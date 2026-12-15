@@ -141,6 +141,14 @@ def test_ep34_create_admin_skill_and_reject_duplicate(test_client, test_db):
     r2 = client.post("/api/v1/admin/skills", json={"name": "fastapi", "category": "Backend"}, headers=_headers(admin))
     assert r2.status_code == 409
 
+    # EP-37 DELETE skill: candidate forbidden, admin succeeds, second delete returns 404
+    skill_id = r1.json()["id"]
+    assert client.delete(f"/api/v1/admin/skills/{skill_id}", headers=_headers(cand)).status_code == 403
+    r_del = client.delete(f"/api/v1/admin/skills/{skill_id}", headers=_headers(admin))
+    assert r_del.status_code == 200
+    assert r_del.json()["deleted"] is True
+    assert client.delete(f"/api/v1/admin/skills/{skill_id}", headers=_headers(admin)).status_code == 404
+
 
 def test_admin_chat_returns_real_live_pipeline_counts(test_client, test_db):
     client = test_client
@@ -210,5 +218,18 @@ def test_ep35_ep36_auto_scraper_schedule(test_client, test_db, tmp_path, monkeyp
     assert client.put("/api/v1/admin/scraper-schedule", json={"interval_minutes": 1}, headers=_headers(admin)).status_code == 422
     assert client.put("/api/v1/admin/scraper-schedule", json={"selected_sources": []}, headers=_headers(admin)).status_code == 422
 
-    # Cleanly pause after test so background daemon doesn't fire
+    # Custom Telegram channel & website auto-register with real logos and appear in EP-35
+    tg_entry = auto_scraper_scheduler.register_custom_source("https://t.me/khmerdevjobs")
+    web_entry = auto_scraper_scheduler.register_custom_source("https://careers.example.com/jobs")
+    assert tg_entry["logo_url"] == "assets/telegram.svg"
+    assert "google.com/s2/favicons?domain=careers.example.com" in web_entry["logo_url"]
+    r_after = client.get("/api/v1/admin/scraper-schedule", headers=_headers(admin))
+    assert r_after.status_code == 200
+    avail_keys = {s["key"] for s in r_after.json()["available_sources"]}
+    assert "@khmerdevjobs" in avail_keys
+    assert "https://careers.example.com/jobs" in avail_keys
+    assert "@khmerdevjobs" in r_after.json()["selected_sources"]
+
+    # Cleanly pause & reset custom sources after test
+    auto_scraper_scheduler._config["custom_sources"] = []
     auto_scraper_scheduler.update_schedule(enabled=False)

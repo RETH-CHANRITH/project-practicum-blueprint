@@ -145,6 +145,7 @@ def trigger_scrape(
         )
 
     result = run_scrape(db, src_clean, process_immediately=request.process_immediately)
+    auto_scraper_scheduler.register_custom_source(src_clean)
     conn, proc = result["connect"], result["process"]
     errors = [f"{r['source']}: {r['error']}" for r in conn.get("sources", []) if r.get("error")]
     summary_msg = (
@@ -373,6 +374,31 @@ def create_admin_skill(
     db.commit()
     db.refresh(skill)
     return skill
+
+
+@router.delete("/skills/{skill_id}", response_model=AdminJobActionResponse, status_code=status.HTTP_200_OK)
+def delete_admin_skill(
+    skill_id: int,
+    admin: User = Depends(get_current_admin_user),
+    db: Session = Depends(get_db),
+):
+    """EP-37: Permanently delete a normalized Skill tag after unlinking job_skills & profile_skills."""
+    skill = db.query(Skill).filter(Skill.id == skill_id).first()
+    if not skill:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"error": {"code": "NOT_FOUND", "message": f"Skill with ID {skill_id} not found", "details": []}},
+        )
+    skill_name = skill.name
+    db.query(JobSkill).filter(JobSkill.skill_id == skill_id).delete(synchronize_session=False)
+    db.query(ProfileSkill).filter(ProfileSkill.skill_id == skill_id).delete(synchronize_session=False)
+    db.delete(skill)
+    db.commit()
+    return AdminJobActionResponse(
+        id=skill_id,
+        deleted=True,
+        message=f"Skill '{skill_name}' deleted",
+    )
 
 
 @router.get("/scraper-schedule", response_model=ScraperScheduleResponse, status_code=status.HTTP_200_OK)

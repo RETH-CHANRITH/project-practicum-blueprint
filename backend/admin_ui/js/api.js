@@ -169,6 +169,12 @@ export function createAdminSkill(name, category = "General") {
   });
 }
 
+export function deleteAdminSkill(skillId) {
+  return apiFetch(`/admin/skills/${encodeURIComponent(skillId)}`, {
+    method: "DELETE",
+  });
+}
+
 export function getCompanies(params = {}) {
   const qs = new URLSearchParams();
   if (params.limit != null) qs.set("limit", String(params.limit));

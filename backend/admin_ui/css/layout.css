@@ -20,19 +20,20 @@
   box-shadow: 0 28px 70px rgba(15, 23, 42, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   display: grid;
   grid-template-columns: 88px minmax(0, 1fr);
-  overflow: hidden;
+  overflow: clip;
 }
 
-/* Floating Left Icon Rail */
+/* Floating Left Icon Rail (always pinned on scroll) */
 .icon-rail {
   position: sticky;
   top: 14px;
-  align-self: stretch;
-  height: auto;
+  align-self: start;
+  height: calc(100vh - 48px);
   max-height: calc(100vh - 48px);
-  z-index: 10;
+  z-index: 40;
   background: var(--bg-rail);
   backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   border: 1px solid rgba(255, 255, 255, 0.92);
   border-radius: 22px;
   margin: 14px 0 14px 14px;
@@ -104,21 +105,23 @@
   min-width: 0;
 }
 
-/* Floating Glass Top Pill Bar */
+/* Floating Glass Top Pill Bar (always pinned on scroll) */
 .topbar {
-  position: relative;
+  position: sticky;
+  top: 14px;
   z-index: 120;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   flex-wrap: nowrap;
-  background: rgba(255, 255, 255, 0.78);
+  background: rgba(255, 255, 255, 0.86);
   backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   border: 1px solid rgba(255, 255, 255, 0.92);
   border-radius: 20px;
   padding: 8px 10px;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.04);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
 }
 
 .topbar-left,

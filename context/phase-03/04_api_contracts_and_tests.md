@@ -910,6 +910,16 @@ Admin-only endpoint to enable/pause the live Auto Scraper, change cadence (`inte
 
 ---
 
+### EP-37 — DELETE /api/v1/admin/skills/{skill_id}
+
+Admin-only endpoint to permanently remove a normalized `Skill` tag from the master taxonomy after cleanly unlinking `job_skills` and `profile_skills`.
+
+- **Auth:** Required (`role == "admin"`)
+- **Response `200 OK`:** `{ "id": 53, "deleted": true, "message": "Skill 'FastAPI' deleted" }`
+- **Errors:** `401 UNAUTHORIZED`, `403 FORBIDDEN`, `404 NOT_FOUND`
+
+---
+
 ## 4. Test Collection
 
 The API test collection is exported as a standard Postman/Bruno collection located at:
@@ -950,3 +960,4 @@ The API test collection is exported as a standard Postman/Bruno collection locat
 | EP-34 | EP-34 Create Normalized Skill  | status 201 for admin; status 409 on duplicate skill; status 403 for candidate |
 | EP-35 | EP-35 Get Auto Scraper Schedule | status 200 for admin with `enabled`/`interval_minutes`/`selected_sources`/`run_history`; status 403 for candidate |
 | EP-36 | EP-36 Update Auto Scraper Schedule | status 200 for admin updating `enabled`/`interval_minutes`/`selected_sources`; status 422 on invalid interval; status 403 for candidate |
+| EP-37 | EP-37 Delete Normalized Skill | status 200 for admin with `deleted: true`; status 404 on missing skill; status 403 for candidate |

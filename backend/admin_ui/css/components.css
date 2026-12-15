@@ -3951,6 +3951,9 @@
 
 .detail-main-col,
 .detail-side-col {
+  position: sticky;
+  top: 86px;
+  align-self: start;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -4748,8 +4751,76 @@
 .sched-history-left {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
+}
+
+.sched-hist-logo-stack {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.sched-hist-logo {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.sched-hist-logo + .sched-hist-logo {
+  margin-left: -6px;
+}
+
+.sched-hist-logo img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
+.sched-hist-more {
+  margin-left: 4px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--text-muted);
+}
+
+.skill-pill-removable {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-right: 5px;
+}
+
+.skill-pill-del-btn {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: currentColor;
+  opacity: 0.55;
+  font-size: 13px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: opacity 0.14s ease, background-color 0.14s ease, color 0.14s ease, transform 0.14s ease;
+}
+
+.skill-pill-del-btn:hover {
+  opacity: 1;
+  background: rgba(239, 68, 68, 0.16);
+  color: #dc2626;
+  transform: scale(1.1);
 }
 
 .sched-trig-pill {
@@ -4966,6 +5037,9 @@
 @media (max-width: 960px) {
   .detail-grid {
     grid-template-columns: 1fr;
+  }
+  .detail-side-col {
+    position: static;
   }
 }
 

@@ -28,6 +28,68 @@ const SOURCE_LOGOS = {
   web: "https://www.google.com/s2/favicons?domain=google.com&sz=128",
 };
 
+const SOURCE_LABELS = {
+  telegram: "Telegram",
+  bongthom: "BongThom",
+  camhr: "CamHR",
+  jobnet: "JobNet Cambodia",
+  jobify: "Jobify",
+  reliefweb: "ReliefWeb",
+  linkedin: "LinkedIn",
+  web: "Custom Web",
+  all: "All Sources",
+};
+
+function resolveSourceLogo(rawSrc) {
+  const s = String(rawSrc || "").trim();
+  const low = s.toLowerCase();
+  if (SOURCE_LOGOS[low]) return SOURCE_LOGOS[low];
+  if (low.startsWith("@") || low.includes("t.me/") || low.includes("telegram")) return "assets/telegram.svg";
+  if (low.includes("bongthom")) return SOURCE_LOGOS.bongthom;
+  if (low.includes("camhr")) return SOURCE_LOGOS.camhr;
+  if (low.includes("jobnet")) return SOURCE_LOGOS.jobnet;
+  if (low.includes("jobify")) return SOURCE_LOGOS.jobify;
+  if (low.includes("reliefweb")) return SOURCE_LOGOS.reliefweb;
+  if (low.includes("linkedin")) return SOURCE_LOGOS.linkedin;
+  if (low.startsWith("http://") || low.startsWith("https://")) {
+    try {
+      const host = new URL(s).hostname.replace(/^www\./, "");
+      if (host) return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=128`;
+    } catch {
+      // ignore invalid URL
+    }
+  }
+  return "assets/favicon_circle.png";
+}
+
+function prettySourceName(rawSrc) {
+  const s = String(rawSrc || "").trim();
+  const low = s.toLowerCase();
+  if (SOURCE_LABELS[low]) return SOURCE_LABELS[low];
+  if (low.startsWith("http://") || low.startsWith("https://")) {
+    try {
+      return new URL(s).hostname.replace(/^www\./, "") || s;
+    } catch {
+      return s;
+    }
+  }
+  return s || "All Sources";
+}
+
+function renderHistoryLogos(sources = []) {
+  const list = Array.isArray(sources) && sources.length ? sources : ["all"];
+  const shown = list.slice(0, 3);
+  const logos = shown
+    .map((src) => {
+      const url = resolveSourceLogo(src);
+      const abbr = prettySourceName(src).replace(/^@/, "").slice(0, 2).toUpperCase();
+      return `<span class="sched-hist-logo"><img src="${escapeHtml(url)}" alt="${escapeHtml(prettySourceName(src))}" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex';" /><span class="sched-src-fb" style="display:none;">${escapeHtml(abbr)}</span></span>`;
+    })
+    .join("");
+  const extra = list.length > 3 ? `<span class="sched-hist-more">+${list.length - 3}</span>` : "";
+  return `<span class="sched-hist-logo-stack">${logos}${extra}</span>`;
+}
+
 let countdownIntervalId = null;
 
 export function stopScheduleCountdown() {
@@ -130,8 +192,8 @@ export function renderScheduleView(
   const sourceCardsHtml = availableSources
     .map((src) => {
       const checked = selectedSet.has(src.key);
-      const logo = SOURCE_LOGOS[src.key] || "";
-      const abbr = src.label.slice(0, 2).toUpperCase();
+      const logo = src.logo_url || SOURCE_LOGOS[src.key] || "";
+      const abbr = src.label.replace(/^@/, "").slice(0, 2).toUpperCase();
       return `
         <button type="button" class="sched-src-card ${checked ? "selected" : ""}" data-sched-source="${escapeHtml(src.key)}" aria-pressed="${checked ? "true" : "false"}">
           <span class="sched-src-logo">
@@ -159,15 +221,18 @@ export function renderScheduleView(
           const st = String(item.status || "success").toLowerCase();
           const badgeCls = st === "success" ? "active" : st === "partial" ? "pending" : "failed";
           const trigCls = item.trigger === "auto" ? "auto" : "manual";
-          const srcLabel = (item.sources || []).length > 3
-            ? `${item.sources.length} sources`
-            : (item.sources || []).join(", ") || "all";
+          const srcList = Array.isArray(item.sources) && item.sources.length ? item.sources : ["all"];
+          const srcLabel =
+            srcList.length > 2
+              ? `${srcList.length} sources`
+              : srcList.map(prettySourceName).join(", ");
           return `
             <div class="sched-history-row">
               <div class="sched-history-top">
                 <div class="sched-history-left">
-                  <span class="sched-trig-pill ${trigCls}">${item.trigger === "auto" ? "Auto" : "Manual"}</span>
+                  ${renderHistoryLogos(srcList)}
                   <strong class="sched-history-src">${escapeHtml(srcLabel)}</strong>
+                  <span class="sched-trig-pill ${trigCls}">${item.trigger === "auto" ? "Auto" : "Manual"}</span>
                 </div>
                 <span class="status-badge ${badgeCls}">${escapeHtml(st)}</span>
               </div>

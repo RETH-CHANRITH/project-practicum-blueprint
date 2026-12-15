@@ -4,6 +4,7 @@
 
 import {
   createAdminSkill,
+  deleteAdminSkill,
   deleteJob,
   escapeHtml,
   getAdminStats,
@@ -420,7 +421,8 @@ function renderCurrentView() {
         state.catalogCompanyState = nextCompState;
         renderCurrentView();
       },
-      handleAddSkill
+      handleAddSkill,
+      handleDeleteSkill
     );
     state.catalogCompanyState = { ...state.catalogCompanyState, swipeDir: "" };
   }
@@ -595,7 +597,7 @@ async function handleRunScheduledSourcesNow({ sources = [], processImmediately =
   state.scheduleRunningNow = true;
   if (state.view === "schedule") renderCurrentView();
   try {
-    const isAll = targets.includes("all") || targets.length >= 8;
+    const isAll = targets.includes("all");
     showToast(`Running live scrape cycle (${isAll ? "all sources" : `${targets.length} selected sources`})…`);
     let added = 0;
     if (isAll) {
@@ -671,6 +673,20 @@ async function handleAddSkill(name, category) {
   try {
     const created = await createAdminSkill(name, category);
     showToast(`Added skill "${created.name}" (${created.category}).`, "success");
+    await loadAllData();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function handleDeleteSkill(skill) {
+  if (!skill?.id) return;
+  if (!window.confirm(`Delete normalized skill "${skill.name}"? Linked job and profile tags will be unlinked cleanly.`)) {
+    return;
+  }
+  try {
+    const res = await deleteAdminSkill(skill.id);
+    showToast(res.message || `Deleted skill "${skill.name}".`, "success");
     await loadAllData();
   } catch (err) {
     showToast(err.message, "error");

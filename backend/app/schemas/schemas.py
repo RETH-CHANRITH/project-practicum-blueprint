@@ -661,6 +661,8 @@ class ScraperScheduleSourceItem(BaseModel):
     supports_auto: bool = True
     total_jobs: int = 0
     selected: bool = False
+    logo_url: Optional[str] = None
+    is_custom: bool = False
 
 
 class ScraperRunHistoryItem(BaseModel):

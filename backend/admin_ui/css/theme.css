@@ -950,7 +950,8 @@ html[data-theme="dark"] .sched-src-card.selected {
   box-shadow: 0 4px 16px rgba(37, 99, 235, 0.2);
 }
 
-html[data-theme="dark"] .sched-src-logo {
+html[data-theme="dark"] .sched-src-logo,
+html[data-theme="dark"] .sched-hist-logo {
   background: #f8fafc;
   border-color: rgba(148, 163, 184, 0.25);
 }
@@ -992,6 +993,11 @@ html[data-theme="dark"] .sched-mini-chip.slate {
 
 html[data-theme="dark"] .sched-save-hint.dirty {
   color: #fbbf24;
+}
+
+html[data-theme="dark"] .skill-pill-del-btn:hover {
+  background: rgba(244, 63, 94, 0.28);
+  color: #fda4af;
 }
 
 /* AI Chat ChatGPT-style Scroll-to-Bottom Button & Scrollbar in Dark Mode */

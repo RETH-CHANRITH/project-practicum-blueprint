@@ -232,7 +232,8 @@ export function renderCatalogView(
   companyState,
   onTabChange,
   onCompanyStateChange,
-  onAddSkill
+  onAddSkill,
+  onDeleteSkill = null
 ) {
   if (!container) return;
   const skillList = skills || [];
@@ -274,7 +275,16 @@ export function renderCatalogView(
                 <span class="job-date-pill">${count} ${count === 1 ? "tag" : "tags"}</span>
               </div>
               <div class="job-card-tags" style="margin-top:2px;">
-                ${grouped[cat].map((sk) => `<span class="job-cat-pill">${escapeHtml(sk.name)}</span>`).join("")}
+                ${grouped[cat]
+                  .map(
+                    (sk) => `
+                      <span class="job-cat-pill skill-pill-removable">
+                        <span>${escapeHtml(sk.name)}</span>
+                        <button type="button" class="skill-pill-del-btn" data-delete-skill-id="${escapeHtml(sk.id)}" data-delete-skill-name="${escapeHtml(sk.name)}" title="Delete ${escapeHtml(sk.name)}" aria-label="Delete ${escapeHtml(sk.name)}">×</button>
+                      </span>
+                    `
+                  )
+                  .join("")}
               </div>
             </div>
           `;
@@ -348,7 +358,7 @@ export function renderCatalogView(
       <div class="card-header">
         <div>
           <h2 class="card-title-xl">Skills &amp; Companies Catalog</h2>
-          <p style="margin:4px 0 0;font-size:13px;color:var(--text-secondary);">Manage normalized Skill tags (<code>EP-34</code>) and inspect resolved hiring Companies with real logos</p>
+          <p style="margin:4px 0 0;font-size:13px;color:var(--text-secondary);">Manage normalized Skill tags (<code>EP-34</code> / <code>EP-37</code>) and inspect resolved hiring Companies with real logos</p>
         </div>
         <div class="env-segment" style="min-width:260px;">
           <button type="button" class="env-btn ${activeTab === "skills" ? "active" : ""}" data-cat-tab="skills">Skills (${skillList.length})</button>
@@ -370,6 +380,16 @@ export function renderCatalogView(
       const name = form.querySelector("#new-skill-name").value.trim();
       const category = form.querySelector("#new-skill-category").value.trim() || "General";
       if (name) await onAddSkill(name, category);
+    });
+  }
+
+  if (typeof onDeleteSkill === "function") {
+    container.querySelectorAll("[data-delete-skill-id]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const id = Number(btn.getAttribute("data-delete-skill-id"));
+        const name = btn.getAttribute("data-delete-skill-name") || "this skill";
+        if (id) await onDeleteSkill({ id, name });
+      });
     });
   }
 

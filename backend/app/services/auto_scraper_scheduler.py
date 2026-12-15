@@ -17,7 +17,9 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import threading
+import urllib.parse
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -121,6 +123,7 @@ class AutoScraperScheduler:
             "enabled": False,
             "interval_minutes": 120,
             "selected_sources": list(_DEFAULT_SELECTED_SOURCES),
+            "custom_sources": [],
             "process_immediately": True,
             "last_run_at": None,
             "next_run_at": None,
@@ -130,6 +133,10 @@ class AutoScraperScheduler:
         }
         self._load_state()
 
+    def _valid_keys_locked(self) -> set:
+        custom_keys = {str(c.get("key") or "").strip().lower() for c in (self._config.get("custom_sources") or []) if c.get("key")}
+        return _VALID_SOURCE_KEYS | custom_keys
+
     def _load_state(self) -> None:
         try:
             if self._state_file.is_file():
@@ -138,7 +145,10 @@ class AutoScraperScheduler:
                     self._config["enabled"] = bool(raw.get("enabled", False))
                     interval = int(raw.get("interval_minutes", 120))
                     self._config["interval_minutes"] = max(5, min(1440, interval))
-                    srcs = [s for s in (raw.get("selected_sources") or []) if s in _VALID_SOURCE_KEYS]
+                    customs = raw.get("custom_sources")
+                    self._config["custom_sources"] = [c for c in customs if isinstance(c, dict) and c.get("key")] if isinstance(customs, list) else []
+                    valid_keys = self._valid_keys_locked()
+                    srcs = [s for s in (raw.get("selected_sources") or []) if str(s).lower() in valid_keys]
                     self._config["selected_sources"] = srcs or list(_DEFAULT_SELECTED_SOURCES)
                     self._config["process_immediately"] = bool(raw.get("process_immediately", True))
                     self._config["last_run_at"] = raw.get("last_run_at")
@@ -319,6 +329,56 @@ class AutoScraperScheduler:
             self._config["run_history"] = [entry] + list(self._config.get("run_history") or [])[:19]
             self._save_state()
 
+    def register_custom_source(self, raw_source: str) -> Optional[Dict[str, Any]]:
+        """Auto-save a custom Telegram channel or website URL triggered via EP-13 into the schedule."""
+        src = (raw_source or "").strip()
+        if not src:
+            return None
+        low = src.lower()
+        if low in _VALID_SOURCE_KEYS or low == "all":
+            return None
+
+        entry: Optional[Dict[str, Any]] = None
+        # Case 1: Telegram channel (@handle or https://t.me/handle)
+        tg_match = re.search(r"t\.me/(?:s/)?([A-Za-z0-9_]{3,})", src, re.IGNORECASE)
+        if src.startswith("@") or tg_match:
+            handle = tg_match.group(1) if tg_match else src.lstrip("@").split("/")[0].strip()
+            if handle:
+                key = f"@{handle.lower()}"
+                entry = {
+                    "key": key,
+                    "label": f"@{handle}",
+                    "category": "Telegram Channel",
+                    "logo_url": "assets/telegram.svg",
+                }
+        # Case 2: Public job-site URL (https://...)
+        elif low.startswith("http://") or low.startswith("https://"):
+            parsed = urllib.parse.urlparse(src)
+            host = (parsed.hostname or "").replace("www.", "").strip()
+            if host:
+                entry = {
+                    "key": src,
+                    "label": host,
+                    "category": "Custom Website",
+                    "logo_url": f"https://www.google.com/s2/favicons?domain={urllib.parse.quote(host)}&sz=128",
+                }
+
+        if not entry:
+            return None
+
+        with self._lock:
+            customs = list(self._config.get("custom_sources") or [])
+            key_low = entry["key"].lower()
+            if not any(str(c.get("key") or "").lower() == key_low for c in customs):
+                customs.append(entry)
+                self._config["custom_sources"] = customs
+            selected = list(self._config.get("selected_sources") or [])
+            if not any(str(s).lower() == key_low for s in selected):
+                selected.append(entry["key"])
+                self._config["selected_sources"] = selected
+            self._save_state()
+        return entry
+
     def update_schedule(
         self,
         *,
@@ -329,15 +389,23 @@ class AutoScraperScheduler:
     ) -> None:
         """Update schedule settings, persist immediately, and reschedule the timer."""
         with self._lock:
+            valid_keys = self._valid_keys_locked()
             if enabled is not None:
                 self._config["enabled"] = bool(enabled)
             if interval_minutes is not None:
                 self._config["interval_minutes"] = max(5, min(1440, int(interval_minutes)))
             if selected_sources is not None:
-                cleaned = [s.strip().lower() for s in selected_sources if s and s.strip().lower() in _VALID_SOURCE_KEYS]
+                cleaned = [s.strip() for s in selected_sources if s and s.strip().lower() in valid_keys]
                 if cleaned:
-                    # Preserve catalog order without duplicates
-                    self._config["selected_sources"] = list(dict.fromkeys(cleaned))
+                    # Preserve order without case-insensitive duplicates
+                    seen_low = set()
+                    deduped = []
+                    for item in cleaned:
+                        il = item.lower()
+                        if il not in seen_low:
+                            seen_low.add(il)
+                            deduped.append(item if il not in _VALID_SOURCE_KEYS else il)
+                    self._config["selected_sources"] = deduped
             if process_immediately is not None:
                 self._config["process_immediately"] = bool(process_immediately)
 
@@ -375,6 +443,7 @@ class AutoScraperScheduler:
             enabled = bool(self._config["enabled"])
             interval_minutes = int(self._config["interval_minutes"])
             selected_sources = list(self._config["selected_sources"])
+            custom_sources = list(self._config.get("custom_sources") or [])
             process_immediately = bool(self._config["process_immediately"])
             last_run_at = self._config.get("last_run_at") or _to_iso(db_last_scraped)
             next_run_at = self._config.get("next_run_at") if enabled else None
@@ -384,6 +453,7 @@ class AutoScraperScheduler:
             is_running = self._is_running_cycle
 
         status_label = "running" if is_running else ("scheduled" if enabled else "paused")
+        selected_lower = {str(s).lower() for s in selected_sources}
 
         available = [
             {
@@ -392,10 +462,37 @@ class AutoScraperScheduler:
                 "category": item["category"],
                 "supports_auto": item["supports_auto"],
                 "total_jobs": counts.get(item["key"], 0),
-                "selected": item["key"] in selected_sources,
+                "selected": item["key"] in selected_lower,
+                "logo_url": None,
+                "is_custom": False,
             }
             for item in AVAILABLE_SOURCE_CATALOG
         ]
+        for cust in custom_sources:
+            ckey = str(cust.get("key") or "").strip()
+            if not ckey:
+                continue
+            clabel = str(cust.get("label") or ckey)
+            cust_count = (
+                db.query(JobListing)
+                .filter(
+                    JobListing.is_active == True,  # noqa: E712
+                    (JobListing.source == clabel) | (JobListing.source_url.ilike(f"%{clabel.lstrip('@')}%")),
+                )
+                .count()
+            )
+            available.append(
+                {
+                    "key": ckey,
+                    "label": clabel,
+                    "category": str(cust.get("category") or "Custom Source"),
+                    "supports_auto": True,
+                    "total_jobs": int(cust_count),
+                    "selected": ckey.lower() in selected_lower,
+                    "logo_url": cust.get("logo_url"),
+                    "is_custom": True,
+                }
+            )
 
         return {
             "enabled": enabled,
