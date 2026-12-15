@@ -9,6 +9,8 @@ import {
   deleteJob,
   editJobListing,
   escapeHtml,
+  getAdminJobDetail,
+  getAdminJobs,
   getAdminStats,
   getAdminUsers,
   getApiBase,
@@ -44,7 +46,7 @@ import { renderSourceStack, renderTimeline } from "./timeline.js";
 import { renderJobsView, renderRawQueueView, renderSourcesView } from "./views.js";
 import { renderAiContextStats, renderChatMessages, renderPipelineHealth, renderSkillsDemandChart } from "./widgets.js";
 
-const AUTO_REFRESH_INTERVAL_MS = 10000;
+const AUTO_REFRESH_INTERVAL_MS = 8000;
 
 const state = {
   view: "dashboard",
@@ -58,6 +60,7 @@ const state = {
   demandChartType: "bar",
   stats: null,
   jobs: [],
+  adminJobsData: { active_count: 0, hidden_count: 0, trash_count: 0, jobs: [] },
   sources: [],
   scheduleData: null,
   scheduleSaving: false,
@@ -66,7 +69,7 @@ const state = {
   rawStatusFilter: "",
   rawPage: 1,
   rawSwipeDir: "",
-  jobFilter: { search: "", source: "", page: 1 },
+  jobFilter: { search: "", source: "", lifecycle: "active", page: 1 },
   selectedJob: null,
   selectedJobLoading: false,
   jobsSwipeDir: "",
@@ -122,7 +125,7 @@ function renderDashboardSkeletons() {
   }
 }
 
-function showToast(message, kind = "info") {
+function showToast(message, kind = "info", { actionLabel = "", onAction = null, durationMs = 3600 } = {}) {
   const stack = document.getElementById("toast-stack");
   if (!stack) return;
   while (stack.children.length >= 2) {
@@ -130,9 +133,31 @@ function showToast(message, kind = "info") {
   }
   const el = document.createElement("div");
   el.className = `toast ${kind}`;
-  el.textContent = message;
+  const msgSpan = document.createElement("span");
+  msgSpan.textContent = message;
+  el.appendChild(msgSpan);
+
+  let timer = null;
+  if (actionLabel && typeof onAction === "function") {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "toast-undo-btn";
+    btn.textContent = actionLabel;
+    btn.addEventListener("click", async () => {
+      if (timer) clearTimeout(timer);
+      btn.disabled = true;
+      btn.textContent = "Undoing…";
+      try {
+        await onAction();
+      } finally {
+        el.remove();
+      }
+    });
+    el.appendChild(btn);
+  }
+
   stack.appendChild(el);
-  setTimeout(() => el.remove(), 3400);
+  timer = setTimeout(() => el.remove(), actionLabel ? Math.max(durationMs, 7500) : durationMs);
 }
 
 const RENDER_API_URL = "https://jobmatch-api-dasu.onrender.com";
@@ -271,7 +296,15 @@ function renderDemandCardOnly() {
 
 function renderCurrentView() {
   const searchTerm = (state.jobFilter.search || "").toLowerCase();
-  const filteredJobs = state.jobs.filter((j) => {
+  const lifecycle = state.jobFilter.lifecycle || "active";
+  const allAdminJobs = state.adminJobsData?.jobs?.length ? state.adminJobsData.jobs : state.jobs;
+  const lifecyclePool = allAdminJobs.filter((j) => {
+    if (lifecycle === "active") return j.status === "active";
+    if (lifecycle === "hidden") return j.status === "closed";
+    if (lifecycle === "trash") return j.status === "expired";
+    return true;
+  });
+  const filteredJobs = lifecyclePool.filter((j) => {
     const skillNames = (j.skills || [])
       .map((s) => (typeof s === "string" ? s : s?.name || ""))
       .join(" ")
@@ -327,8 +360,10 @@ function renderCurrentView() {
         },
         onDeleteJob: async (job) => {
           await handleDeleteJob(job);
-          if (state.selectedJob && Number(state.selectedJob.id) === Number(job.id) && !state.jobs.some((j) => Number(j.id) === Number(job.id))) {
-            state.selectedJob = null;
+          const allPool = state.adminJobsData?.jobs?.length ? state.adminJobsData.jobs : state.jobs;
+          const stillExists = allPool.find((j) => Number(j.id) === Number(job.id));
+          if (state.selectedJob && Number(state.selectedJob.id) === Number(job.id)) {
+            state.selectedJob = stillExists ? { ...state.selectedJob, ...stillExists } : null;
             renderCurrentView();
           }
         },
@@ -359,7 +394,8 @@ function renderCurrentView() {
       dir,
       handleToggleJob,
       handleDeleteJob,
-      handleOpenJobDetail
+      handleOpenJobDetail,
+      state.adminJobsData
     );
   } else if (state.view === "raw") {
     const dir = state.rawSwipeDir;
@@ -470,6 +506,15 @@ function isTypingInActivePanel() {
 function computeDataSignature() {
   const topJob = state.jobs[0];
   const topRaw = state.rawData?.items?.[0];
+  const adminJobs = state.adminJobsData?.jobs || [];
+  const jobFingerprint = adminJobs
+    .slice(0, 12)
+    .map((j) => `${j.id}:${j.status}:${j.title}:${j.company}:${j.salary_min || ""}`)
+    .join("|");
+  const userFingerprint = (state.userData?.items || [])
+    .slice(0, 20)
+    .map((u) => `${u.id}:${u.role}`)
+    .join("|");
   return JSON.stringify({
     jTotal: state.stats?.total_jobs || 0,
     cTotal: state.stats?.total_candidates || 0,
@@ -479,17 +524,68 @@ function computeDataSignature() {
     topJobId: topJob?.id || 0,
     topJobStatus: topJob?.status || "",
     jobsLen: state.jobs.length,
+    jobFingerprint,
     rawCounts: state.rawData?.counts_by_status || {},
     topRawId: topRaw?.id || 0,
+    topRawStatus: topRaw?.processing_status || "",
     sourcesLen: state.sources.length,
     usersTotal: state.userData?.total || 0,
+    usersCand: state.userData?.candidates || 0,
+    usersAdm: state.userData?.admins || 0,
+    userFingerprint,
     skillsLen: state.skills.length,
     companiesLen: state.companies.length,
     schedEnabled: Boolean(state.scheduleData?.enabled),
     schedInterval: state.scheduleData?.interval_minutes || 0,
     schedRuns: state.scheduleData?.total_runs || 0,
     schedStatus: state.scheduleData?.status || "",
+    schedSourcesLen: (state.scheduleData?.available_sources || []).length,
+    adminActive: state.adminJobsData?.active_count || 0,
+    adminHidden: state.adminJobsData?.hidden_count || 0,
+    adminTrash: state.adminJobsData?.trash_count || 0,
   });
+}
+
+function recomputeAdminJobCounts() {
+  const list = state.adminJobsData?.jobs || [];
+  let active = 0;
+  let hidden = 0;
+  let trash = 0;
+  for (const j of list) {
+    if (j.status === "expired" && j.is_active === false) trash += 1;
+    else if (j.status === "closed" || j.is_active === false) hidden += 1;
+    else active += 1;
+  }
+  state.adminJobsData.active_count = active;
+  state.adminJobsData.hidden_count = hidden;
+  state.adminJobsData.trash_count = trash;
+  state.jobs = list.filter((j) => j.status === "active" && j.is_active !== false);
+}
+
+function patchJobInState(jobId, patch) {
+  const targetId = Number(jobId);
+  if (Array.isArray(state.adminJobsData?.jobs)) {
+    state.adminJobsData.jobs = state.adminJobsData.jobs.map((j) =>
+      Number(j.id) === targetId ? { ...j, ...patch } : j
+    );
+  }
+  if (state.selectedJob && Number(state.selectedJob.id) === targetId) {
+    state.selectedJob = { ...state.selectedJob, ...patch };
+  }
+  recomputeAdminJobCounts();
+  state.lastDataSignature = computeDataSignature();
+}
+
+function removeJobFromState(jobId) {
+  const targetId = Number(jobId);
+  if (Array.isArray(state.adminJobsData?.jobs)) {
+    state.adminJobsData.jobs = state.adminJobsData.jobs.filter((j) => Number(j.id) !== targetId);
+  }
+  if (state.selectedJob && Number(state.selectedJob.id) === targetId) {
+    state.selectedJob = null;
+  }
+  recomputeAdminJobCounts();
+  state.lastDataSignature = computeDataSignature();
 }
 
 async function fetchAllActiveJobs(totalExpected = 100) {
@@ -518,7 +614,7 @@ async function loadAllData({ silent = false } = {}) {
   const refreshBtn = document.getElementById("refresh-btn");
   if (refreshBtn && !silent) refreshBtn.classList.add("spinning");
   try {
-    const [stats, rawRes, sources, userRes, skillsRes, companiesRes, schedRes] = await Promise.all([
+    const [stats, rawRes, sources, userRes, skillsRes, companiesRes, schedRes, adminJobsRes] = await Promise.all([
       getAdminStats(),
       getRawJobs({ status: state.rawStatusFilter, limit: 50 }),
       getSources(),
@@ -526,10 +622,16 @@ async function loadAllData({ silent = false } = {}) {
       getSkills().catch(() => []),
       getCompanies({ limit: 100 }).catch(() => []),
       getScraperSchedule().catch(() => null),
+      getAdminJobs({ status: "all", limit: 500 }).catch(() => null),
     ]);
     const allJobs = await fetchAllActiveJobs(stats?.total_jobs || 100);
     state.stats = stats;
     state.jobs = allJobs;
+    if (adminJobsRes && Array.isArray(adminJobsRes.jobs)) {
+      state.adminJobsData = adminJobsRes;
+    } else {
+      state.adminJobsData = { active_count: allJobs.length, hidden_count: 0, trash_count: 0, jobs: allJobs };
+    }
     state.rawData = rawRes || { counts_by_status: {}, items: [] };
     state.sources = Array.isArray(sources) ? sources : [];
     state.userData = userRes || { total: 0, candidates: 0, admins: 0, items: [] };
@@ -651,7 +753,7 @@ async function handleOpenJobDetail(job) {
   renderCurrentView();
   window.scrollTo({ top: 0, behavior: "smooth" });
   try {
-    const full = await getJobDetail(job.id);
+    const full = await getAdminJobDetail(job.id).catch(() => getJobDetail(job.id));
     if (state.selectedJob && Number(state.selectedJob.id) === Number(job.id)) {
       state.selectedJob = { ...job, ...full };
       state.selectedJobLoading = false;
@@ -668,28 +770,63 @@ async function handleOpenJobDetail(job) {
 
 async function handleToggleJob(job, nextActive) {
   try {
-    const res = await toggleJobStatus(job.id, nextActive);
-    showToast(res.message || "Job status updated.", "success");
-    await loadAllData();
+    await toggleJobStatus(job.id, nextActive);
+    patchJobInState(job.id, { is_active: Boolean(nextActive), status: nextActive ? "active" : "closed" });
+    renderCurrentView();
+    if (!nextActive) {
+      showToast(`Hidden "${job.title}" (moved to Hidden tab).`, "info", {
+        actionLabel: "Undo",
+        onAction: async () => {
+          await toggleJobStatus(job.id, true);
+          patchJobInState(job.id, { is_active: true, status: "active" });
+          renderCurrentView();
+          showToast(`Restored "${job.title}" to Active.`, "success");
+          loadAllData({ silent: true });
+        },
+      });
+    } else {
+      showToast(`Restored "${job.title}" to Active.`, "success");
+    }
+    loadAllData({ silent: true });
   } catch (err) {
     showToast(err.message, "error");
   }
 }
 
 async function handleDeleteJob(job) {
+  const alreadyInTrash = job.status === "expired";
   const confirmed = await openConfirmModal({
-    title: "Delete Job Listing?",
+    title: alreadyInTrash ? "Delete Job Forever?" : "Move Job to Trash?",
     highlight: `${job.title} (#${job.id})`,
-    message: "This vacancy will be permanently removed from Job Listings. Linked raw posts stay preserved in Raw Queue.",
-    confirmLabel: "Delete Job",
+    message: alreadyInTrash
+      ? "This permanently erases the job from PostgreSQL. Linked raw posts stay preserved in Raw Queue."
+      : "The job will be hidden from candidates and moved to Trash. You can Undo or Restore it anytime.",
+    confirmLabel: alreadyInTrash ? "Delete Forever" : "Move to Trash",
     cancelLabel: "Cancel",
     tone: "danger",
   });
   if (!confirmed) return;
   try {
-    const res = await deleteJob(job.id);
-    showToast(res.message || "Job listing deleted.", "success");
-    await loadAllData();
+    const res = await deleteJob(job.id, { soft: !alreadyInTrash });
+    if (!alreadyInTrash) {
+      patchJobInState(job.id, { is_active: false, status: "expired" });
+      renderCurrentView();
+      showToast(`Moved "${job.title}" to Trash.`, "info", {
+        actionLabel: "Undo",
+        onAction: async () => {
+          await toggleJobStatus(job.id, true);
+          patchJobInState(job.id, { is_active: true, status: "active" });
+          renderCurrentView();
+          showToast(`Restored "${job.title}" from Trash.`, "success");
+          loadAllData({ silent: true });
+        },
+      });
+    } else {
+      removeJobFromState(job.id);
+      renderCurrentView();
+      showToast(res.message || "Job permanently deleted.", "success");
+    }
+    loadAllData({ silent: true });
   } catch (err) {
     showToast(err.message, "error");
   }
@@ -698,8 +835,11 @@ async function handleDeleteJob(job) {
 async function handleAddSkill(name, category) {
   try {
     const created = await createAdminSkill(name, category);
+    state.skills = [...(state.skills || []), created];
+    state.lastDataSignature = computeDataSignature();
+    renderCurrentView();
     showToast(`Added skill "${created.name}" (${created.category}).`, "success");
-    await loadAllData();
+    loadAllData({ silent: true });
   } catch (err) {
     showToast(err.message, "error");
   }
@@ -718,8 +858,11 @@ async function handleDeleteSkill(skill) {
   if (!confirmed) return;
   try {
     const res = await deleteAdminSkill(skill.id);
+    state.skills = (state.skills || []).filter((s) => Number(s.id) !== Number(skill.id));
+    state.lastDataSignature = computeDataSignature();
+    renderCurrentView();
     showToast(res.message || `Deleted skill "${skill.name}".`, "success");
-    await loadAllData();
+    loadAllData({ silent: true });
   } catch (err) {
     showToast(err.message, "error");
   }
@@ -728,11 +871,10 @@ async function handleDeleteSkill(skill) {
 async function handleEditJob(jobId, payload) {
   try {
     const updated = await editJobListing(jobId, payload);
-    if (state.selectedJob && Number(state.selectedJob.id) === Number(jobId)) {
-      state.selectedJob = { ...state.selectedJob, ...updated };
-    }
+    patchJobInState(jobId, updated);
+    renderCurrentView();
     showToast(`Saved changes to Job #${jobId}.`, "success");
-    await loadAllData();
+    loadAllData({ silent: true });
   } catch (err) {
     showToast(`Could not save job: ${err.message}`, "error");
     throw err;
@@ -753,9 +895,18 @@ async function handleToggleUserRole({ id, nextRole, label }) {
   });
   if (!confirmed) return;
   try {
-    await updateUserRole(id, nextRole);
+    const updated = await updateUserRole(id, nextRole);
+    const items = (state.userData?.items || []).map((u) => (Number(u.id) === Number(id) ? { ...u, ...updated } : u));
+    state.userData = {
+      ...state.userData,
+      items,
+      admins: items.filter((u) => u.role === "admin").length,
+      candidates: items.filter((u) => u.role !== "admin").length,
+    };
+    state.lastDataSignature = computeDataSignature();
+    renderCurrentView();
     showToast(`Updated ${label} to role "${nextRole}".`, "success");
-    await loadAllData();
+    loadAllData({ silent: true });
   } catch (err) {
     showToast(err.message, "error");
   }
@@ -773,8 +924,18 @@ async function handleDeleteUser({ id, label }) {
   if (!confirmed) return;
   try {
     const res = await deleteAdminUser(id);
+    const items = (state.userData?.items || []).filter((u) => Number(u.id) !== Number(id));
+    state.userData = {
+      ...state.userData,
+      total: Math.max(0, Number(state.userData?.total || items.length) - 1),
+      items,
+      admins: items.filter((u) => u.role === "admin").length,
+      candidates: items.filter((u) => u.role !== "admin").length,
+    };
+    state.lastDataSignature = computeDataSignature();
+    renderCurrentView();
     showToast(res.message || `Deleted user "${label}".`, "success");
-    await loadAllData();
+    loadAllData({ silent: true });
   } catch (err) {
     showToast(err.message, "error");
   }
@@ -783,9 +944,23 @@ async function handleDeleteUser({ id, label }) {
 async function handleRetryRawJob(rawId) {
   try {
     const res = await retryRawJob(rawId);
+    if (Array.isArray(state.rawData?.items)) {
+      state.rawData.items = state.rawData.items.map((r) =>
+        Number(r.id) === Number(rawId)
+          ? {
+              ...r,
+              processing_status: res.processing_status,
+              processed_job_id: res.processed_job_id,
+              rejection_reason: res.rejection_reason,
+            }
+          : r
+      );
+      state.lastDataSignature = computeDataSignature();
+      renderCurrentView();
+    }
     const kind = res.processing_status === "processed" ? "success" : "info";
     showToast(res.message || `Raw #${rawId} -> ${res.processing_status}`, kind);
-    await loadAllData();
+    loadAllData({ silent: true });
   } catch (err) {
     showToast(`Retry failed: ${err.message}`, "error");
   }

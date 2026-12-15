@@ -733,4 +733,12 @@ class AdminRawRetryResponse(BaseModel):
     message: str
 
 
+class AdminJobListResponse(BaseModel):
+    total: int
+    active_count: int
+    hidden_count: int
+    trash_count: int
+    jobs: List[JobItemResponse]
+
+
 

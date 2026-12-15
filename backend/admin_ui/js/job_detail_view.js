@@ -45,7 +45,10 @@ export function renderJobDetailView(
   if (!container || !job) return;
   const logoUrl = resolveLogo(job);
   const abbr = (String(job.company || job.source || "JM").replace(/[^a-zA-Z0-9]/g, "").slice(0, 2) || "JM").toUpperCase();
-  const isClosed = job.status === "closed" || job.is_active === false;
+  const isTrashed = job.status === "expired" && job.is_active === false;
+  const isClosed = !isTrashed && (job.status === "closed" || job.is_active === false);
+  const statusBadgeCls = isTrashed ? "failed" : isClosed ? "pending" : "active";
+  const statusBadgeTxt = isTrashed ? "In Trash" : isClosed ? "Hidden" : "● Active";
   const salaryText = formatSalary(job);
   const extUrl = job.application_url || job.source_url || "";
   const loc = job.normalized_location || job.location || "Cambodia";
@@ -116,8 +119,8 @@ export function renderJobDetailView(
         <button type="button" id="job-detail-back-btn" class="btn-primary-pill">← Back to Job Listings</button>
         <div class="detail-top-actions">
           <button type="button" id="detail-edit-btn" class="job-act-btn">Edit</button>
-          <button type="button" id="detail-toggle-btn" class="job-act-btn">${isClosed ? "Activate" : "Hide"}</button>
-          <button type="button" id="detail-delete-btn" class="job-act-btn danger">Delete</button>
+          <button type="button" id="detail-toggle-btn" class="job-act-btn">${isClosed || isTrashed ? "Restore" : "Hide"}</button>
+          <button type="button" id="detail-delete-btn" class="job-act-btn danger">${isTrashed ? "Delete Forever" : "Move to Trash"}</button>
           ${extUrl ? `<a class="btn-primary-pill solid" href="${escapeHtml(extUrl)}" target="_blank" rel="noopener noreferrer">Open Original ↗</a>` : ""}
         </div>
       </div>
@@ -126,7 +129,7 @@ export function renderJobDetailView(
         ${logoHtml}
         <div class="detail-hero-main">
           <div class="detail-badges">
-            <span class="status-badge ${isClosed ? "rejected" : "active"}">${isClosed ? "Closed / Hidden" : "● Active"}</span>
+            <span class="status-badge ${statusBadgeCls}">${statusBadgeTxt}</span>
             <span class="job-cat-pill">${escapeHtml(job.source || "Job Source")}</span>
             ${job.job_category ? `<span class="job-date-pill">${escapeHtml(job.job_category)}</span>` : ""}
             <span class="job-salary-pill">${escapeHtml(salaryText)}</span>
@@ -206,7 +209,7 @@ export function renderJobDetailView(
 
   container.querySelector("#job-detail-back-btn")?.addEventListener("click", () => onBack?.());
   container.querySelector("#detail-edit-btn")?.addEventListener("click", () => onEditJob?.(job));
-  container.querySelector("#detail-toggle-btn")?.addEventListener("click", () => onToggleJob?.(job, isClosed));
+  container.querySelector("#detail-toggle-btn")?.addEventListener("click", () => onToggleJob?.(job, isClosed || isTrashed));
   container.querySelector("#detail-delete-btn")?.addEventListener("click", () => onDeleteJob?.(job));
   container.querySelectorAll("[data-detail-skill]").forEach((btn) => {
     btn.addEventListener("click", () => onFilterSkill?.(btn.getAttribute("data-detail-skill") || ""));

@@ -343,3 +343,46 @@ def test_ep41_retry_raw_job_and_ep42_remove_custom_source(test_client, test_db, 
     assert r_rm.status_code == 200
     assert "@removemechan" not in {s["key"] for s in r_rm.json()["available_sources"]}
     assert client.delete("/api/v1/admin/scraper-schedule/sources?key=@removemechan", headers=_headers(admin)).status_code == 404
+
+
+def test_ep43_admin_jobs_hidden_trash_and_undo_restore(test_client, test_db):
+    client = test_client
+    admin, cand, _ = _seed_admin_and_candidate(test_db)
+    job = JobListing(
+        title="QA Lead",
+        company="Wing Bank",
+        location="Phnom Penh",
+        description="Lead QA automation.",
+        source="Jobify",
+        source_url="https://jobify.works/jobs/adm-43",
+        dedup_hash="adm-43-hash",
+        is_active=True,
+        status="active",
+    )
+    test_db.add(job)
+    test_db.commit()
+    test_db.refresh(job)
+
+    assert client.get("/api/v1/admin/jobs", headers=_headers(cand)).status_code == 403
+
+    # Hide -> appears in hidden_count
+    assert client.patch(f"/api/v1/admin/jobs/{job.id}/status", json={"is_active": False}, headers=_headers(admin)).status_code == 200
+    r_hid = client.get("/api/v1/admin/jobs?status=hidden", headers=_headers(admin))
+    assert r_hid.status_code == 200
+    assert r_hid.json()["hidden_count"] >= 1
+    assert any(j["id"] == job.id for j in r_hid.json()["jobs"])
+    # Admin detail still works for hidden jobs
+    assert client.get(f"/api/v1/admin/jobs/{job.id}", headers=_headers(admin)).status_code == 200
+
+    # Soft delete -> moves to Trash (status='expired', is_active=False, undoable!)
+    r_soft = client.delete(f"/api/v1/admin/jobs/{job.id}?soft=true", headers=_headers(admin))
+    assert r_soft.status_code == 200
+    assert r_soft.json()["status"] == "expired"
+    r_tr = client.get("/api/v1/admin/jobs?status=trash", headers=_headers(admin))
+    assert r_tr.json()["trash_count"] >= 1
+    assert any(j["id"] == job.id for j in r_tr.json()["jobs"])
+
+    # Undo / Restore back to Active via EP-31
+    assert client.patch(f"/api/v1/admin/jobs/{job.id}/status", json={"is_active": True}, headers=_headers(admin)).status_code == 200
+    r_act = client.get("/api/v1/admin/jobs?status=active", headers=_headers(admin))
+    assert any(j["id"] == job.id for j in r_act.json()["jobs"])

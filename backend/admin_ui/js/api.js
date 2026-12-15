@@ -144,10 +144,23 @@ export function toggleJobStatus(jobId, isActive) {
   });
 }
 
-export function deleteJob(jobId) {
-  return apiFetch(`/admin/jobs/${jobId}`, {
+export function deleteJob(jobId, { soft = false } = {}) {
+  return apiFetch(`/admin/jobs/${jobId}${soft ? "?soft=true" : ""}`, {
     method: "DELETE",
   });
+}
+
+export function getAdminJobs(params = {}) {
+  const qs = new URLSearchParams();
+  if (params.status) qs.set("status", params.status);
+  if (params.limit != null) qs.set("limit", String(params.limit));
+  if (params.skip != null) qs.set("skip", String(params.skip));
+  const query = qs.toString();
+  return apiFetch(`/admin/jobs${query ? `?${query}` : ""}`);
+}
+
+export function getAdminJobDetail(jobId) {
+  return apiFetch(`/admin/jobs/${encodeURIComponent(jobId)}`);
 }
 
 export function getAdminUsers(params = {}) {

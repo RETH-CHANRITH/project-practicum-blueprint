@@ -48,3 +48,15 @@ def test_admin_ui_does_not_shadow_admin_api():
     client = TestClient(app)
     resp = client.get("/api/v1/admin/stats")
     assert resp.status_code == 401
+
+
+def test_root_serves_admin_ui_cleanly():
+    client = TestClient(app)
+    resp = client.get("/")
+    assert resp.status_code == 200
+    assert "text/html" in resp.headers.get("content-type", "")
+    assert "JobMatch" in resp.text
+    assert client.get("/css/tokens.css").status_code == 200
+    assert client.get("/js/app.js").status_code == 200
+    assert client.get("/api/v1/health").status_code == 200
+    assert client.get("/docs").status_code == 200

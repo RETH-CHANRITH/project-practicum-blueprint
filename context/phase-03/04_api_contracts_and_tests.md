@@ -859,10 +859,11 @@ Admin-only endpoint to activate or deactivate a `JobListing` (soft visibility co
 
 ### EP-32 — DELETE /api/v1/admin/jobs/{job_id}
 
-Admin-only endpoint to permanently remove a bad or expired `JobListing` after unlinking `raw_scraped_jobs.processed_job_id` and removing child `job_skills` and `saved_jobs`.
+Admin-only endpoint to remove a `JobListing`. By default permanently deletes the row after unlinking `raw_scraped_jobs.processed_job_id` and removing child `job_skills` and `saved_jobs`. Passing `?soft=true` moves the listing to Trash (`is_active=false`, `status="expired"`, respecting `ck_job_listings_status`) so it can be restored anytime via `EP-31` or permanently deleted later.
 
 - **Auth:** Required (`role == "admin"`)
-- **Response `200 OK`:** `{ "id": 123, "deleted": true, "message": "Job listing deleted" }`
+- **Query Params:** optional `soft` (`bool`, default `false`)
+- **Response `200 OK`:** `{ "id": 123, "is_active": false, "status": "expired", "deleted": true, "message": "Job listing moved to Trash" | "Job listing deleted" }`
 - **Errors:** `401 UNAUTHORIZED`, `403 FORBIDDEN`, `404 NOT_FOUND`
 
 ---
@@ -973,6 +974,17 @@ Admin-only endpoint to permanently remove a custom-added Telegram channel or web
 
 ---
 
+### EP-43 — GET /api/v1/admin/jobs
+
+Admin-only directory of `JobListing` rows across all lifecycle states (`active`, `hidden`/`closed`, and `deleted`/Trash) so admins can inspect, restore, or permanently delete hidden and trashed jobs.
+
+- **Auth:** Required (`role == "admin"`)
+- **Query Params:** optional `status` (`"active"` | `"hidden"` | `"trash"` | `"all"`, default `"all"`), `skip`, `limit` (`1..500`)
+- **Response `200 OK`:** `{ "total": 310, "active_count": 308, "hidden_count": 1, "trash_count": 1, "jobs": [...] }`
+- **Errors:** `401 UNAUTHORIZED`, `403 FORBIDDEN`
+
+---
+
 ## 4. Test Collection
 
 The API test collection is exported as a standard Postman/Bruno collection located at:
@@ -1019,3 +1031,4 @@ The API test collection is exported as a standard Postman/Bruno collection locat
 | EP-40 | EP-40 Delete User Account | status 200 for admin with `deleted: true`; status 400 on self-delete; status 403 for candidate |
 | EP-41 | EP-41 Retry Failed Raw Job | status 200 for admin re-running Stage 2–4 ETL; status 404 on missing raw row; status 403 for candidate |
 | EP-42 | EP-42 Remove Custom Schedule Source | status 200 for admin removing custom URL/channel; status 404 on unknown custom key; status 403 for candidate |
+| EP-43 | EP-43 List All Admin Jobs (Active/Hidden/Trash) | status 200 for admin with `active_count`/`hidden_count`/`trash_count`/`jobs`; status 403 for candidate |

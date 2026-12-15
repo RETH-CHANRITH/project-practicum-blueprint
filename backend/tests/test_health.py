@@ -15,7 +15,7 @@ def test_health_check_ep01():
 def test_root():
     response = client.get("/")
     assert response.status_code == 200
-    assert "JobMatch" in response.json()["message"]
+    assert "JobMatch" in response.text
 
 
 def test_swagger_docs_and_openapi_schema_available():

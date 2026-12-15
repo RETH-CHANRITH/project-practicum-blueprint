@@ -25,6 +25,7 @@ from app.schemas.schemas import (
     AdminJobUpdateRequest,
     AdminUserRoleRequest,
     AdminRawRetryResponse,
+    AdminJobListResponse,
     JobDetailResponse,
 )
 from app.api.jobs import format_job_item
@@ -266,18 +267,81 @@ def update_job_status(
     )
 
 
-@router.delete("/jobs/{job_id}", response_model=AdminJobActionResponse, status_code=status.HTTP_200_OK)
-def delete_job_listing(
+@router.get("/jobs", response_model=AdminJobListResponse, status_code=status.HTTP_200_OK)
+def list_admin_jobs(
+    status_filter: str = Query("all", alias="status"),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(500, ge=1, le=500),
+    admin: User = Depends(get_current_admin_user),
+    db: Session = Depends(get_db),
+):
+    """EP-43: List all JobListings across active, hidden (closed), and trash (deleted) states."""
+    active_count = db.query(JobListing).filter(JobListing.is_active == True).count()  # noqa: E712
+    trash_count = db.query(JobListing).filter(JobListing.is_active == False, JobListing.status == "expired").count()  # noqa: E712
+    hidden_count = db.query(JobListing).filter(JobListing.is_active == False, JobListing.status != "expired").count()  # noqa: E712
+
+    q = db.query(JobListing)
+    st = (status_filter or "all").strip().lower()
+    if st == "active":
+        q = q.filter(JobListing.is_active == True)  # noqa: E712
+    elif st == "hidden":
+        q = q.filter(JobListing.is_active == False, JobListing.status != "expired")  # noqa: E712
+    elif st == "trash":
+        q = q.filter(JobListing.is_active == False, JobListing.status == "expired")  # noqa: E712
+
+    total = q.count()
+    rows = q.order_by(JobListing.id.desc()).offset(skip).limit(limit).all()
+    return AdminJobListResponse(
+        total=total,
+        active_count=active_count,
+        hidden_count=hidden_count,
+        trash_count=trash_count,
+        jobs=[format_job_item(j) for j in rows],
+    )
+
+
+@router.get("/jobs/{job_id}", response_model=JobDetailResponse, status_code=status.HTTP_200_OK)
+def get_admin_job_detail(
     job_id: int,
     admin: User = Depends(get_current_admin_user),
     db: Session = Depends(get_db),
 ):
-    """EP-32: Permanently delete a JobListing after unlinking raw rows & duplicates."""
+    """Admin-only detail lookup that also works for hidden & trashed JobListings."""
     job = db.query(JobListing).filter(JobListing.id == job_id).first()
     if not job:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"error": {"code": "NOT_FOUND", "message": f"Job listing with ID {job_id} not found", "details": []}},
+        )
+    item = format_job_item(job)
+    return JobDetailResponse(**item.model_dump(), description=job.description, created_at=job.created_at)
+
+
+@router.delete("/jobs/{job_id}", response_model=AdminJobActionResponse, status_code=status.HTTP_200_OK)
+def delete_job_listing(
+    job_id: int,
+    soft: bool = Query(False),
+    admin: User = Depends(get_current_admin_user),
+    db: Session = Depends(get_db),
+):
+    """EP-32: Move a JobListing to Trash (`?soft=true`, undoable) or permanently delete it."""
+    job = db.query(JobListing).filter(JobListing.id == job_id).first()
+    if not job:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"error": {"code": "NOT_FOUND", "message": f"Job listing with ID {job_id} not found", "details": []}},
+        )
+    if soft:
+        job.is_active = False
+        job.status = "expired"
+        db.commit()
+        db.refresh(job)
+        return AdminJobActionResponse(
+            id=job.id,
+            is_active=False,
+            status="expired",
+            deleted=True,
+            message="Job listing moved to Trash",
         )
     db.query(RawScrapedJob).filter(RawScrapedJob.processed_job_id == job.id).update(
         {

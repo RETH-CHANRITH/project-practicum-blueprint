@@ -17,7 +17,7 @@ Update this section whenever you work on a phase. Your advisor reads it to follo
 
 | | |
 |---|---|
-| Now working on | Phase 7 — QA, Bug Fixes & Test Report complete (`22/23` executed QA cases passing = `95.7%`, `2` device tests pending `[STUDENT INPUT]` re-verification; `5,348/5,348` backend pytest & `24/24` Flutter widget tests passing; `0` Critical/Major open bugs; full Admin Web Dashboard added at `/admin` with `EP-31`–`EP-42`, Light/Dark Mode with Milky Way starfield & spinning Earth, live Admin AI analytics, Job Listing Detail & Edit (`EP-08`/`EP-38`) with structured description formatter, User role/delete control (`EP-39`/`EP-40`), Raw Queue Retry ETL (`EP-41`), and interactive Auto-Scraper & Schedule (`EP-35`/`EP-36`/`EP-42`) strictly for the existing `admin` role; 24/7 Render Cloud deployment live at `https://jobmatch-api-dasu.onrender.com` with PostgreSQL 18, Alembic `o5j6e7f8g9h0`, and 2-hour cron `jobmatch-scraper` across 10 registered plug-in sources — 8 live automated + 2 compliant/manual-import). Ready for Phase 8 — Final Report & Defense! |
+| Now working on | Phase 7 — QA, Bug Fixes & Test Report complete (`22/23` executed QA cases passing = `95.7%`, `2` device tests pending `[STUDENT INPUT]` re-verification; `5,348/5,348` backend pytest & `24/24` Flutter widget tests passing; `0` Critical/Major open bugs; full Admin Web Dashboard served at `/` and `/admin` with `EP-31`–`EP-43`, Light/Dark Mode with Milky Way starfield & spinning Earth, live Admin AI analytics, Job Listing Detail & Edit (`EP-08`/`EP-38`) with structured description formatter, Active/Hidden/Trash Undo Restore (`EP-31`/`EP-32`/`EP-43`), User role/delete control (`EP-39`/`EP-40`), Raw Queue Retry ETL (`EP-41`), and interactive Auto-Scraper & Schedule (`EP-35`/`EP-36`/`EP-42`) strictly for the existing `admin` role; 24/7 Render Cloud deployment live at `https://jobmatchcambodia.app` (Render origin `https://jobmatch-api-dasu.onrender.com`) with PostgreSQL 18, Alembic `o5j6e7f8g9h0`, and 2-hour cron `jobmatch-scraper` across 10 registered plug-in sources — 8 live automated + 2 compliant/manual-import). Ready for Phase 8 — Final Report & Defense! |
 | Blockers | None |
 | Last updated | 2026-12-16 |
 
@@ -38,8 +38,8 @@ Status values: Not started · In progress · Submitted · Rework needed
 
 | Item | Link |
 |---|---|
-| Live Render API (24/7) | [JobMatch Cloud API Docs](https://jobmatch-api-dasu.onrender.com/docs) (`https://jobmatch-api-dasu.onrender.com/api/v1`) |
-| Admin Dashboard | [Live Admin Dashboard](https://jobmatch-api-dasu.onrender.com/admin) (local: `http://localhost:8000/admin`) |
+| Live Render API (24/7) | [JobMatch Cloud API Docs](https://jobmatchcambodia.app/docs) (`https://jobmatchcambodia.app/api/v1`) |
+| Admin Dashboard | [Live Admin Dashboard](https://jobmatchcambodia.app) (also `/admin`, local: `http://localhost:8000`) |
 | Figma file | [Figma Design Canvas](https://www.figma.com/design/WzpxtrgeDvPQbwbw0XwyFt/MATCH-JOB?node-id=0-1&t=hzv0ZKwELP0s4A3C-1) |
 | Figma prototype | [Figma Interactive Prototype](https://www.figma.com/proto/WzpxtrgeDvPQbwbw0XwyFt/MATCH-JOB?node-id=0-1&t=hzv0ZKwELP0s4A3C-1) |
 | Interactive ERD | [Interactive Database ERD Canvas](https://claude.ai/artifact/L3Acd5cYvVLHfjumXQkZ3P) |

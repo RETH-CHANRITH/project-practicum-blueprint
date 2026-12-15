@@ -64,7 +64,8 @@ export function renderJobsView(
   swipeDir = "",
   onToggleJob = null,
   onDeleteJob = null,
-  onOpenJob = null
+  onOpenJob = null,
+  lifecycleCounts = null
 ) {
   if (!container) return;
   const allJobs = jobs || [];
@@ -77,6 +78,24 @@ export function renderJobsView(
   const scrapedToday = allJobs.filter((j) => String(j.scraped_at || "").slice(0, 10) === todayIso).length;
   const uniqueCategories = new Set(allJobs.map((j) => j.job_category).filter(Boolean)).size;
   const activeSources = stats?.active_sources || [];
+
+  const lifecycle = filterState.lifecycle || "active";
+  const lcCounts = lifecycleCounts || {
+    active_count: allJobs.filter((j) => j.status === "active").length,
+    hidden_count: allJobs.filter((j) => j.status === "closed").length,
+    trash_count: allJobs.filter((j) => j.status === "expired").length,
+  };
+  const lifecycleTabsHtml = [
+    { key: "active", label: `Active (${lcCounts.active_count || 0})` },
+    { key: "hidden", label: `Hidden (${lcCounts.hidden_count || 0})` },
+    { key: "trash", label: `Trash (${lcCounts.trash_count || 0})` },
+    { key: "all", label: `All (${(lcCounts.active_count || 0) + (lcCounts.hidden_count || 0) + (lcCounts.trash_count || 0)})` },
+  ]
+    .map(
+      (t) =>
+        `<button type="button" class="env-btn ${lifecycle === t.key ? "active" : ""}" data-job-lifecycle="${t.key}">${escapeHtml(t.label)}</button>`
+    )
+    .join("");
 
   const sourcePills = [
     `<button type="button" class="filter-pill ${!filterState.source ? "active" : ""}" data-src-pill="">All Sources</button>`,
@@ -132,8 +151,12 @@ export function renderJobsView(
           <div class="job-card-footer">
             <span style="font-size:11px;color:var(--text-muted);font-weight:600;">#${escapeHtml(job.id)} · ${escapeHtml(job.job_type || "full_time").replace("_", " ")}</span>
             <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
-              <button type="button" class="job-act-btn" data-toggle-job="${escapeHtml(job.id)}" data-toggle-active="${job.status === "closed" ? "true" : "false"}" title="${job.status === "closed" ? "Activate" : "Deactivate"} job">${job.status === "closed" ? "Activate" : "Hide"}</button>
-              <button type="button" class="job-act-btn danger" data-delete-job="${escapeHtml(job.id)}" title="Delete job listing">Delete</button>
+              ${
+                job.status === "closed" || job.status === "expired"
+                  ? `<button type="button" class="job-act-btn restore" data-toggle-job="${escapeHtml(job.id)}" data-toggle-active="true" title="Restore job to Active">Restore</button>`
+                  : `<button type="button" class="job-act-btn" data-toggle-job="${escapeHtml(job.id)}" data-toggle-active="false" title="Hide job from mobile app">Hide</button>`
+              }
+              <button type="button" class="job-act-btn danger" data-delete-job="${escapeHtml(job.id)}" title="${job.status === "expired" ? "Delete permanently" : "Move to Trash (undoable)"}">${job.status === "expired" ? "Delete Forever" : "Delete"}</button>
               ${openBtn}
             </div>
           </div>
@@ -149,9 +172,12 @@ export function renderJobsView(
           <h2 class="card-title-xl">Job Listings</h2>
           <p style="margin:4px 0 0;font-size:13px;color:var(--text-secondary);">Normalized vacancies across active Job Sources</p>
         </div>
-        <div class="search-pill" style="box-shadow:none;">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-          <input id="jobs-search-input" type="search" placeholder="Filter by title or company…" value="${escapeHtml(filterState.search || "")}" style="width:200px;" />
+        <div class="jobs-header-controls">
+          <div class="env-segment jobs-lifecycle-bar" role="tablist" aria-label="Job status filter">${lifecycleTabsHtml}</div>
+          <div class="search-pill" style="box-shadow:none;">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input id="jobs-search-input" type="search" placeholder="Filter by title or company…" value="${escapeHtml(filterState.search || "")}" style="width:190px;" />
+          </div>
         </div>
       </div>
 
@@ -224,6 +250,11 @@ export function renderJobsView(
       onFilterChange({ ...filterState, search: searchInput.value.trim(), page: 1 }, "")
     );
   }
+  container.querySelectorAll("[data-job-lifecycle]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      onFilterChange({ ...filterState, lifecycle: btn.getAttribute("data-job-lifecycle") || "active", page: 1 });
+    });
+  });
   container.querySelectorAll("[data-src-pill]").forEach((btn) => {
     btn.addEventListener("click", () =>
       onFilterChange({ ...filterState, source: btn.getAttribute("data-src-pill") || "", page: 1 }, "")

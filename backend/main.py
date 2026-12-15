@@ -100,9 +100,14 @@ def health_check():
         "timestamp": datetime.utcnow().isoformat() + "Z"
     }
 
-@app.get("/", tags=["System"])
-def root():
-    return {
-        "message": "Welcome to JobMatch Cambodia API",
-        "docs": f"{settings.API_V1_STR}/docs"
-    }
+# Serve Admin Web Dashboard directly at `/` (e.g. https://jobmatchcambodia.app)
+# Mounted last so `/api/v1/*`, `/docs`, `/health`, `/uploads`, and `/admin` take priority.
+if _ADMIN_UI_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=str(_ADMIN_UI_DIR), html=True), name="root_ui")
+else:
+    @app.get("/", tags=["System"])
+    def root():
+        return {
+            "message": "Welcome to JobMatch Cambodia API",
+            "docs": "/docs"
+        }
