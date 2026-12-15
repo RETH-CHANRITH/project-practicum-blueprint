@@ -62,13 +62,14 @@
   border: 1px solid var(--border-subtle);
   background: var(--bg-pill);
   color: var(--text-secondary);
-  padding: 9px 16px;
+  padding: 7px 11px;
   border-radius: var(--radius-pill);
-  font-size: 13.5px;
+  font-size: 12.5px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 5px;
+  white-space: nowrap;
   cursor: pointer;
   box-shadow: var(--shadow-pill);
   transition: all 0.18s ease;
@@ -103,13 +104,13 @@
   border: none;
   outline: none;
   background: transparent;
-  width: 175px;
-  font-size: 13px;
+  width: 140px;
+  font-size: 12.5px;
   color: var(--text-primary);
   transition: width 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .search-pill:focus-within input {
-  width: 225px;
+  width: 190px;
 }
 .search-pill input::placeholder {
   color: var(--text-muted);
@@ -3254,7 +3255,13 @@
   background: #ffe4e6;
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1520px) {
+  #topbar-source-stack {
+    display: none;
+  }
+}
+
+@media (max-width: 1320px) {
   .admin-profile-info {
     display: none;
   }

@@ -480,32 +480,102 @@ function sourceBrandMeta(rawSource) {
   return { abbr: (rawSource || "JB").slice(0, 2).toUpperCase(), color: "#64748b", domain: "Job Source", logoUrl: "" };
 }
 
+function canonicalSourceKey(rawName) {
+  const s = String(rawName || "").trim().toLowerCase();
+  if (!s) return "";
+  if (s.startsWith("@") || s.includes("telegram") || s.includes("internships cam")) return "telegram";
+  if (s.includes("bongthom")) return "bongthom";
+  if (s.includes("camhr")) return "camhr";
+  if (s.includes("jobnet")) return "jobnet";
+  if (s.includes("jobify")) return "jobify";
+  if (s.includes("linkedin")) return "linkedin";
+  if (s.includes("reliefweb")) return "reliefweb";
+  if (s.includes("cambojob")) return "cambojob";
+  if (s.includes("khmer24")) return "khmer24";
+  if (s.includes("workingna")) return "workingna";
+  if (s.includes("asean")) return "aseanworks";
+  return s;
+}
+
+const CANONICAL_SOURCE_META = {
+  telegram: { label: "Telegram", scrapeKey: "telegram", mode: "auto" },
+  bongthom: { label: "BongThom", scrapeKey: "bongthom", mode: "auto" },
+  camhr: { label: "CamHR", scrapeKey: "camhr", mode: "auto" },
+  jobnet: { label: "JobNet", scrapeKey: "jobnet", mode: "auto" },
+  jobify: { label: "Jobify", scrapeKey: "jobify", mode: "auto" },
+  linkedin: { label: "LinkedIn", scrapeKey: "linkedin", mode: "auto" },
+  reliefweb: { label: "ReliefWeb", scrapeKey: "reliefweb", mode: "auto" },
+  cambojob: { label: "CamboJob", scrapeKey: "cambojob", mode: "import" },
+  khmer24: { label: "Khmer24", scrapeKey: "khmer24", mode: "import" },
+  workingna: { label: "Workingna", scrapeKey: "workingna", mode: "import" },
+  aseanworks: { label: "Asean-Works", scrapeKey: "aseanworks", mode: "import" },
+};
+
 export function renderSourcesView(container, stats, sources, onScrapeSource, statusFilter = "all", onFilterChange = null) {
   if (!container) return;
   const countsBySource = stats?.jobs_by_source || {};
-  const allList = Array.from(new Set([...Object.keys(countsBySource), ...(sources || []).map((s) => s.name)]));
-  const totalJobs = Math.max(1, Object.values(countsBySource).reduce((a, b) => a + Number(b || 0), 0));
+  const merged = new Map();
 
-  allList.sort((a, b) => Number(countsBySource[b] || 0) - Number(countsBySource[a] || 0));
+  const ensureEntry = (key, fallbackLabel) => {
+    if (!key) return null;
+    if (!merged.has(key)) {
+      const preset = CANONICAL_SOURCE_META[key];
+      merged.set(key, {
+        key,
+        label: preset ? preset.label : fallbackLabel,
+        scrapeKey: preset ? preset.scrapeKey : fallbackLabel,
+        mode: preset ? preset.mode : "auto",
+        count: 0,
+      });
+    }
+    return merged.get(key);
+  };
 
-  const liveCount = allList.filter((name) => Number(countsBySource[name] || 0) > 0).length;
-  const standbyCount = allList.length - liveCount;
-  const list = allList.filter((name) => {
-    const isLive = Number(countsBySource[name] || 0) > 0;
+  // Merge all real job counts into their canonical source
+  for (const [rawName, cnt] of Object.entries(countsBySource)) {
+    const key = canonicalSourceKey(rawName);
+    const entry = ensureEntry(key, rawName);
+    if (entry) entry.count += Number(cnt || 0);
+  }
+
+  // Merge registered DB sources without creating duplicate 0-count alias cards
+  for (const s of sources || []) {
+    const key = canonicalSourceKey(s.code || s.name || s.base_url);
+    ensureEntry(key, s.name || key);
+  }
+
+  // Ensure core registered plug-ins are visible
+  ["telegram", "bongthom", "camhr", "jobnet", "jobify", "linkedin", "reliefweb"].forEach((k) => {
+    ensureEntry(k, CANONICAL_SOURCE_META[k].label);
+  });
+
+  const allEntries = Array.from(merged.values()).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  const totalJobs = Math.max(1, allEntries.reduce((acc, e) => acc + e.count, 0));
+
+  const liveCount = allEntries.filter((e) => e.count > 0).length;
+  const standbyCount = allEntries.length - liveCount;
+  const list = allEntries.filter((e) => {
+    const isLive = e.count > 0;
     if (statusFilter === "live") return isLive;
     if (statusFilter === "standby") return !isLive;
     return true;
   });
 
+  const tgChannelCount = (stats?.telegram_channels || []).length;
+
   const cards = list
-    .map((name, idx) => {
-      const count = Number(countsBySource[name] || 0);
+    .map((entry, idx) => {
+      const count = entry.count;
       const pct = Math.min(100, Math.round((count / totalJobs) * 100));
-      const brand = sourceBrandMeta(name);
+      const brand = sourceBrandMeta(entry.label);
       const isLive = count > 0;
-      const srcKey = name.toLowerCase().startsWith("@") ? "telegram" : name.toLowerCase();
+      const isImportOnly = !isLive && entry.mode === "import";
+      const badgeText = isLive ? "● Live" : isImportOnly ? "Import Only" : "Standby";
+      const subDomain = entry.key === "telegram" && tgChannelCount > 0
+        ? `t.me · ${tgChannelCount} channels`
+        : brand.domain;
       const logoInner = brand.logoUrl
-        ? `<img src="${escapeHtml(brand.logoUrl)}" alt="${escapeHtml(name)}" class="source-logo-img" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex';" /><span class="source-logo-fallback" style="display:none;background:${brand.color};">${escapeHtml(brand.abbr)}</span>`
+        ? `<img src="${escapeHtml(brand.logoUrl)}" alt="${escapeHtml(entry.label)}" class="source-logo-img" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex';" /><span class="source-logo-fallback" style="display:none;background:${brand.color};">${escapeHtml(brand.abbr)}</span>`
         : `<span class="source-logo-fallback" style="background:${brand.color};">${escapeHtml(brand.abbr)}</span>`;
       return `
         <div class="source-card" style="--src-color:${brand.color};animation-delay:${Math.min(idx * 25, 220)}ms;">
@@ -513,20 +583,20 @@ export function renderSourcesView(container, stats, sources, onScrapeSource, sta
             <div style="display:flex;align-items:center;gap:12px;min-width:0;">
               <span class="source-logo-box">${logoInner}</span>
               <div style="min-width:0;">
-                <div class="source-card-title" title="${escapeHtml(name)}">${escapeHtml(name)}</div>
-                <div class="source-card-domain">${escapeHtml(brand.domain)}</div>
+                <div class="source-card-title" title="${escapeHtml(entry.label)}">${escapeHtml(entry.label)}</div>
+                <div class="source-card-domain">${escapeHtml(subDomain)}</div>
               </div>
             </div>
-            <span class="status-badge ${isLive ? "active" : "standby"}">${isLive ? "● Live" : "Standby"}</span>
+            <span class="status-badge ${isLive ? "active" : "standby"}">${escapeHtml(badgeText)}</span>
           </div>
           <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:2px;">
             <span style="font-size:28px;font-weight:800;letter-spacing:-0.03em;font-variant-numeric:tabular-nums;">${count.toLocaleString()}</span>
             <span style="font-size:12px;font-weight:700;color:var(--text-muted);">${pct}% share</span>
           </div>
           <div class="source-bar-track"><div class="source-bar-fill" style="width:${pct}%;background:${brand.color};"></div></div>
-          <div style="font-size:12px;color:var(--text-muted);">Normalized Job Listings</div>
-          <button class="btn-primary-pill" data-scrape-one="${escapeHtml(srcKey)}" style="justify-content:center;margin-top:2px;">
-            Scrape Now
+          <div style="font-size:12px;color:var(--text-muted);">${isImportOnly ? "Compliant / Dataset Import" : "Normalized Job Listings"}</div>
+          <button class="btn-primary-pill" data-scrape-one="${escapeHtml(entry.scrapeKey)}" style="justify-content:center;margin-top:2px;">
+            ${isImportOnly ? "Import / Check" : "Scrape Now"}
           </button>
         </div>
       `;
@@ -541,10 +611,10 @@ export function renderSourcesView(container, stats, sources, onScrapeSource, sta
             <h2 class="card-title-xl">Job Sources</h2>
             <span class="live-inline-pill"><i class="live-inline-dot"></i>${liveCount} Live</span>
           </div>
-          <p style="margin:4px 0 0;font-size:13px;color:var(--text-secondary);">Active scraper plug-ins · Interval: every ${escapeHtml(stats?.next_scrape_in_minutes || 15)} min · ${allList.length} registered</p>
+          <p style="margin:4px 0 0;font-size:13px;color:var(--text-secondary);">Active scraper plug-ins · Interval: every ${escapeHtml(stats?.next_scrape_in_minutes || 15)} min · ${allEntries.length} unified sources</p>
         </div>
         <div class="demand-toggle" role="group" aria-label="Filter sources">
-          <button type="button" class="demand-tab ${statusFilter === "all" ? "active" : ""}" data-src-filter="all">All (${allList.length})</button>
+          <button type="button" class="demand-tab ${statusFilter === "all" ? "active" : ""}" data-src-filter="all">All (${allEntries.length})</button>
           <button type="button" class="demand-tab ${statusFilter === "live" ? "active" : ""}" data-src-filter="live">Live (${liveCount})</button>
           <button type="button" class="demand-tab ${statusFilter === "standby" ? "active" : ""}" data-src-filter="standby">Standby (${standbyCount})</button>
         </div>
@@ -562,13 +632,14 @@ export function renderSourcesView(container, stats, sources, onScrapeSource, sta
   container.querySelectorAll("[data-scrape-one]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const target = btn.getAttribute("data-scrape-one") || "all";
+      const prevLabel = btn.textContent;
       btn.disabled = true;
-      btn.textContent = "Scraping…";
+      btn.textContent = "Running…";
       try {
         await onScrapeSource(target);
       } finally {
         btn.disabled = false;
-        btn.textContent = "Scrape Now";
+        btn.textContent = prevLabel;
       }
     });
   });

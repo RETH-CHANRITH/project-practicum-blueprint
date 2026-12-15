@@ -111,13 +111,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+  gap: 8px;
+  flex-wrap: nowrap;
   background: rgba(255, 255, 255, 0.78);
   backdrop-filter: blur(16px);
   border: 1px solid rgba(255, 255, 255, 0.92);
   border-radius: 20px;
-  padding: 9px 12px;
+  padding: 8px 10px;
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.04);
 }
 
@@ -125,8 +125,21 @@
 .topbar-right {
   display: flex;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 6px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.topbar-right {
+  flex-shrink: 0;
+}
+
+@media (max-width: 1180px) {
+  .topbar,
+  .topbar-left,
+  .topbar-right {
+    flex-wrap: wrap;
+  }
 }
 
 /* Dashboard Bento Grid */

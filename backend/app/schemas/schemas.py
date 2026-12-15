@@ -630,6 +630,7 @@ class AdminUserSummary(BaseModel):
     role: str
     auth_provider: str = "email"
     full_name: Optional[str] = None
+    avatar_url: Optional[str] = None
     preferred_role: Optional[str] = None
     preferred_location: Optional[str] = None
     experience_level: Optional[str] = None

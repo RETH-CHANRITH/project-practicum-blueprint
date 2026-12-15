@@ -318,6 +318,7 @@ def list_admin_users(
                 role=u.role,
                 auth_provider=getattr(u, "auth_provider", None) or "email",
                 full_name=full_name,
+                avatar_url=prof.avatar_url if prof else None,
                 preferred_role=prof.preferred_role if prof else None,
                 preferred_location=prof.preferred_location if prof else None,
                 experience_level=prof.experience_level if prof else None,

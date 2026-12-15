@@ -869,7 +869,7 @@ Admin-only endpoint to permanently remove a bad or expired `JobListing` after un
 
 ### EP-33 — GET /api/v1/admin/users
 
-Admin-only read-only directory of registered `User` accounts (`user` and `admin`) with linked `Profile` and normalized `Skill` names. Never discloses `password_hash`.
+Admin-only read-only directory of registered `User` accounts (`user` and `admin`) with linked `Profile` (including `avatar_url`) and normalized `Skill` names. Never discloses `password_hash`.
 
 - **Auth:** Required (`role == "admin"`)
 - **Query Params:** optional `role` (`"user"` | `"admin"`), optional `search` (matches email, phone, or full name)

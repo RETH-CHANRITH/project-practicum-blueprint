@@ -2,7 +2,7 @@
  * JobMatch Cambodia Admin Dashboard — User Profiles & Catalog Management Views
  */
 
-import { escapeHtml } from "./api.js";
+import { escapeHtml, getApiBase } from "./api.js";
 
 const ROLE_COLORS = {
   admin: "#7c3aed",
@@ -30,6 +30,15 @@ export function renderUsersView(container, userData, roleFilter, onRoleChange) {
       const name = u.full_name || (u.email || "User").split("@")[0];
       const initials = name.slice(0, 2).toUpperCase();
       const color = ROLE_COLORS[u.role] || "#2563eb";
+      const rawAvatar = String(u.avatar_url || "").trim();
+      const resolvedAvatar = rawAvatar
+        ? rawAvatar.startsWith("http://") || rawAvatar.startsWith("https://") || rawAvatar.startsWith("data:")
+          ? rawAvatar
+          : `${getApiBase()}${rawAvatar.startsWith("/") ? "" : "/"}${rawAvatar}`
+        : "";
+      const avatarHtml = resolvedAvatar
+        ? `<span class="source-avatar" style="background:${color};width:42px;height:42px;font-size:13px;overflow:hidden;padding:0;border:2px solid #ffffff;box-shadow:0 3px 10px rgba(15,23,42,0.12);"><img src="${escapeHtml(resolvedAvatar)}" alt="${escapeHtml(name)}" referrerpolicy="no-referrer" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block;" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex';" /><span style="display:none;width:100%;height:100%;align-items:center;justify-content:center;">${escapeHtml(initials)}</span></span>`
+        : `<span class="source-avatar" style="background:${color};width:42px;height:42px;font-size:13px;">${escapeHtml(initials)}</span>`;
       const skillsHtml = (u.skills || []).length
         ? u.skills.slice(0, 6).map((s) => `<span class="job-cat-pill">${escapeHtml(s)}</span>`).join("")
         : `<span style="font-size:11.5px;color:var(--text-muted);">No skills added yet</span>`;
@@ -39,7 +48,7 @@ export function renderUsersView(container, userData, roleFilter, onRoleChange) {
         <article class="user-card" style="--src-color:${color};">
           <div class="user-card-head">
             <div style="display:flex;align-items:center;gap:12px;min-width:0;">
-              <span class="source-avatar" style="background:${color};width:40px;height:40px;font-size:13px;">${escapeHtml(initials)}</span>
+              ${avatarHtml}
               <div style="min-width:0;">
                 <div class="raw-source-name">${escapeHtml(name)}</div>
                 <div style="font-size:11.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(u.email || u.phone_number || "No contact")}</div>
