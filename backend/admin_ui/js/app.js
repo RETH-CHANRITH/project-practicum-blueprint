@@ -14,6 +14,7 @@ import {
   getJobs,
   getMe,
   getRawJobs,
+  getScraperSchedule,
   getSkills,
   getSources,
   getToken,
@@ -24,10 +25,12 @@ import {
   setToken,
   toggleJobStatus,
   triggerScrape,
+  updateScraperSchedule,
 } from "./api.js";
 import { renderCatalogView, renderUsersView } from "./admin_views.js";
 import { createAiRobotController } from "./ai_robot.js";
 import { renderJobDetailView } from "./job_detail_view.js";
+import { renderScheduleView, stopScheduleCountdown } from "./schedule_view.js";
 import { initThemeController } from "./theme.js";
 import { renderSourceStack, renderTimeline } from "./timeline.js";
 import { renderJobsView, renderRawQueueView, renderSourcesView } from "./views.js";
@@ -48,6 +51,9 @@ const state = {
   stats: null,
   jobs: [],
   sources: [],
+  scheduleData: null,
+  scheduleSaving: false,
+  scheduleRunningNow: false,
   rawData: { counts_by_status: {}, items: [] },
   rawStatusFilter: "",
   rawPage: 1,
@@ -153,9 +159,12 @@ function hideLoginOverlay() {
   document.getElementById("login-overlay").classList.add("hidden");
 }
 
-const VIEW_ORDER = ["dashboard", "jobs", "raw", "sources", "users", "catalog", "ai"];
+const VIEW_ORDER = ["dashboard", "jobs", "raw", "sources", "schedule", "users", "catalog", "ai"];
 
 function setActiveView(viewName) {
+  if (state.view === "schedule" && viewName !== "schedule") {
+    stopScheduleCountdown();
+  }
   const prevIdx = VIEW_ORDER.indexOf(state.view);
   const nextIdx = VIEW_ORDER.indexOf(viewName);
   const dirClass = prevIdx !== -1 && nextIdx !== -1 && prevIdx !== nextIdx
@@ -372,6 +381,14 @@ function renderCurrentView() {
         renderCurrentView();
       }
     );
+  } else if (state.view === "schedule") {
+    renderScheduleView(document.getElementById("view-schedule"), state.scheduleData, {
+      saving: state.scheduleSaving,
+      runningNow: state.scheduleRunningNow,
+      onSave: handleSaveSchedule,
+      onToggleEnabled: handleSaveSchedule,
+      onRunNow: handleRunScheduledSourcesNow,
+    });
   } else if (state.view === "users") {
     renderUsersView(
       document.getElementById("view-users"),
@@ -420,6 +437,9 @@ async function refreshRawOnly() {
 }
 
 function isTypingInActivePanel() {
+  if (state.view === "schedule" && document.querySelector("#sched-dirty-hint.dirty")) {
+    return true;
+  }
   const active = document.activeElement;
   if (!active || !active.matches("input, textarea, select")) return false;
   return Boolean(active.closest(".view-panel"));
@@ -443,6 +463,10 @@ function computeDataSignature() {
     usersTotal: state.userData?.total || 0,
     skillsLen: state.skills.length,
     companiesLen: state.companies.length,
+    schedEnabled: Boolean(state.scheduleData?.enabled),
+    schedInterval: state.scheduleData?.interval_minutes || 0,
+    schedRuns: state.scheduleData?.total_runs || 0,
+    schedStatus: state.scheduleData?.status || "",
   });
 }
 
@@ -472,13 +496,14 @@ async function loadAllData({ silent = false } = {}) {
   const refreshBtn = document.getElementById("refresh-btn");
   if (refreshBtn && !silent) refreshBtn.classList.add("spinning");
   try {
-    const [stats, rawRes, sources, userRes, skillsRes, companiesRes] = await Promise.all([
+    const [stats, rawRes, sources, userRes, skillsRes, companiesRes, schedRes] = await Promise.all([
       getAdminStats(),
       getRawJobs({ status: state.rawStatusFilter, limit: 50 }),
       getSources(),
       getAdminUsers({ role: state.userRoleFilter }).catch(() => ({ total: 0, candidates: 0, admins: 0, items: [] })),
       getSkills().catch(() => []),
       getCompanies({ limit: 100 }).catch(() => []),
+      getScraperSchedule().catch(() => null),
     ]);
     const allJobs = await fetchAllActiveJobs(stats?.total_jobs || 100);
     state.stats = stats;
@@ -488,6 +513,7 @@ async function loadAllData({ silent = false } = {}) {
     state.userData = userRes || { total: 0, candidates: 0, admins: 0, items: [] };
     state.skills = Array.isArray(skillsRes) ? skillsRes : [];
     state.companies = Array.isArray(companiesRes) ? companiesRes : [];
+    if (schedRes) state.scheduleData = schedRes;
     state.lastLoadedAt = Date.now();
 
     if (refreshBtn) {
@@ -541,6 +567,53 @@ async function handleQuickScrape(source = "all", dryRun = false) {
     await loadAllData();
   } catch (err) {
     showToast(err.message, "error");
+  }
+}
+
+async function handleSaveSchedule(payload) {
+  if (state.scheduleSaving) return;
+  state.scheduleSaving = true;
+  if (state.view === "schedule") renderCurrentView();
+  try {
+    const updated = await updateScraperSchedule(payload);
+    state.scheduleData = updated;
+    const statusText = updated.enabled
+      ? `Auto-Scraper active (${updated.cron_expression})`
+      : "Auto-Scraper paused";
+    showToast(`${statusText} — schedule saved.`, "success");
+  } catch (err) {
+    showToast(`Failed to save schedule: ${err.message}`, "error");
+  } finally {
+    state.scheduleSaving = false;
+    if (state.view === "schedule") renderCurrentView();
+  }
+}
+
+async function handleRunScheduledSourcesNow(selectedSources = []) {
+  if (state.scheduleRunningNow) return;
+  const targets = selectedSources.length ? selectedSources : ["all"];
+  state.scheduleRunningNow = true;
+  if (state.view === "schedule") renderCurrentView();
+  try {
+    const srcArg = targets.length >= 6 ? "all" : targets[0];
+    showToast(`Running live scrape cycle (${targets.length >= 6 ? "all sources" : targets.join(", ")})…`);
+    let added = 0;
+    if (srcArg === "all") {
+      const res = await triggerScrape("all", false);
+      added += Number(res.new_jobs_added || 0);
+    } else {
+      for (const s of targets) {
+        const res = await triggerScrape(s, false);
+        added += Number(res.new_jobs_added || 0);
+      }
+    }
+    showToast(`Scheduled cycle completed (+${added} new jobs indexed).`, "success");
+    await loadAllData();
+  } catch (err) {
+    showToast(`Cycle error: ${err.message}`, "error");
+  } finally {
+    state.scheduleRunningNow = false;
+    if (state.view === "schedule") renderCurrentView();
   }
 }
 

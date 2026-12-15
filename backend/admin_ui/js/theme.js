@@ -3,6 +3,8 @@
  * Supports OS preference, persistence, and smooth radial right-to-left reveal transition.
  */
 
+import { initStarfield } from "./starfield.js";
+
 const THEME_STORAGE_KEY = "jobmatch_admin_theme";
 
 const SUN_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>`;
@@ -31,6 +33,7 @@ export function initThemeController(buttonId = "theme-toggle-btn") {
   const btn = document.getElementById(buttonId);
   let current = getPreferredTheme();
   applyTheme(current, btn);
+  initStarfield("earth-starfield-canvas");
 
   // Follow OS/device theme live if user hasn't manually overridden
   if (window.matchMedia) {

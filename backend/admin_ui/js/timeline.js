@@ -59,9 +59,21 @@ function buildDynamicMeta(key, sourceObj = null) {
   };
 }
 
+function toLocalDateKey(dateObj) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+  const d = String(dateObj.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
 function isoDateKey(value) {
   if (!value) return "";
-  const str = String(value);
+  const str = String(value).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+  const parsed = new Date(str.includes("T") && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(str) ? `${str}Z` : str);
+  if (!Number.isNaN(parsed.getTime())) {
+    return toLocalDateKey(parsed);
+  }
   return str.length >= 10 ? str.slice(0, 10) : "";
 }
 
@@ -70,12 +82,12 @@ function buildLastDays(count = 12) {
   const weekdayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const now = new Date();
   for (let offset = count - 1; offset >= 0; offset--) {
-    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - offset));
-    const dowIdx = d.getUTCDay();
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset);
+    const dowIdx = d.getDay();
     days.push({
-      key: d.toISOString().slice(0, 10),
+      key: toLocalDateKey(d),
       dow: weekdayNames[dowIdx],
-      num: d.getUTCDate(),
+      num: d.getDate(),
       isWeekend: dowIdx === 0 || dowIdx === 6,
       isToday: offset === 0,
     });

@@ -176,3 +176,14 @@ export function getCompanies(params = {}) {
   const query = qs.toString();
   return apiFetch(`/companies${query ? `?${query}` : ""}`);
 }
+
+export function getScraperSchedule() {
+  return apiFetch("/admin/scraper-schedule");
+}
+
+export function updateScraperSchedule(payload) {
+  return apiFetch("/admin/scraper-schedule", {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}

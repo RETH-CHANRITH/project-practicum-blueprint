@@ -73,7 +73,7 @@ html[data-theme="dark"] {
 
 html[data-theme="dark"],
 html[data-theme="dark"] body {
-  background: radial-gradient(circle at 50% 42%, #071226 0%, #030712 62%, #02040a 100%);
+  background: radial-gradient(circle at 50% 48%, #050c1d 0%, #02050d 58%, #000104 100%);
   color: var(--text-primary);
 }
 
@@ -86,6 +86,7 @@ html[data-theme="dark"] body {
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
+  background: radial-gradient(circle at 50% 48%, #060d1f 0%, #02040a 60%, #000103 100%);
   opacity: 0;
   visibility: hidden;
   transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.65s ease;
@@ -101,18 +102,30 @@ html[data-theme="dark"] .dark-earth-backdrop {
   z-index: 1;
 }
 
+.earth-starfield-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 1;
+  pointer-events: none;
+}
+
 .earth-stars {
   position: absolute;
   inset: 0;
+  z-index: 1;
+  opacity: 0.45;
   background-image:
-    radial-gradient(1.5px 1.5px at 14% 22%, rgba(255, 255, 255, 0.55), transparent),
-    radial-gradient(1px 1px at 28% 76%, rgba(191, 219, 254, 0.45), transparent),
-    radial-gradient(1.5px 1.5px at 78% 18%, rgba(255, 255, 255, 0.6), transparent),
-    radial-gradient(1px 1px at 86% 68%, rgba(147, 197, 253, 0.45), transparent),
-    radial-gradient(1.2px 1.2px at 42% 14%, rgba(255, 255, 255, 0.45), transparent),
-    radial-gradient(1px 1px at 64% 84%, rgba(224, 242, 254, 0.4), transparent),
-    radial-gradient(1.5px 1.5px at 9% 62%, rgba(255, 255, 255, 0.4), transparent),
-    radial-gradient(1.2px 1.2px at 92% 36%, rgba(191, 219, 254, 0.5), transparent);
+    radial-gradient(1.4px 1.4px at 14% 22%, rgba(255, 255, 255, 0.65), transparent),
+    radial-gradient(1px 1px at 28% 76%, rgba(191, 219, 254, 0.55), transparent),
+    radial-gradient(1.6px 1.6px at 78% 18%, rgba(255, 255, 255, 0.72), transparent),
+    radial-gradient(1.1px 1.1px at 86% 68%, rgba(147, 197, 253, 0.55), transparent),
+    radial-gradient(1.2px 1.2px at 42% 14%, rgba(255, 255, 255, 0.55), transparent),
+    radial-gradient(1px 1px at 64% 84%, rgba(224, 242, 254, 0.5), transparent),
+    radial-gradient(1.5px 1.5px at 9% 62%, rgba(255, 255, 255, 0.5), transparent),
+    radial-gradient(1.3px 1.3px at 92% 36%, rgba(191, 219, 254, 0.6), transparent);
   animation: starsTwinkle 7s ease-in-out infinite alternate;
 }
 
@@ -122,6 +135,7 @@ html[data-theme="dark"] .dark-earth-backdrop {
 
 .earth-globe-stage {
   position: absolute;
+  z-index: 2;
   top: 50%;
   left: 50%;
   width: min(82vw, 840px);
@@ -769,6 +783,241 @@ html[data-theme="dark"] .detail-meta-list code {
   color: #93c5fd;
   padding: 2px 6px;
   border-radius: 6px;
+}
+
+/* Structured Job Description in Dark Mode */
+html[data-theme="dark"] .desc-clean-pill {
+  background: rgba(59, 130, 246, 0.2);
+  color: #93c5fd;
+  border-color: rgba(96, 165, 250, 0.32);
+}
+
+html[data-theme="dark"] .desc-mode-switch {
+  background: rgba(8, 15, 32, 0.72);
+  border-color: rgba(148, 163, 184, 0.2);
+}
+
+html[data-theme="dark"] .desc-mode-btn {
+  color: #94a3b8;
+}
+
+html[data-theme="dark"] .desc-mode-btn.active {
+  background: rgba(37, 99, 235, 0.28);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+html[data-theme="dark"] .desc-intro {
+  background: rgba(8, 15, 32, 0.52);
+  border-color: rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .desc-pos-tab {
+  background: rgba(8, 15, 32, 0.56);
+  border-color: rgba(148, 163, 184, 0.18);
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .desc-pos-tab:hover {
+  border-color: rgba(96, 165, 250, 0.4);
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .desc-pos-tab.active {
+  background: rgba(37, 99, 235, 0.24);
+  border-color: rgba(96, 165, 250, 0.48);
+  color: #eff6ff;
+}
+
+html[data-theme="dark"] .desc-pos-num {
+  background: rgba(148, 163, 184, 0.2);
+}
+
+html[data-theme="dark"] .desc-pos-banner {
+  background: linear-gradient(135deg, rgba(15, 28, 56, 0.74), rgba(30, 58, 138, 0.34));
+  border-color: rgba(96, 165, 250, 0.28);
+}
+
+html[data-theme="dark"] .desc-pos-badge {
+  color: #93c5fd;
+}
+
+html[data-theme="dark"] .desc-kv-item {
+  background: rgba(8, 15, 32, 0.54);
+  border-color: rgba(148, 163, 184, 0.16);
+}
+
+html[data-theme="dark"] .desc-footer-block {
+  border-top-color: rgba(148, 163, 184, 0.22);
+}
+
+html[data-theme="dark"] .desc-heading {
+  border-left-color: #60a5fa;
+  border-bottom-color: rgba(148, 163, 184, 0.14);
+}
+
+html[data-theme="dark"] .desc-subheading {
+  color: #93c5fd;
+}
+
+html[data-theme="dark"] .desc-bullets li::marker {
+  color: #60a5fa;
+}
+
+html[data-theme="dark"] .desc-collapse-fade {
+  background: linear-gradient(to bottom, rgba(12, 21, 42, 0), rgba(10, 18, 36, 0.96) 82%);
+}
+
+html[data-theme="dark"] .desc-expand-btn {
+  background: rgba(37, 99, 235, 0.22);
+  color: #bfdbfe;
+  border-color: rgba(96, 165, 250, 0.38);
+}
+
+html[data-theme="dark"] .desc-expand-btn:hover {
+  background: rgba(37, 99, 235, 0.36);
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .detail-desc-raw {
+  background: rgba(5, 10, 22, 0.8);
+  border-color: rgba(148, 163, 184, 0.18);
+  color: #cbd5e1;
+}
+
+/* Auto-Scraper & Schedule Page in Dark Mode */
+html[data-theme="dark"] .sched-master-bar {
+  background: linear-gradient(135deg, rgba(15, 28, 56, 0.72), rgba(30, 58, 138, 0.34));
+  border-color: rgba(96, 165, 250, 0.28);
+}
+
+html[data-theme="dark"] .sched-switch-track {
+  background: rgba(100, 116, 139, 0.45);
+}
+
+html[data-theme="dark"] .sched-cron-pill {
+  background: rgba(59, 130, 246, 0.22);
+  color: #93c5fd;
+  border-color: rgba(96, 165, 250, 0.34);
+}
+
+html[data-theme="dark"] .sched-preset-btn {
+  background: rgba(8, 15, 32, 0.56);
+  border-color: rgba(148, 163, 184, 0.18);
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .sched-preset-btn:hover {
+  border-color: rgba(96, 165, 250, 0.45);
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .sched-preset-btn.active {
+  background: linear-gradient(135deg, #2563eb, #3b82f6);
+  border-color: #60a5fa;
+  color: #ffffff;
+  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.38);
+}
+
+html[data-theme="dark"] .sched-custom-row,
+html[data-theme="dark"] .sched-etl-row,
+html[data-theme="dark"] .sched-history-row,
+html[data-theme="dark"] .sched-empty-history {
+  background: rgba(8, 15, 32, 0.54);
+  border-color: rgba(148, 163, 184, 0.16);
+}
+
+html[data-theme="dark"] .sched-custom-row input {
+  background: rgba(5, 10, 22, 0.82);
+  border-color: rgba(148, 163, 184, 0.24);
+  color: #f8fafc;
+}
+
+html[data-theme="dark"] .sched-src-card {
+  background: rgba(8, 15, 32, 0.52);
+  border-color: rgba(148, 163, 184, 0.16);
+}
+
+html[data-theme="dark"] .sched-src-card:hover {
+  border-color: rgba(96, 165, 250, 0.4);
+  background: rgba(15, 28, 56, 0.64);
+}
+
+html[data-theme="dark"] .sched-src-card.selected {
+  background: rgba(37, 99, 235, 0.18);
+  border-color: rgba(96, 165, 250, 0.48);
+  box-shadow: 0 4px 16px rgba(37, 99, 235, 0.2);
+}
+
+html[data-theme="dark"] .sched-src-logo {
+  background: #f8fafc;
+  border-color: rgba(148, 163, 184, 0.25);
+}
+
+html[data-theme="dark"] .sched-src-check {
+  border-color: rgba(148, 163, 184, 0.36);
+}
+
+html[data-theme="dark"] .sched-cloud-icon,
+html[data-theme="dark"] .sched-empty-icon {
+  background: rgba(59, 130, 246, 0.2);
+  color: #60a5fa;
+}
+
+html[data-theme="dark"] .sched-trig-pill.auto {
+  background: rgba(99, 102, 241, 0.24);
+  color: #c7d2fe;
+}
+
+html[data-theme="dark"] .sched-trig-pill.manual {
+  background: rgba(148, 163, 184, 0.18);
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .sched-mini-chip.green {
+  background: rgba(16, 185, 129, 0.2);
+  color: #6ee7b7;
+}
+
+html[data-theme="dark"] .sched-mini-chip.blue {
+  background: rgba(59, 130, 246, 0.2);
+  color: #93c5fd;
+}
+
+html[data-theme="dark"] .sched-mini-chip.slate {
+  background: rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .sched-save-hint.dirty {
+  color: #fbbf24;
+}
+
+/* AI Chat ChatGPT-style Scroll-to-Bottom Button & Scrollbar in Dark Mode */
+html[data-theme="dark"] .ai-scroll-bottom-btn {
+  background: rgba(15, 23, 42, 0.92);
+  color: #f8fafc;
+  border-color: rgba(148, 163, 184, 0.28);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48);
+}
+
+html[data-theme="dark"] .ai-scroll-bottom-btn:hover {
+  background: rgba(30, 41, 59, 0.98);
+  border-color: rgba(96, 165, 250, 0.5);
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .ai-chat-shell .ai-messages {
+  scrollbar-color: rgba(148, 163, 184, 0.3) transparent;
+}
+
+html[data-theme="dark"] .ai-chat-shell .ai-messages::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+}
+
+html[data-theme="dark"] .ai-chat-shell .ai-messages::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.48);
 }
 
 /* Toast notifications & rail tooltips in dark mode */

@@ -650,4 +650,53 @@ class AdminSkillCreateRequest(BaseModel):
     category: str = Field("General", min_length=1, max_length=100)
 
 
+# ---------------------------------------------------------------------------
+# Auto-Scraper Schedule Endpoints (EP-35, EP-36)
+# ---------------------------------------------------------------------------
+
+class ScraperScheduleSourceItem(BaseModel):
+    key: str
+    label: str
+    category: str
+    supports_auto: bool = True
+    total_jobs: int = 0
+    selected: bool = False
+
+
+class ScraperRunHistoryItem(BaseModel):
+    started_at: Optional[str] = None
+    finished_at: Optional[str] = None
+    trigger: str = "auto"
+    sources: List[str] = []
+    staged: int = 0
+    processed: int = 0
+    duplicates: int = 0
+    rejected: int = 0
+    status: str = "success"
+    message: str = ""
+
+
+class ScraperScheduleResponse(BaseModel):
+    enabled: bool
+    interval_minutes: int
+    cron_expression: str
+    render_cron_schedule: str = "0 */2 * * *"
+    status: str  # running | scheduled | paused
+    process_immediately: bool = True
+    selected_sources: List[str] = []
+    available_sources: List[ScraperScheduleSourceItem] = []
+    last_run_at: Optional[str] = None
+    next_run_at: Optional[str] = None
+    last_run_summary: Optional[str] = None
+    total_runs: int = 0
+    run_history: List[ScraperRunHistoryItem] = []
+
+
+class ScraperScheduleUpdateRequest(BaseModel):
+    enabled: Optional[bool] = None
+    interval_minutes: Optional[int] = Field(None, ge=5, le=1440)
+    selected_sources: Optional[List[str]] = None
+    process_immediately: Optional[bool] = None
+
+
 

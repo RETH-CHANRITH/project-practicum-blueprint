@@ -20,9 +20,12 @@ from app.schemas.schemas import (
     AdminUserListResponse,
     AdminSkillCreateRequest,
     SkillResponse,
+    ScraperScheduleResponse,
+    ScraperScheduleUpdateRequest,
 )
 from app.pipeline.run import process_pending
 from app.pipeline.tools.raw_hash import ALLOWED_STATUSES, normalize_source_platform
+from app.services.auto_scraper_scheduler import auto_scraper_scheduler
 from app.services.scrape_service import pipeline_status, run_scrape
 
 router = APIRouter(prefix="/admin", tags=["Admin & Data Scraping"])
@@ -144,6 +147,20 @@ def trigger_scrape(
     result = run_scrape(db, src_clean, process_immediately=request.process_immediately)
     conn, proc = result["connect"], result["process"]
     errors = [f"{r['source']}: {r['error']}" for r in conn.get("sources", []) if r.get("error")]
+    summary_msg = (
+        f"{result['label']} pipeline: {conn.get('total_staged_pending', 0)} staged, "
+        f"{proc.get('processed', 0)} processed, {proc.get('duplicates', 0)} duplicates, "
+        f"{proc.get('rejected', 0)} rejected." + (f" Errors: {'; '.join(errors)}" if errors else "")
+    )
+    auto_scraper_scheduler.record_manual_run(
+        sources=[src_clean or "all"],
+        staged=int(conn.get("total_staged_pending", 0)),
+        processed=int(proc.get("processed", 0)),
+        duplicates=int(proc.get("duplicates", 0)),
+        rejected=int(proc.get("rejected", 0)),
+        status="success" if not errors else "partial",
+        message=summary_msg,
+    )
     return ScrapeResponse(
         status="success" if not errors else "partial",
         source=result["label"],
@@ -151,11 +168,7 @@ def trigger_scrape(
         duplicates_skipped=int(proc.get("duplicates", 0)),
         total_jobs=db.query(JobListing).count(),
         channel=None,
-        message=(
-            f"{result['label']} pipeline: {conn.get('total_staged_pending', 0)} staged, "
-            f"{proc.get('processed', 0)} processed, {proc.get('duplicates', 0)} duplicates, "
-            f"{proc.get('rejected', 0)} rejected." + (f" Errors: {'; '.join(errors)}" if errors else "")
-        ),
+        message=summary_msg,
     )
 
 
@@ -360,3 +373,39 @@ def create_admin_skill(
     db.commit()
     db.refresh(skill)
     return skill
+
+
+@router.get("/scraper-schedule", response_model=ScraperScheduleResponse, status_code=status.HTTP_200_OK)
+def get_scraper_schedule(
+    admin: User = Depends(get_current_admin_user),
+    db: Session = Depends(get_db),
+):
+    """EP-35: Return live Auto-Scraper schedule configuration, countdowns, and recent run history."""
+    return ScraperScheduleResponse(**auto_scraper_scheduler.get_snapshot(db))
+
+
+@router.put("/scraper-schedule", response_model=ScraperScheduleResponse, status_code=status.HTTP_200_OK)
+def update_scraper_schedule(
+    payload: ScraperScheduleUpdateRequest,
+    admin: User = Depends(get_current_admin_user),
+    db: Session = Depends(get_db),
+):
+    """EP-36: Update Auto-Scraper enabled state, interval, selected sources, and ETL behavior."""
+    if payload.selected_sources is not None and len(payload.selected_sources) == 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "error": {
+                    "code": "VALIDATION_ERROR",
+                    "message": "Select at least one job source for scheduled scraping.",
+                    "details": [],
+                }
+            },
+        )
+    auto_scraper_scheduler.update_schedule(
+        enabled=payload.enabled,
+        interval_minutes=payload.interval_minutes,
+        selected_sources=payload.selected_sources,
+        process_immediately=payload.process_immediately,
+    )
+    return ScraperScheduleResponse(**auto_scraper_scheduler.get_snapshot(db))

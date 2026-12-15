@@ -612,12 +612,42 @@ function formatChatMarkdown(rawText) {
   return out.join("");
 }
 
+let _lastChatSignature = "";
+
+function wireChatScrollControls(container) {
+  if (!container || container.dataset.scrollWired === "1") return;
+  container.dataset.scrollWired = "1";
+  const scrollBtn = document.getElementById("ai-scroll-bottom-btn");
+
+  const syncBtn = () => {
+    if (!scrollBtn) return;
+    const distFromBottom = container.scrollHeight - container.scrollTop - container.clientHeight;
+    scrollBtn.classList.toggle("hidden", distFromBottom < 80);
+  };
+
+  container.addEventListener("scroll", syncBtn, { passive: true });
+  scrollBtn?.addEventListener("click", () => {
+    container.scrollTo({ top: container.scrollHeight, behavior: "smooth" });
+  });
+}
+
 export function renderChatMessages(container, messages) {
   if (!container) return;
+  wireChatScrollControls(container);
+
   const shell = document.getElementById("ai-assistant-card");
   if (shell) shell.classList.toggle("has-messages", messages.length > 0);
+  const scrollBtn = document.getElementById("ai-scroll-bottom-btn");
+
+  const sig = JSON.stringify(messages.map((m) => [m.role, m.thinking ? 1 : 0, m.text || "", m.meta || ""]));
+  if (sig === _lastChatSignature) {
+    return; // Skip DOM rebuild on silent background polls so user's scroll position stays untouched
+  }
+  _lastChatSignature = sig;
+
   if (!messages.length) {
     container.innerHTML = "";
+    scrollBtn?.classList.add("hidden");
     return;
   }
   container.innerHTML = messages
@@ -668,5 +698,8 @@ export function renderChatMessages(container, messages) {
     });
   });
 
-  container.scrollTop = container.scrollHeight;
+  requestAnimationFrame(() => {
+    container.scrollTo({ top: container.scrollHeight, behavior: "smooth" });
+    scrollBtn?.classList.add("hidden");
+  });
 }

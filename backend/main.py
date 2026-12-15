@@ -30,6 +30,9 @@ def _warm_embeddings_background() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from app.services.auto_scraper_scheduler import auto_scraper_scheduler
+
+    auto_scraper_scheduler.start()
     if settings.WARM_EMBEDDINGS_ON_STARTUP:
         threading.Thread(
             target=_warm_embeddings_background,
@@ -37,7 +40,10 @@ async def lifespan(app: FastAPI):
             daemon=True,
         ).start()
 
-    yield
+    try:
+        yield
+    finally:
+        auto_scraper_scheduler.stop()
 
 app = FastAPI(
     title=settings.PROJECT_NAME,

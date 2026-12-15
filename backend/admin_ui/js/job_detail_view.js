@@ -3,6 +3,7 @@
  */
 
 import { escapeHtml } from "./api.js";
+import { formatJobDescription } from "./job_description_formatter.js";
 
 function resolveLogo(job) {
   const real = String(job?.company_logo_url || "").trim();
@@ -56,6 +57,14 @@ export function renderJobDetailView(
         .join("")
     : `<span class="detail-muted">No normalized skills linked to this vacancy.</span>`;
 
+  const formatted = !loading ? formatJobDescription(job.description, job.title) : null;
+  const descBadge =
+    formatted && formatted.positionCount > 1
+      ? `${formatted.positionCount} Positions · Cleaned`
+      : formatted && formatted.rawText
+        ? "Structured"
+        : "";
+
   const descriptionHtml = loading
     ? `<div class="skeleton-stack">
          <div class="skeleton-box" style="height:16px;width:92%;"></div>
@@ -63,8 +72,19 @@ export function renderJobDetailView(
          <div class="skeleton-box" style="height:16px;width:78%;"></div>
          <div class="skeleton-box" style="height:16px;width:64%;"></div>
        </div>`
-    : job.description
-      ? `<div class="detail-desc-text">${escapeHtml(job.description)}</div>`
+    : formatted && formatted.rawText
+      ? `
+        <div id="desc-formatted-view" class="desc-collapse-wrap ${formatted.isLong ? "collapsed" : ""}">
+          <div class="desc-collapse-inner">${formatted.html}</div>
+          ${
+            formatted.isLong
+              ? `<div class="desc-collapse-fade"></div>
+                 <button type="button" id="desc-expand-btn" class="desc-expand-btn">Show full description ↓</button>`
+              : ""
+          }
+        </div>
+        <pre id="desc-raw-view" class="detail-desc-raw hidden">${escapeHtml(formatted.rawText)}</pre>
+      `
       : `<p class="detail-muted">No description text stored for this posting. Use "Open Original" to inspect the source listing.</p>`;
 
   const contactItems = [];
@@ -124,7 +144,20 @@ export function renderJobDetailView(
       <div class="detail-grid">
         <div class="detail-main-col">
           <section class="detail-section">
-            <h3 class="detail-sec-title">Job Description &amp; Requirements</h3>
+            <div class="detail-sec-head">
+              <div class="detail-sec-title-row">
+                <h3 class="detail-sec-title">Job Description &amp; Requirements</h3>
+                ${descBadge ? `<span class="desc-clean-pill">${escapeHtml(descBadge)}</span>` : ""}
+              </div>
+              ${
+                formatted && formatted.rawText
+                  ? `<div class="desc-mode-switch" role="group" aria-label="Description format">
+                       <button type="button" class="desc-mode-btn active" data-desc-mode="formatted">Formatted</button>
+                       <button type="button" class="desc-mode-btn" data-desc-mode="raw">Raw</button>
+                     </div>`
+                  : ""
+              }
+            </div>
             ${descriptionHtml}
           </section>
 
@@ -176,4 +209,40 @@ export function renderJobDetailView(
   container.querySelectorAll("[data-detail-skill]").forEach((btn) => {
     btn.addEventListener("click", () => onFilterSkill?.(btn.getAttribute("data-detail-skill") || ""));
   });
+
+  // Formatted <-> Raw toggle
+  const formattedBox = container.querySelector("#desc-formatted-view");
+  const rawBox = container.querySelector("#desc-raw-view");
+  container.querySelectorAll("[data-desc-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const mode = btn.getAttribute("data-desc-mode");
+      container.querySelectorAll("[data-desc-mode]").forEach((b) => b.classList.toggle("active", b === btn));
+      formattedBox?.classList.toggle("hidden", mode === "raw");
+      rawBox?.classList.toggle("hidden", mode !== "raw");
+    });
+  });
+
+  // Multi-position tab switching (e.g. BongThom announcements with multiple roles)
+  container.querySelectorAll("[data-pos-tab]").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      const idx = tab.getAttribute("data-pos-tab");
+      container.querySelectorAll("[data-pos-tab]").forEach((t) => {
+        const active = t === tab;
+        t.classList.toggle("active", active);
+        t.setAttribute("aria-selected", active ? "true" : "false");
+      });
+      container.querySelectorAll("[data-pos-panel]").forEach((panel) => {
+        panel.classList.toggle("active", panel.getAttribute("data-pos-panel") === idx);
+      });
+    });
+  });
+
+  // Long description expand / collapse
+  const expandBtn = container.querySelector("#desc-expand-btn");
+  if (expandBtn && formattedBox) {
+    expandBtn.addEventListener("click", () => {
+      const isNowCollapsed = formattedBox.classList.toggle("collapsed");
+      expandBtn.textContent = isNowCollapsed ? "Show full description ↓" : "Show less ↑";
+    });
+  }
 }

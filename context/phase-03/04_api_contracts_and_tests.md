@@ -889,6 +889,27 @@ Admin-only endpoint to create a new normalized `Skill` tag in the master taxonom
 
 ---
 
+### EP-35 — GET /api/v1/admin/scraper-schedule
+
+Admin-only endpoint returning live Auto Scraper schedule configuration, countdown timestamps (`last_run_at`, `next_run_at`), selectable job sources, Render Cloud cron status, and recent automated/manual run history.
+
+- **Auth:** Required (`role == "admin"`)
+- **Response `200 OK`:** `{ "enabled": true, "interval_minutes": 120, "cron_expression": "0 */2 * * *", "status": "scheduled", "process_immediately": true, "selected_sources": [...], "available_sources": [...], "last_run_at": "...", "next_run_at": "...", "total_runs": 3, "run_history": [...] }`
+- **Errors:** `401 UNAUTHORIZED`, `403 FORBIDDEN`
+
+---
+
+### EP-36 — PUT /api/v1/admin/scraper-schedule
+
+Admin-only endpoint to enable/pause the live Auto Scraper, change cadence (`interval_minutes` between `5` and `1440`), choose active sources, and toggle immediate Stage 2–4 ETL processing. Persists configuration and immediately reschedules the background timer.
+
+- **Auth:** Required (`role == "admin"`)
+- **Request Body:** `{ "enabled": true, "interval_minutes": 60, "selected_sources": ["telegram", "bongthom", "camhr"], "process_immediately": true }`
+- **Response `200 OK`:** Updated `ScraperScheduleResponse`
+- **Errors:** `401 UNAUTHORIZED`, `403 FORBIDDEN`, `422 UNPROCESSABLE_ENTITY`
+
+---
+
 ## 4. Test Collection
 
 The API test collection is exported as a standard Postman/Bruno collection located at:
@@ -927,3 +948,5 @@ The API test collection is exported as a standard Postman/Bruno collection locat
 | EP-32 | EP-32 Delete Job Listing       | status 200 for admin with `deleted: true`; unlinks raw rows cleanly; status 403 for candidate |
 | EP-33 | EP-33 List Admin Users         | status 200 for admin with `total`/`candidates`/`admins`/`items` and no `password_hash`; status 403 for candidate |
 | EP-34 | EP-34 Create Normalized Skill  | status 201 for admin; status 409 on duplicate skill; status 403 for candidate |
+| EP-35 | EP-35 Get Auto Scraper Schedule | status 200 for admin with `enabled`/`interval_minutes`/`selected_sources`/`run_history`; status 403 for candidate |
+| EP-36 | EP-36 Update Auto Scraper Schedule | status 200 for admin updating `enabled`/`interval_minutes`/`selected_sources`; status 422 on invalid interval; status 403 for candidate |

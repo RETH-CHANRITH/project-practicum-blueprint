@@ -156,3 +156,59 @@ def test_admin_chat_returns_real_live_pipeline_counts(test_client, test_db):
     assert "no skills added yet" not in body["reply"].lower()
     assert "Scraped today" in body["reply"]
     assert "Total active jobs in database" in body["reply"]
+
+
+def test_ep35_ep36_auto_scraper_schedule(test_client, test_db, tmp_path, monkeypatch):
+    from app.services.auto_scraper_scheduler import auto_scraper_scheduler
+
+    monkeypatch.setattr(auto_scraper_scheduler, "_state_file", tmp_path / "schedule.json")
+    auto_scraper_scheduler.update_schedule(
+        enabled=False,
+        interval_minutes=120,
+        selected_sources=["telegram", "bongthom"],
+        process_immediately=True,
+    )
+
+    client = test_client
+    admin, cand, _ = _seed_admin_and_candidate(test_db)
+
+    # Candidate is forbidden from reading or mutating schedule
+    assert client.get("/api/v1/admin/scraper-schedule", headers=_headers(cand)).status_code == 403
+    assert client.put("/api/v1/admin/scraper-schedule", json={"enabled": True}, headers=_headers(cand)).status_code == 403
+
+    # EP-35 GET returns current schedule
+    r_get = client.get("/api/v1/admin/scraper-schedule", headers=_headers(admin))
+    assert r_get.status_code == 200
+    body = r_get.json()
+    assert body["enabled"] is False
+    assert body["interval_minutes"] == 120
+    assert body["cron_expression"] == "0 */2 * * *"
+    assert body["status"] == "paused"
+    assert len(body["available_sources"]) >= 6
+
+    # EP-36 PUT updates schedule, computes cron + next_run_at, and persists
+    r_put = client.put(
+        "/api/v1/admin/scraper-schedule",
+        json={
+            "enabled": True,
+            "interval_minutes": 60,
+            "selected_sources": ["telegram", "bongthom", "camhr"],
+            "process_immediately": True,
+        },
+        headers=_headers(admin),
+    )
+    assert r_put.status_code == 200
+    updated = r_put.json()
+    assert updated["enabled"] is True
+    assert updated["interval_minutes"] == 60
+    assert updated["cron_expression"] == "0 * * * *"
+    assert updated["status"] == "scheduled"
+    assert updated["next_run_at"] is not None
+    assert updated["selected_sources"] == ["telegram", "bongthom", "camhr"]
+
+    # Validation: invalid interval (<5) and empty sources rejected with 422
+    assert client.put("/api/v1/admin/scraper-schedule", json={"interval_minutes": 1}, headers=_headers(admin)).status_code == 422
+    assert client.put("/api/v1/admin/scraper-schedule", json={"selected_sources": []}, headers=_headers(admin)).status_code == 422
+
+    # Cleanly pause after test so background daemon doesn't fire
+    auto_scraper_scheduler.update_schedule(enabled=False)
