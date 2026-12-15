@@ -1687,6 +1687,20 @@
   background: rgba(100, 116, 139, 0.52);
 }
 
+.chat-ai-avatar.robot-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #0f172a, #1e293b);
+  border: 1px solid rgba(59, 130, 246, 0.28);
+  padding: 2px;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.16);
+}
+
+.chat-ai-avatar.robot-avatar svg {
+  display: block;
+}
+
 .ai-scroll-bottom-btn {
   position: absolute;
   left: 50%;

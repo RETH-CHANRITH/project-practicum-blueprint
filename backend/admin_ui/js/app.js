@@ -589,25 +589,30 @@ async function handleSaveSchedule(payload) {
   }
 }
 
-async function handleRunScheduledSourcesNow(selectedSources = []) {
+async function handleRunScheduledSourcesNow({ sources = [], processImmediately = true } = {}) {
   if (state.scheduleRunningNow) return;
-  const targets = selectedSources.length ? selectedSources : ["all"];
+  const targets = Array.isArray(sources) && sources.length ? sources : ["all"];
   state.scheduleRunningNow = true;
   if (state.view === "schedule") renderCurrentView();
   try {
-    const srcArg = targets.length >= 6 ? "all" : targets[0];
-    showToast(`Running live scrape cycle (${targets.length >= 6 ? "all sources" : targets.join(", ")})…`);
+    const isAll = targets.includes("all") || targets.length >= 8;
+    showToast(`Running live scrape cycle (${isAll ? "all sources" : `${targets.length} selected sources`})…`);
     let added = 0;
-    if (srcArg === "all") {
-      const res = await triggerScrape("all", false);
+    if (isAll) {
+      const res = await triggerScrape("all", false, processImmediately);
       added += Number(res.new_jobs_added || 0);
     } else {
       for (const s of targets) {
-        const res = await triggerScrape(s, false);
+        const res = await triggerScrape(s, false, processImmediately);
         added += Number(res.new_jobs_added || 0);
       }
     }
-    showToast(`Scheduled cycle completed (+${added} new jobs indexed).`, "success");
+    showToast(
+      processImmediately
+        ? `Scheduled cycle completed (+${added} new jobs indexed).`
+        : "Scheduled cycle staged to Raw Queue (pending ETL).",
+      "success"
+    );
     await loadAllData();
   } catch (err) {
     showToast(`Cycle error: ${err.message}`, "error");
@@ -687,7 +692,8 @@ async function handleChatSend(messageText) {
   if (input) input.value = "";
   if (sendBtn) sendBtn.disabled = true;
 
-  const selectedModel = document.getElementById("ai-model-select")?.value || null;
+  const rawModel = document.getElementById("ai-model-select")?.value || "auto";
+  const selectedModel = rawModel === "auto" ? null : rawModel;
   try {
     const res = await sendChat(clean, state.chatHistory.slice(-6), selectedModel);
     state.chatDisplay = state.chatDisplay.filter((m) => !m.thinking);

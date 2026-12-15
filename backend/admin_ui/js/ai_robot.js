@@ -58,7 +58,7 @@ function buildEyesAndMouth(emotion) {
   `;
 }
 
-function renderRobotSvg(emotion, { size = 104, showDots = true, gradId = "robotHeadGrad" } = {}) {
+export function renderRobotSvg(emotion, { size = 104, showDots = true, gradId = "robotHeadGrad" } = {}) {
   const isThinking = emotion === "thinking";
   const tipColor = isThinking ? "#3B82F6" : "#0F1D32";
   const viewH = showDots ? 116 : 98;

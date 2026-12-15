@@ -57,9 +57,15 @@ function formatIntervalLabel(mins) {
 
 function formatShortTime(iso) {
   if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return String(iso).slice(0, 16).replace("T", " ");
-  return d.toISOString().slice(0, 16).replace("T", " ") + " UTC";
+  const str = String(iso).trim();
+  const d = new Date(str.includes("T") && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(str) ? `${str}Z` : str);
+  if (Number.isNaN(d.getTime())) return str.slice(0, 16).replace("T", " ");
+  const y = d.getFullYear();
+  const mo = String(d.getMonth() + 1).padStart(2, "0");
+  const da = String(d.getDate()).padStart(2, "0");
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  return `${y}-${mo}-${da} ${hh}:${mm}`;
 }
 
 function formatCountdown(nextIso) {
@@ -190,69 +196,87 @@ export function renderScheduleView(
 
   container.innerHTML = `
     <div class="schedule-page">
-      <div class="page-head-row">
-        <div>
-          <h2 class="page-title">Auto Scraper &amp; Schedule</h2>
-          <p class="page-sub">Configure automated multi-source ingestion cadence, active sources, and monitor live cycles</p>
-        </div>
-        <div class="sched-head-actions">
-          <span class="status-badge ${statusTone}">${statusText}</span>
-          <button type="button" id="sched-run-now-btn" class="btn-primary-pill solid" ${runningNow ? "disabled" : ""}>
-            ${runningNow ? "Running Cycle…" : "▶ Run Cycle Now"}
-          </button>
-        </div>
-      </div>
-
-      <!-- 4 Executive KPI Cards -->
-      <div class="kpi-strip-4">
-        <div class="kpi-mini-card">
-          <div class="kpi-mini-top">
-            <span class="kpi-mini-icon blue">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
-            </span>
-            <span class="kpi-mini-badge ${enabled ? "green" : ""}">${enabled ? "Enabled" : "Paused"}</span>
+      <article class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title-xl">Auto Scraper &amp; Schedule</h2>
+            <p style="margin:4px 0 0;font-size:13px;color:var(--text-secondary);">Configure automated multi-source ingestion cadence, active sources, and monitor live cycles</p>
           </div>
-          <div class="kpi-mini-val" id="sched-kpi-cadence">${escapeHtml(formatIntervalLabel(intervalMins))}</div>
-          <div class="kpi-mini-lbl">Cron: <code id="sched-kpi-cron">${escapeHtml(scheduleData.cron_expression || formatCronPreview(intervalMins))}</code></div>
-          <div class="kpi-mini-bar"><span style="width:${enabled ? "100%" : "22%"};background:${enabled ? "#22c55e" : "#94a3b8"};"></span></div>
+          <div class="sched-head-actions">
+            <span class="status-badge ${statusTone}">${statusText}</span>
+            <button type="button" id="sched-run-now-btn" class="btn-primary-pill solid" ${runningNow ? "disabled" : ""}>
+              ${runningNow ? "Running Cycle…" : "▶ Run Cycle Now"}
+            </button>
+          </div>
         </div>
 
-        <div class="kpi-mini-card">
-          <div class="kpi-mini-top">
-            <span class="kpi-mini-icon green">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
-            </span>
-            <span class="kpi-mini-badge">${enabled ? "Countdown" : "Standby"}</span>
+        <!-- 4 Executive KPI Cards (matching Job Listings & Raw Queue design) -->
+        <div class="jobs-kpi-strip">
+          <div class="kpi-mini">
+            <div class="kpi-mini-top">
+              <div class="kpi-mini-left">
+                <span class="kpi-icon-dot blue">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+                </span>
+                <div>
+                  <div class="kpi-mini-val" id="sched-kpi-cadence" style="font-size:19px;">${escapeHtml(formatIntervalLabel(intervalMins))}</div>
+                  <div class="kpi-mini-label">Cron: <code id="sched-kpi-cron">${escapeHtml(scheduleData.cron_expression || formatCronPreview(intervalMins))}</code></div>
+                </div>
+              </div>
+              <span class="kpi-pct-pill ${enabled ? "tone-green" : ""}">${enabled ? "Active" : "Paused"}</span>
+            </div>
+            <div class="kpi-bar"><div class="kpi-bar-fill" style="width:${enabled ? "100%" : "24%"};background:${enabled ? "#10b981" : "#94a3b8"};"></div></div>
           </div>
-          <div class="kpi-mini-val tabular-nums" id="sched-countdown">${escapeHtml(enabled ? formatCountdown(scheduleData.next_run_at) : "Paused")}</div>
-          <div class="kpi-mini-lbl">${enabled && scheduleData.next_run_at ? escapeHtml(formatShortTime(scheduleData.next_run_at)) : "Turn on toggle to schedule"}</div>
-          <div class="kpi-mini-bar"><span style="width:${enabled ? "78%" : "0%"};background:#3b82f6;"></span></div>
-        </div>
 
-        <div class="kpi-mini-card">
-          <div class="kpi-mini-top">
-            <span class="kpi-mini-icon violet">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
-            </span>
-            <span class="kpi-mini-badge" id="sched-selected-pct">${selectedPct}%</span>
+          <div class="kpi-mini">
+            <div class="kpi-mini-top">
+              <div class="kpi-mini-left">
+                <span class="kpi-icon-dot green">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
+                </span>
+                <div>
+                  <div class="kpi-mini-val tabular-nums" id="sched-countdown" style="font-size:19px;">${escapeHtml(enabled ? formatCountdown(scheduleData.next_run_at) : "Paused")}</div>
+                  <div class="kpi-mini-label">${enabled && scheduleData.next_run_at ? escapeHtml(formatShortTime(scheduleData.next_run_at)) : "Turn on switch to start"}</div>
+                </div>
+              </div>
+              <span class="kpi-pct-pill ${enabled ? "tone-green" : ""}">${enabled ? "Next Run" : "Standby"}</span>
+            </div>
+            <div class="kpi-bar"><div class="kpi-bar-fill" style="width:${enabled ? "78%" : "0%"};background:#2563eb;"></div></div>
           </div>
-          <div class="kpi-mini-val"><span id="sched-selected-count">${selectedSet.size}</span> / ${availableSources.length}</div>
-          <div class="kpi-mini-lbl">Active Sources Selected</div>
-          <div class="kpi-mini-bar"><span id="sched-selected-bar" style="width:${selectedPct}%;background:#8b5cf6;"></span></div>
-        </div>
 
-        <div class="kpi-mini-card">
-          <div class="kpi-mini-top">
-            <span class="kpi-mini-icon amber">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-            </span>
-            <span class="kpi-mini-badge">Logged</span>
+          <div class="kpi-mini">
+            <div class="kpi-mini-top">
+              <div class="kpi-mini-left">
+                <span class="kpi-icon-dot violet">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+                </span>
+                <div>
+                  <div class="kpi-mini-val" style="font-size:19px;"><span id="sched-selected-count">${selectedSet.size}</span> / ${availableSources.length}</div>
+                  <div class="kpi-mini-label">Active Sources Selected</div>
+                </div>
+              </div>
+              <span class="kpi-pct-pill" id="sched-selected-pct">${selectedPct}%</span>
+            </div>
+            <div class="kpi-bar"><div class="kpi-bar-fill" id="sched-selected-bar" style="width:${selectedPct}%;background:#7c3aed;"></div></div>
           </div>
-          <div class="kpi-mini-val">${Number(scheduleData.total_runs || 0).toLocaleString()}</div>
-          <div class="kpi-mini-lbl">Last: ${escapeHtml(formatShortTime(scheduleData.last_run_at))}</div>
-          <div class="kpi-mini-bar"><span style="width:${scheduleData.total_runs ? "100%" : "18%"};background:#f59e0b;"></span></div>
+
+          <div class="kpi-mini">
+            <div class="kpi-mini-top">
+              <div class="kpi-mini-left">
+                <span class="kpi-icon-dot amber">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                </span>
+                <div>
+                  <div class="kpi-mini-val" style="font-size:19px;">${Number(scheduleData.total_runs || 0).toLocaleString()}</div>
+                  <div class="kpi-mini-label">Last: ${escapeHtml(formatShortTime(scheduleData.last_run_at))}</div>
+                </div>
+              </div>
+              <span class="kpi-pct-pill">Logged</span>
+            </div>
+            <div class="kpi-bar"><div class="kpi-bar-fill" style="width:${scheduleData.total_runs ? "100%" : "18%"};background:#f59e0b;"></div></div>
+          </div>
         </div>
-      </div>
+      </article>
 
       <!-- 2-Column Interactive Workspace -->
       <div class="sched-workspace-grid">
@@ -385,11 +409,17 @@ export function renderScheduleView(
     if (selBarEl) selBarEl.style.width = `${pct}%`;
   };
 
+  const kpiCadenceEl = container.querySelector("#sched-kpi-cadence");
+  const kpiCronEl = container.querySelector("#sched-kpi-cron");
+
   const applyIntervalDraft = (val) => {
     const clamped = Math.max(5, Math.min(1440, Number(val) || 120));
+    const cron = formatCronPreview(clamped);
     draftInterval = clamped;
     if (customInput) customInput.value = String(clamped);
-    if (cronPreview) cronPreview.textContent = formatCronPreview(clamped);
+    if (cronPreview) cronPreview.textContent = cron;
+    if (kpiCadenceEl) kpiCadenceEl.textContent = formatIntervalLabel(clamped);
+    if (kpiCronEl) kpiCronEl.textContent = cron;
     container.querySelectorAll("[data-sched-preset]").forEach((b) => {
       b.classList.toggle("active", Number(b.getAttribute("data-sched-preset")) === clamped);
     });
@@ -482,6 +512,7 @@ export function renderScheduleView(
   });
 
   container.querySelector("#sched-run-now-btn")?.addEventListener("click", () => {
-    onRunNow?.(Array.from(draftSources));
+    const etl = Boolean(container.querySelector("#sched-etl-toggle")?.checked);
+    onRunNow?.({ sources: Array.from(draftSources), processImmediately: etl });
   });
 }

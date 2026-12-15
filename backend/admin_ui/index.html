@@ -4,8 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>JobMatch Cambodia — Admin Pipeline Dashboard</title>
-  <link rel="icon" type="image/png" href="assets/app_logo.png" />
-  <link rel="apple-touch-icon" href="assets/app_logo.png" />
+  <link rel="icon" type="image/png" sizes="128x128" href="assets/favicon_circle.png?v=2" />
+  <link rel="shortcut icon" type="image/png" href="assets/favicon_circle.png?v=2" />
+  <link rel="apple-touch-icon" href="assets/favicon_circle.png?v=2" />
   <link rel="stylesheet" href="css/tokens.css" />
   <link rel="stylesheet" href="css/layout.css" />
   <link rel="stylesheet" href="css/components.css" />
@@ -150,10 +151,6 @@
             <button class="nav-pill" data-view="sources">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 16v-5"/><path d="M12 16V8"/><path d="M17 16v-3"/></svg>
               Job Sources
-            </button>
-            <button class="nav-pill" data-view="schedule">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><polyline points="12 8 12 12 15 13.5"/></svg>
-              Schedule
             </button>
             <button class="nav-pill" data-view="users">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
@@ -354,7 +351,8 @@
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                   <span class="meta-pill" style="padding:2px 8px;font-size:10.5px;">RAG · Live Jobs</span>
                   <select id="ai-model-select" class="ai-model-select" aria-label="Choose AI model" title="Choose AI model">
-                    <option value="gemini" selected>Gemini Flash</option>
+                    <option value="auto" selected>Auto (Best)</option>
+                    <option value="gemini">Gemini Flash</option>
                     <option value="qwen3">Qwen 3 (RAG)</option>
                     <option value="local-fallback">Local MiniLM</option>
                   </select>

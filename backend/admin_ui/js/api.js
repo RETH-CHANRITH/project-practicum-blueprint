@@ -114,10 +114,10 @@ export function getSources() {
   return apiFetch("/sources");
 }
 
-export function triggerScrape(source = "all", dryRun = false) {
+export function triggerScrape(source = "all", dryRun = false, processImmediately = true) {
   return apiFetch("/admin/scrape", {
     method: "POST",
-    body: JSON.stringify({ source, dry_run: dryRun, process_immediately: true }),
+    body: JSON.stringify({ source, dry_run: dryRun, process_immediately: processImmediately }),
   });
 }
 

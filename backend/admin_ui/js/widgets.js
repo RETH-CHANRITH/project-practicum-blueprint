@@ -3,6 +3,7 @@
  */
 
 import { escapeHtml } from "./api.js";
+import { renderRobotSvg } from "./ai_robot.js";
 
 const SOURCE_LOGO_MAP = {
   camhr: { tone: "indigo", abbr: "CH", logoUrl: "https://www.google.com/s2/favicons?domain=camhr.com&sz=128" },
@@ -655,7 +656,7 @@ export function renderChatMessages(container, messages) {
       if (m.thinking) {
         return `
           <div class="chat-row ai">
-            <span class="chat-ai-avatar" aria-hidden="true">AI</span>
+            <span class="chat-ai-avatar robot-avatar" aria-hidden="true">${renderRobotSvg("thinking", { size: 30, showDots: false, gradId: `chatBotGrad_${idx}` })}</span>
             <div class="chat-bubble ai"><span class="typing-dots"><span></span><span></span><span></span></span></div>
           </div>
         `;
@@ -670,7 +671,7 @@ export function renderChatMessages(container, messages) {
       const metaLabel = m.meta ? `<span class="chat-model-chip">${escapeHtml(m.meta)}</span>` : "";
       return `
         <div class="chat-row ai">
-          <span class="chat-ai-avatar" aria-hidden="true">AI</span>
+          <span class="chat-ai-avatar robot-avatar" aria-hidden="true">${renderRobotSvg("happy", { size: 30, showDots: false, gradId: `chatBotGrad_${idx}` })}</span>
           <div class="chat-bubble ai formatted">
             <div class="chat-rich-body">${formatChatMarkdown(m.text)}</div>
             <div class="chat-bubble-foot">
