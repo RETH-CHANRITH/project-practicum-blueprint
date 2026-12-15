@@ -96,6 +96,10 @@ export function getJobs(params = {}) {
   return apiFetch(`/jobs${query ? `?${query}` : ""}`);
 }
 
+export function getJobDetail(jobId) {
+  return apiFetch(`/jobs/${jobId}`);
+}
+
 export function getRawJobs(params = {}) {
   const qs = new URLSearchParams();
   if (params.status) qs.set("status", params.status);

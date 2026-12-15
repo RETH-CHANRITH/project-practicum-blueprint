@@ -32,6 +32,7 @@ def test_admin_ui_modular_assets_are_served():
         "/admin/js/timeline.js",
         "/admin/js/widgets.js",
         "/admin/js/views.js",
+        "/admin/js/job_detail_view.js",
         "/admin/js/admin_views.js",
         "/admin/js/ai_robot.js",
         "/admin/js/theme.js",

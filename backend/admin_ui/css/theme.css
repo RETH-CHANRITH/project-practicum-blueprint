@@ -117,69 +117,42 @@ html[data-theme="dark"] .dark-earth-backdrop {
 }
 
 .earth-orbit-glow {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: min(86vw, 860px);
-  height: min(86vw, 860px);
-  transform: translate(-50%, -48%);
-  border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    rgba(56, 189, 248, 0.24) 0%,
-    rgba(37, 99, 235, 0.14) 44%,
-    rgba(15, 23, 42, 0) 72%
-  );
-  filter: blur(26px);
-  animation: earthGlowPulse 10s ease-in-out infinite alternate;
+  display: none;
 }
 
 .earth-globe-stage {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: min(84vw, 880px);
-  height: min(84vw, 880px);
-  transform: translate(
-    calc(-50% + var(--earth-px, 0px)),
-    calc(-49% + var(--earth-py, 0px))
-  );
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform;
+  width: min(82vw, 840px);
+  height: min(82vw, 840px);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  overflow: hidden;
+  pointer-events: none;
 }
 
 .earth-globe-img {
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
   display: block;
   border-radius: 50%;
   mix-blend-mode: screen;
-  opacity: 0.95;
-  filter: saturate(1.18) contrast(1.08) brightness(1.04) drop-shadow(0 0 54px rgba(56, 189, 248, 0.42));
-  -webkit-mask-image: radial-gradient(circle, #000 66%, transparent 76%);
-  mask-image: radial-gradient(circle, #000 66%, transparent 76%);
-  animation: earthFloatOrbit 24s ease-in-out infinite;
+  opacity: 0.92;
+  filter: saturate(1.16) contrast(1.06);
+  -webkit-mask-image: radial-gradient(circle, #000 45%, rgba(0, 0, 0, 0.9) 48%, transparent 50.5%);
+  mask-image: radial-gradient(circle, #000 45%, rgba(0, 0, 0, 0.9) 48%, transparent 50.5%);
+  animation: earthSpin 90s linear infinite;
   will-change: transform;
 }
 
-@keyframes earthFloatOrbit {
-  0%, 100% {
-    transform: translateY(0px) scale(1) rotate(0deg);
+@keyframes earthSpin {
+  from {
+    transform: rotate(0deg);
   }
-  50% {
-    transform: translateY(-10px) scale(1.035) rotate(1.4deg);
-  }
-}
-
-@keyframes earthGlowPulse {
-  0% {
-    opacity: 0.72;
-    transform: translate(-50%, -48%) scale(0.97);
-  }
-  100% {
-    opacity: 1;
-    transform: translate(-50%, -48%) scale(1.05);
+  to {
+    transform: rotate(360deg);
   }
 }
 
@@ -684,11 +657,24 @@ html[data-theme="dark"] .status-badge.standby {
   border: 1px solid rgba(148, 163, 184, 0.18);
 }
 
-html[data-theme="dark"] .raw-detail-box,
-html[data-theme="dark"] .raw-detail-text {
-  background: #0f172a;
+html[data-theme="dark"] .raw-expand-body {
+  background: rgba(8, 14, 28, 0.72);
   color: #cbd5e1;
-  border-color: var(--border-subtle);
+  border-top-color: rgba(148, 163, 184, 0.16);
+}
+
+html[data-theme="dark"] .raw-expand-body strong {
+  color: #f1f5f9;
+}
+
+html[data-theme="dark"] .raw-expand-body a {
+  color: #60a5fa;
+}
+
+html[data-theme="dark"] .raw-expand-pre {
+  background: rgba(5, 10, 22, 0.82);
+  color: #e2e8f0;
+  border-color: rgba(148, 163, 184, 0.16);
 }
 
 html[data-theme="dark"] .pagination-bar {
@@ -741,4 +727,74 @@ html[data-theme="dark"] .ai-starter-icon.green { background: rgba(16, 185, 129, 
 html[data-theme="dark"] .ai-starter-icon.amber { background: rgba(245, 158, 11, 0.18); color: #fbbf24; }
 html[data-theme="dark"] .env-btn:not(.active) {
   color: #94a3b8;
+}
+
+/* Job Listing Detail Page dark glass surfaces */
+html[data-theme="dark"] .detail-section {
+  background: rgba(12, 21, 42, 0.56);
+  border-color: rgba(148, 163, 184, 0.18);
+}
+
+html[data-theme="dark"] .detail-meta-list > div {
+  border-bottom-color: rgba(148, 163, 184, 0.12);
+}
+
+html[data-theme="dark"] .detail-skill-chip {
+  background: rgba(59, 130, 246, 0.2);
+  color: #93c5fd;
+  border-color: rgba(96, 165, 250, 0.32);
+}
+
+html[data-theme="dark"] .detail-skill-chip:hover {
+  background: rgba(59, 130, 246, 0.32);
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .detail-contact-item {
+  background: rgba(8, 15, 32, 0.56);
+  border-color: rgba(148, 163, 184, 0.16);
+}
+
+html[data-theme="dark"] .detail-contact-item strong {
+  color: #60a5fa;
+}
+
+html[data-theme="dark"] .detail-contact-item:hover {
+  background: rgba(37, 99, 235, 0.18);
+  border-color: rgba(96, 165, 250, 0.36);
+}
+
+html[data-theme="dark"] .detail-meta-list code {
+  background: rgba(59, 130, 246, 0.18);
+  color: #93c5fd;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+/* Toast notifications & rail tooltips in dark mode */
+html[data-theme="dark"] .toast {
+  background: rgba(15, 23, 42, 0.94);
+  color: #f8fafc;
+  border: 1px solid rgba(96, 165, 250, 0.32);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.52);
+}
+
+html[data-theme="dark"] .toast.success {
+  background: rgba(6, 78, 59, 0.94);
+  color: #ecfdf5;
+  border-color: rgba(52, 211, 153, 0.4);
+}
+
+html[data-theme="dark"] .toast.error {
+  background: rgba(127, 29, 29, 0.94);
+  color: #fef2f2;
+  border-color: rgba(251, 113, 133, 0.45);
+}
+
+html[data-theme="dark"] .rail-btn::after {
+  background: #1e2d4a;
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.24);
 }

@@ -10,6 +10,7 @@ import {
   getAdminUsers,
   getApiBase,
   getCompanies,
+  getJobDetail,
   getJobs,
   getMe,
   getRawJobs,
@@ -26,6 +27,7 @@ import {
 } from "./api.js";
 import { renderCatalogView, renderUsersView } from "./admin_views.js";
 import { createAiRobotController } from "./ai_robot.js";
+import { renderJobDetailView } from "./job_detail_view.js";
 import { initThemeController } from "./theme.js";
 import { renderSourceStack, renderTimeline } from "./timeline.js";
 import { renderJobsView, renderRawQueueView, renderSourcesView } from "./views.js";
@@ -51,6 +53,8 @@ const state = {
   rawPage: 1,
   rawSwipeDir: "",
   jobFilter: { search: "", source: "", page: 1 },
+  selectedJob: null,
+  selectedJobLoading: false,
   jobsSwipeDir: "",
   userData: { total: 0, candidates: 0, admins: 0, items: [] },
   userRoleFilter: "",
@@ -107,11 +111,14 @@ function renderDashboardSkeletons() {
 function showToast(message, kind = "info") {
   const stack = document.getElementById("toast-stack");
   if (!stack) return;
+  while (stack.children.length >= 2) {
+    stack.firstElementChild.remove();
+  }
   const el = document.createElement("div");
   el.className = `toast ${kind}`;
   el.textContent = message;
   stack.appendChild(el);
-  setTimeout(() => el.remove(), 3800);
+  setTimeout(() => el.remove(), 3400);
 }
 
 const RENDER_API_URL = "https://jobmatch-api-dasu.onrender.com";
@@ -156,6 +163,8 @@ function setActiveView(viewName) {
     : "";
 
   state.view = viewName;
+  state.selectedJob = null;
+  state.selectedJobLoading = false;
   document.querySelectorAll("[data-view]").forEach((el) => {
     const isTarget = el.getAttribute("data-view") === viewName;
     if (el.classList.contains("nav-pill") || el.classList.contains("rail-btn")) {
@@ -278,6 +287,40 @@ function renderCurrentView() {
     renderAiContextStats(state.stats, state.rawData);
     renderChatMessages(document.getElementById("ai-messages"), state.chatDisplay);
   } else if (state.view === "jobs") {
+    if (state.selectedJob) {
+      renderJobDetailView(document.getElementById("view-jobs"), state.selectedJob, {
+        loading: state.selectedJobLoading,
+        onBack: () => {
+          state.selectedJob = null;
+          state.selectedJobLoading = false;
+          renderCurrentView();
+        },
+        onToggleJob: async (job, nextActive) => {
+          await handleToggleJob(job, nextActive);
+          if (state.selectedJob && Number(state.selectedJob.id) === Number(job.id)) {
+            state.selectedJob = { ...state.selectedJob, is_active: nextActive, status: nextActive ? "active" : "closed" };
+            renderCurrentView();
+          }
+        },
+        onDeleteJob: async (job) => {
+          await handleDeleteJob(job);
+          if (state.selectedJob && Number(state.selectedJob.id) === Number(job.id) && !state.jobs.some((j) => Number(j.id) === Number(job.id))) {
+            state.selectedJob = null;
+            renderCurrentView();
+          }
+        },
+        onFilterSkill: (skillName) => {
+          state.selectedJob = null;
+          state.jobFilter.search = skillName;
+          state.jobFilter.source = "";
+          state.jobFilter.page = 1;
+          const searchEl = document.getElementById("global-search");
+          if (searchEl) searchEl.value = skillName;
+          renderCurrentView();
+        },
+      });
+      return;
+    }
     const dir = state.jobsSwipeDir;
     state.jobsSwipeDir = "";
     renderJobsView(
@@ -292,7 +335,8 @@ function renderCurrentView() {
       },
       dir,
       handleToggleJob,
-      handleDeleteJob
+      handleDeleteJob,
+      handleOpenJobDetail
     );
   } else if (state.view === "raw") {
     const dir = state.rawSwipeDir;
@@ -497,6 +541,28 @@ async function handleQuickScrape(source = "all", dryRun = false) {
     await loadAllData();
   } catch (err) {
     showToast(err.message, "error");
+  }
+}
+
+async function handleOpenJobDetail(job) {
+  if (!job?.id) return;
+  state.selectedJob = { ...job };
+  state.selectedJobLoading = true;
+  renderCurrentView();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  try {
+    const full = await getJobDetail(job.id);
+    if (state.selectedJob && Number(state.selectedJob.id) === Number(job.id)) {
+      state.selectedJob = { ...job, ...full };
+      state.selectedJobLoading = false;
+      renderCurrentView();
+    }
+  } catch (err) {
+    if (state.selectedJob && Number(state.selectedJob.id) === Number(job.id)) {
+      state.selectedJobLoading = false;
+      renderCurrentView();
+    }
+    showToast(`Could not load full job details: ${err.message}`, "error");
   }
 }
 
@@ -977,6 +1043,12 @@ function bindEvents() {
     }
     if (e.target.closest("input, textarea, select")) return;
     if (!state.user) return;
+    if (e.key === "Escape" && state.view === "jobs" && state.selectedJob) {
+      state.selectedJob = null;
+      state.selectedJobLoading = false;
+      renderCurrentView();
+      return;
+    }
     if (e.key === "ArrowRight") {
       if (state.view === "jobs") document.getElementById("jobs-next-btn")?.click();
       else if (state.view === "raw") document.getElementById("raw-next-btn")?.click();

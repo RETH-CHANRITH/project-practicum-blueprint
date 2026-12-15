@@ -62,7 +62,8 @@ export function renderJobsView(
   onFilterChange,
   swipeDir = "",
   onToggleJob = null,
-  onDeleteJob = null
+  onDeleteJob = null,
+  onOpenJob = null
 ) {
   if (!container) return;
   const allJobs = jobs || [];
@@ -102,7 +103,7 @@ export function renderJobsView(
         ? `<a class="job-open-btn" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Open Original ↗</a>`
         : `<span class="job-date-pill">No link</span>`;
       return `
-        <article class="job-card" style="--src-color:${brand.color};">
+        <article class="job-card clickable-job-card" data-open-job="${escapeHtml(job.id)}" style="--src-color:${brand.color};" title="Click to view full job details">
           <div>
             <div class="job-card-head">
               <div style="display:flex;align-items:center;gap:10px;min-width:0;">
@@ -253,6 +254,16 @@ export function renderJobsView(
         const jid = Number(btn.getAttribute("data-delete-job"));
         const jobObj = allJobs.find((j) => Number(j.id) === jid);
         if (jobObj) onDeleteJob(jobObj);
+      });
+    });
+  }
+  if (typeof onOpenJob === "function") {
+    container.querySelectorAll("[data-open-job]").forEach((card) => {
+      card.addEventListener("click", (e) => {
+        if (e.target.closest("button, a")) return;
+        const id = Number(card.getAttribute("data-open-job"));
+        const jobObj = pageJobs.find((j) => Number(j.id) === id);
+        if (jobObj) onOpenJob(jobObj);
       });
     });
   }
