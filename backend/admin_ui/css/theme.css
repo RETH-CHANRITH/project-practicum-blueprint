@@ -3,7 +3,7 @@
  * Smooth radial zoom-out transition expanding from the right-side theme button to the left.
  */
 
-/* View Transitions API — allow custom circular clip-path wipe */
+/* View Transitions API — allow smooth bi-directional circular clip-path wipe */
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
@@ -16,6 +16,20 @@
 
 ::view-transition-new(root) {
   z-index: 9999;
+}
+
+/* When switching Dark -> Light, keep old Dark snapshot on top while shrinking it into the sun icon */
+html.theme-to-light::view-transition-old(root) {
+  z-index: 9999;
+}
+
+html.theme-to-light::view-transition-new(root) {
+  z-index: 1;
+}
+
+/* During View Transition capture, reveal Earth + Stars immediately inside the circular wave */
+html.theme-transitioning .dark-earth-backdrop {
+  transition: none !important;
 }
 
 /* Smooth fallback transition when View Transitions API is unavailable */
@@ -998,6 +1012,93 @@ html[data-theme="dark"] .sched-save-hint.dirty {
 html[data-theme="dark"] .skill-pill-del-btn:hover {
   background: rgba(244, 63, 94, 0.28);
   color: #fda4af;
+}
+
+/* Custom Executive Confirmation Modal in Dark Mode */
+html[data-theme="dark"] .confirm-backdrop {
+  background: rgba(2, 6, 20, 0.68);
+}
+
+html[data-theme="dark"] .confirm-card {
+  background: rgba(13, 22, 42, 0.92);
+  border-color: rgba(148, 163, 184, 0.22);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.62);
+}
+
+html[data-theme="dark"] .confirm-icon-ring.danger {
+  background: rgba(244, 63, 94, 0.18);
+  color: #fb7185;
+  border-color: rgba(244, 63, 94, 0.34);
+}
+
+html[data-theme="dark"] .confirm-target-pill {
+  background: rgba(30, 41, 59, 0.8);
+  border-color: rgba(148, 163, 184, 0.2);
+  color: #f8fafc;
+}
+
+html[data-theme="dark"] .confirm-btn.cancel {
+  background: rgba(30, 41, 59, 0.85);
+  color: #e2e8f0;
+  border-color: rgba(148, 163, 184, 0.22);
+}
+
+html[data-theme="dark"] .confirm-btn.cancel:hover {
+  background: rgba(51, 65, 85, 0.92);
+  color: #ffffff;
+}
+
+/* Raw Queue Diagnostics & Formatted Pane in Dark Mode */
+html[data-theme="dark"] .raw-reason-chip.tone-duplicate {
+  background: rgba(59, 130, 246, 0.2);
+  color: #93c5fd;
+  border-color: rgba(96, 165, 250, 0.34);
+}
+
+html[data-theme="dark"] .raw-reason-chip.tone-rejected,
+html[data-theme="dark"] .raw-reason-chip.tone-failed {
+  background: rgba(244, 63, 94, 0.2);
+  color: #fda4af;
+  border-color: rgba(251, 113, 133, 0.34);
+}
+
+html[data-theme="dark"] .raw-reason-chip.tone-pending {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fcd34d;
+  border-color: rgba(251, 191, 36, 0.34);
+}
+
+html[data-theme="dark"] .raw-diag-box.tone-duplicate {
+  background: rgba(37, 99, 235, 0.16);
+  border-color: rgba(96, 165, 250, 0.3);
+}
+
+html[data-theme="dark"] .raw-diag-box.tone-rejected,
+html[data-theme="dark"] .raw-diag-box.tone-failed {
+  background: rgba(244, 63, 94, 0.16);
+  border-color: rgba(251, 113, 133, 0.3);
+}
+
+html[data-theme="dark"] .raw-diag-box.tone-processed {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(52, 211, 153, 0.28);
+}
+
+html[data-theme="dark"] .raw-diag-box.tone-pending {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(251, 191, 36, 0.3);
+}
+
+html[data-theme="dark"] .raw-diag-code {
+  background: rgba(15, 23, 42, 0.72);
+  color: #e2e8f0;
+}
+
+html[data-theme="dark"] .raw-formatted-pane {
+  background: rgba(6, 12, 26, 0.78);
+  border-color: rgba(148, 163, 184, 0.18);
 }
 
 /* AI Chat ChatGPT-style Scroll-to-Bottom Button & Scrollbar in Dark Mode */

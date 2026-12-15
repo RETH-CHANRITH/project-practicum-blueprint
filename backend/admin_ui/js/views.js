@@ -3,6 +3,7 @@
  */
 
 import { escapeHtml } from "./api.js";
+import { formatJobDescription } from "./job_description_formatter.js";
 
 const JOBS_PAGE_SIZE = 12;
 
@@ -270,6 +271,102 @@ export function renderJobsView(
   attachSwipeHandler(container.querySelector(".jobs-cards-grid"), goNext, goPrev);
 }
 
+function formatRawLocalTime(iso) {
+  if (!iso) return "—";
+  const str = String(iso).trim();
+  const d = new Date(str.includes("T") && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(str) ? `${str}Z` : str);
+  if (Number.isNaN(d.getTime())) return str.slice(0, 16).replace("T", " ");
+  const y = d.getFullYear();
+  const mo = String(d.getMonth() + 1).padStart(2, "0");
+  const da = String(d.getDate()).padStart(2, "0");
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  return `${y}-${mo}-${da} ${hh}:${mm}`;
+}
+
+function describeRawOutcome(row) {
+  const st = String(row.processing_status || "unknown").toLowerCase();
+  const rawReason = String(row.rejection_reason || row.match_reason || "").trim();
+  const low = rawReason.toLowerCase();
+
+  if (st === "duplicate") {
+    const jobRef = row.processed_job_id ? ` (matched existing Job #${row.processed_job_id})` : "";
+    const code = rawReason || "dedup_hash_match";
+    let detail = `Already indexed in Job Listings${jobRef}. Skipped by Stage 4 deduplication (same source URL, external ID, or normalized title + company + location hash).`;
+    if (low.includes("url")) {
+      detail = `Exact source URL already exists in Job Listings${jobRef}. Skipped to prevent duplicate vacancies.`;
+    } else if (low.includes("hash") || low.includes("content")) {
+      detail = `Normalized content fingerprint matched an existing listing${jobRef}. Skipped by Stage 4 dedup.`;
+    }
+    return {
+      tone: "duplicate",
+      title: "Duplicate Listing Skipped",
+      code,
+      shortBadge: row.processed_job_id ? `Duplicate of #${row.processed_job_id}` : rawReason || "Duplicate listing",
+      detail,
+    };
+  }
+
+  if (st === "rejected") {
+    const code = rawReason || "quality_gate_rejected";
+    let detail = rawReason
+      ? `Filtered out by Stage 2/3c quality gate (${rawReason}).`
+      : "Filtered out by Stage 3c quality & completeness gate because it did not meet minimum job listing criteria.";
+    if (low.includes("no_hiring_signal")) {
+      detail = "Rejected by Stage 3c Quality Gate: the scraped text had no clear hiring signals (e.g. link-only Telegram post, promo notice, or missing role/requirements).";
+    } else if (low.includes("text_too_short") || low.includes("too_short")) {
+      detail = "Rejected by Stage 3c Quality Gate: description text was below the minimum length/word threshold required for a valid job vacancy.";
+    } else if (low.includes("missing_job_title") || low.includes("title")) {
+      detail = "Rejected by Stage 2 Parser: no valid job title could be extracted from the post.";
+    } else if (low.includes("404") || low.includes("missing_page") || low.includes("expired")) {
+      detail = "Rejected by Stage 2 Parser: source page returned 404, expired, or was no longer available.";
+    } else if (low.includes("not_a_job")) {
+      detail = "Rejected by Stage 2 Parser: content was identified as non-job chatter, news, or an advertisement.";
+    }
+    return {
+      tone: "rejected",
+      title: "Rejected by Quality Gate",
+      code,
+      shortBadge: rawReason || "quality_gate_rejected",
+      detail,
+    };
+  }
+
+  if (st === "failed") {
+    const code = rawReason ? rawReason.slice(0, 48) : "pipeline_error";
+    const detail = rawReason
+      ? `Processing failed with error: ${rawReason}`
+      : "An unexpected parsing or database error occurred while normalizing this raw post. Click 'Process Pending' after fixing the parser or inspect the raw payload below.";
+    return {
+      tone: "failed",
+      title: "Pipeline Processing Failed",
+      code,
+      shortBadge: rawReason ? rawReason.slice(0, 32) : "pipeline_error",
+      detail,
+    };
+  }
+
+  if (st === "processed") {
+    return {
+      tone: "processed",
+      title: row.processed_job_id ? `Published as Job #${row.processed_job_id}` : "Normalized & Published",
+      code: row.processed_job_id ? `job #${row.processed_job_id}` : "indexed",
+      shortBadge: "",
+      detail: row.processed_job_id
+        ? `Passed Stage 2–4 ETL & Quality Gate and published cleanly into Job Listings as Job #${row.processed_job_id}.`
+        : "Passed Stage 2–4 ETL & Quality Gate and published cleanly into Job Listings.",
+    };
+  }
+
+  return {
+    tone: "pending",
+    title: "Waiting in Staging Queue",
+    code: "pending_etl",
+    shortBadge: "Pending Stage 2–4",
+    detail: "Raw post is staged and waiting for Stage 2–4 normalization. Click 'Process Pending' to process it now.",
+  };
+}
+
 function splitRawHeadline(rawText) {
   const clean = String(rawText || "").replace(/\r/g, "").trim();
   if (!clean) return { headline: "(empty raw text)", preview: "" };
@@ -334,13 +431,34 @@ export function renderRawQueueView(
       const st = String(row.processing_status || "unknown").toLowerCase();
       const brand = sourceBrandMeta(row.source_platform || row.source_name);
       const { headline, preview } = splitRawHeadline(row.raw_text);
-      const reason = row.rejection_reason || row.match_reason || "";
-      const reasonHtml = reason
-        ? `<span class="raw-reason-chip" title="${escapeHtml(reason)}">${escapeHtml(reason.slice(0, 28))}${reason.length > 28 ? "…" : ""}</span>`
+      const outcome = describeRawOutcome(row);
+      const formatted = formatJobDescription(row.raw_text || "", row.raw_title || headline);
+      const reasonBadgeHtml = outcome.shortBadge
+        ? `<span class="raw-reason-chip tone-${escapeHtml(outcome.tone)}" title="${escapeHtml(outcome.detail)}">${escapeHtml(outcome.shortBadge.slice(0, 34))}${outcome.shortBadge.length > 34 ? "…" : ""}</span>`
         : "";
       const srcLink = row.source_url
         ? `<a href="${escapeHtml(row.source_url)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-blue);font-weight:700;">Open source ↗</a>`
         : "";
+      const diagBoxHtml =
+        st === "duplicate" || st === "rejected" || st === "failed" || st === "pending"
+          ? `
+            <div class="raw-diag-box tone-${escapeHtml(outcome.tone)}">
+              <div class="raw-diag-head">
+                <strong>${escapeHtml(outcome.title)}</strong>
+                <code class="raw-diag-code">${escapeHtml(outcome.code)}</code>
+              </div>
+              <p class="raw-diag-text">${escapeHtml(outcome.detail)}</p>
+            </div>
+          `
+          : `
+            <div class="raw-diag-box tone-processed">
+              <div class="raw-diag-head">
+                <strong>${escapeHtml(outcome.title)}</strong>
+                <code class="raw-diag-code">${escapeHtml(outcome.code)}</code>
+              </div>
+              <p class="raw-diag-text">${escapeHtml(outcome.detail)}</p>
+            </div>
+          `;
       return `
         <div class="raw-card" data-raw-card style="--src-color:${brand.color};">
           <div class="raw-card-grid-head">
@@ -363,15 +481,29 @@ export function renderRawQueueView(
           <div class="raw-card-grid-body">
             <div class="raw-title-line" title="${escapeHtml(headline)}">${escapeHtml(headline)}</div>
             <div class="raw-preview-lines">${escapeHtml(preview)}</div>
-            ${reasonHtml ? `<div style="margin-top:8px;">${reasonHtml}</div>` : ""}
+            ${reasonBadgeHtml ? `<div style="margin-top:8px;">${reasonBadgeHtml}</div>` : ""}
           </div>
 
           <div class="raw-expand-body">
-            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
-              <span><strong>Platform:</strong> ${escapeHtml(row.source_platform || "—")} · <strong>Status:</strong> ${escapeHtml(st)}${reason ? ` · <strong>Reason:</strong> ${escapeHtml(reason)}` : ""}</span>
-              ${srcLink}
+            ${diagBoxHtml}
+            <div class="raw-expand-meta">
+              <div class="raw-expand-meta-items">
+                <span><strong>Platform:</strong> ${escapeHtml(row.source_platform || "—")}</span>
+                <span><strong>Lang:</strong> ${escapeHtml(row.raw_language || "—")}</span>
+                <span><strong>Scraped:</strong> ${escapeHtml(formatRawLocalTime(row.scraped_at))}</span>
+                ${row.processed_at ? `<span><strong>Processed:</strong> ${escapeHtml(formatRawLocalTime(row.processed_at))}</span>` : ""}
+                ${row.processed_job_id ? `<span><strong>Job ID:</strong> #${escapeHtml(row.processed_job_id)}</span>` : ""}
+              </div>
+              <div class="raw-expand-tools">
+                <div class="desc-mode-switch" role="group" aria-label="Raw content view mode">
+                  <button type="button" class="desc-mode-btn active" data-raw-mode="formatted">Formatted</button>
+                  <button type="button" class="desc-mode-btn" data-raw-mode="raw">Raw</button>
+                </div>
+                ${srcLink}
+              </div>
             </div>
-            <pre class="raw-expand-pre">${escapeHtml(row.raw_text || "(empty raw text)")}</pre>
+            <div class="raw-formatted-pane" data-raw-pane="formatted">${formatted.html}</div>
+            <pre class="raw-expand-pre hidden" data-raw-pane="raw">${escapeHtml(row.raw_text || "(empty raw text)")}</pre>
           </div>
         </div>
       `;
@@ -453,8 +585,33 @@ export function renderRawQueueView(
 
   container.querySelectorAll("[data-raw-card]").forEach((card) => {
     card.addEventListener("click", (e) => {
-      if (e.target.closest("a")) return;
+      if (e.target.closest("a, button, .raw-expand-body")) return;
       card.classList.toggle("open");
+    });
+
+    card.querySelectorAll("[data-raw-mode]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const mode = btn.getAttribute("data-raw-mode");
+        card.querySelectorAll("[data-raw-mode]").forEach((b) => b.classList.toggle("active", b === btn));
+        card.querySelector('[data-raw-pane="formatted"]')?.classList.toggle("hidden", mode === "raw");
+        card.querySelector('[data-raw-pane="raw"]')?.classList.toggle("hidden", mode !== "raw");
+      });
+    });
+
+    card.querySelectorAll("[data-pos-tab]").forEach((tab) => {
+      tab.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const idx = tab.getAttribute("data-pos-tab");
+        card.querySelectorAll("[data-pos-tab]").forEach((t) => {
+          const active = t === tab;
+          t.classList.toggle("active", active);
+          t.setAttribute("aria-selected", active ? "true" : "false");
+        });
+        card.querySelectorAll("[data-pos-panel]").forEach((panel) => {
+          panel.classList.toggle("active", panel.getAttribute("data-pos-panel") === idx);
+        });
+      });
     });
   });
   container.querySelectorAll("[data-raw-status]").forEach((btn) => {

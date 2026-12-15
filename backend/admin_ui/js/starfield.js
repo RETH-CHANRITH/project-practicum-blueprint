@@ -188,8 +188,12 @@ export function initStarfield(canvasId = "earth-starfield-canvas") {
     return document.documentElement.getAttribute("data-theme") === "dark";
   }
 
+  function isTransitioning() {
+    return document.documentElement.classList.contains("theme-transitioning");
+  }
+
   function loop(now) {
-    if (!isDarkActive() || document.hidden || reduceMotion()) {
+    if (!isDarkActive() || document.hidden || reduceMotion() || isTransitioning()) {
       rafId = null;
       return;
     }
@@ -200,8 +204,12 @@ export function initStarfield(canvasId = "earth-starfield-canvas") {
   function syncAnimation() {
     if (isDarkActive() && !document.hidden) {
       if (!baseLayer) buildScene();
-      if (reduceMotion()) {
+      if (reduceMotion() || isTransitioning()) {
         drawFrame(0);
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
       } else if (rafId === null) {
         rafId = requestAnimationFrame(loop);
       }
@@ -211,11 +219,11 @@ export function initStarfield(canvasId = "earth-starfield-canvas") {
     }
   }
 
-  // Watch theme changes cleanly without polling
+  // Watch theme & transition class changes cleanly without polling
   const observer = new MutationObserver(() => syncAnimation());
   observer.observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ["data-theme"],
+    attributeFilter: ["data-theme", "class"],
   });
 
   document.addEventListener("visibilitychange", syncAnimation);
@@ -236,5 +244,15 @@ export function initStarfield(canvasId = "earth-starfield-canvas") {
   if (isDarkActive()) {
     buildScene();
     syncAnimation();
+  } else {
+    // Pre-warm the Milky Way canvas while idle in Light Mode so switching to Dark Mode is instant 60fps
+    const warm = () => {
+      if (!baseLayer) buildScene();
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(warm, { timeout: 1500 });
+    } else {
+      setTimeout(warm, 600);
+    }
   }
 }

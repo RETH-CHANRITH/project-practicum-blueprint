@@ -30,6 +30,7 @@ import {
 } from "./api.js";
 import { renderCatalogView, renderUsersView } from "./admin_views.js";
 import { createAiRobotController } from "./ai_robot.js";
+import { openConfirmModal } from "./confirm_modal.js";
 import { renderJobDetailView } from "./job_detail_view.js";
 import { renderScheduleView, stopScheduleCountdown } from "./schedule_view.js";
 import { initThemeController } from "./theme.js";
@@ -657,9 +658,15 @@ async function handleToggleJob(job, nextActive) {
 }
 
 async function handleDeleteJob(job) {
-  if (!window.confirm(`Delete "${job.title}" (#${job.id})? Linked raw posts remain preserved in Raw Queue.`)) {
-    return;
-  }
+  const confirmed = await openConfirmModal({
+    title: "Delete Job Listing?",
+    highlight: `${job.title} (#${job.id})`,
+    message: "This vacancy will be permanently removed from Job Listings. Linked raw posts stay preserved in Raw Queue.",
+    confirmLabel: "Delete Job",
+    cancelLabel: "Cancel",
+    tone: "danger",
+  });
+  if (!confirmed) return;
   try {
     const res = await deleteJob(job.id);
     showToast(res.message || "Job listing deleted.", "success");
@@ -681,9 +688,15 @@ async function handleAddSkill(name, category) {
 
 async function handleDeleteSkill(skill) {
   if (!skill?.id) return;
-  if (!window.confirm(`Delete normalized skill "${skill.name}"? Linked job and profile tags will be unlinked cleanly.`)) {
-    return;
-  }
+  const confirmed = await openConfirmModal({
+    title: "Delete Normalized Skill?",
+    highlight: skill.name,
+    message: "Linked job and candidate profile tags will be unlinked cleanly before removing this skill from the catalog.",
+    confirmLabel: "Delete Skill",
+    cancelLabel: "Cancel",
+    tone: "danger",
+  });
+  if (!confirmed) return;
   try {
     const res = await deleteAdminSkill(skill.id);
     showToast(res.message || `Deleted skill "${skill.name}".`, "success");

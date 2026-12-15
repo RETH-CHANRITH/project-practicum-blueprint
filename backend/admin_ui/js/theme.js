@@ -61,33 +61,43 @@ export function initThemeController(buttonId = "theme-toggle-btn") {
       return;
     }
 
-    // Anchor circular zoom-out reveal at the right-side theme button and sweep across to the left
+    // Anchor circular reveal at the exact center of the right-side theme button
     const rect = btn.getBoundingClientRect();
-    const x = event.clientX || rect.left + rect.width / 2;
-    const y = event.clientY || rect.top + rect.height / 2;
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
     const endRadius = Math.hypot(
       Math.max(x, window.innerWidth - x),
       Math.max(y, window.innerHeight - y)
     );
+    const goingLight = next === "light";
+
+    document.documentElement.classList.add("theme-transitioning");
+    document.documentElement.classList.toggle("theme-to-light", goingLight);
 
     const transition = document.startViewTransition(() => {
       applyTheme(next, btn);
     });
 
-    transition.ready.then(() => {
-      document.documentElement.animate(
-        {
-          clipPath: [
-            `circle(0px at ${x}px ${y}px)`,
-            `circle(${endRadius}px at ${x}px ${y}px)`,
-          ],
-        },
-        {
-          duration: 560,
-          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-          pseudoElement: "::view-transition-new(root)",
-        }
-      );
+    transition.ready
+      .then(() => {
+        const clipPath = goingLight
+          ? [`circle(${endRadius}px at ${x}px ${y}px)`, `circle(0px at ${x}px ${y}px)`]
+          : [`circle(0px at ${x}px ${y}px)`, `circle(${endRadius}px at ${x}px ${y}px)`];
+
+        document.documentElement.animate(
+          { clipPath },
+          {
+            duration: 640,
+            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+            pseudoElement: goingLight ? "::view-transition-old(root)" : "::view-transition-new(root)",
+            fill: "both",
+          }
+        );
+      })
+      .catch(() => {});
+
+    transition.finished.finally(() => {
+      document.documentElement.classList.remove("theme-transitioning", "theme-to-light");
     });
   });
 }
