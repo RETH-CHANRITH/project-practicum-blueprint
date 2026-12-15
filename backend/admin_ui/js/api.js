@@ -193,3 +193,35 @@ export function updateScraperSchedule(payload) {
     body: JSON.stringify(payload),
   });
 }
+
+export function editJobListing(jobId, payload) {
+  return apiFetch(`/admin/jobs/${encodeURIComponent(jobId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateUserRole(userId, role) {
+  return apiFetch(`/admin/users/${encodeURIComponent(userId)}/role`, {
+    method: "PATCH",
+    body: JSON.stringify({ role }),
+  });
+}
+
+export function deleteAdminUser(userId) {
+  return apiFetch(`/admin/users/${encodeURIComponent(userId)}`, {
+    method: "DELETE",
+  });
+}
+
+export function retryRawJob(rawId) {
+  return apiFetch(`/admin/raw-jobs/${encodeURIComponent(rawId)}/retry`, {
+    method: "POST",
+  });
+}
+
+export function removeCustomScheduleSource(key) {
+  return apiFetch(`/admin/scraper-schedule/sources?key=${encodeURIComponent(key)}`, {
+    method: "DELETE",
+  });
+}

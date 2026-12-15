@@ -398,7 +398,8 @@ export function renderRawQueueView(
   onStatusChange,
   onPageChange,
   onProcessPending,
-  swipeDir = ""
+  swipeDir = "",
+  onRetryRawJob = null
 ) {
   if (!container) return;
   const counts = rawData?.counts_by_status || {};
@@ -439,26 +440,23 @@ export function renderRawQueueView(
       const srcLink = row.source_url
         ? `<a href="${escapeHtml(row.source_url)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-blue);font-weight:700;">Open source ↗</a>`
         : "";
-      const diagBoxHtml =
-        st === "duplicate" || st === "rejected" || st === "failed" || st === "pending"
-          ? `
-            <div class="raw-diag-box tone-${escapeHtml(outcome.tone)}">
-              <div class="raw-diag-head">
-                <strong>${escapeHtml(outcome.title)}</strong>
-                <code class="raw-diag-code">${escapeHtml(outcome.code)}</code>
-              </div>
-              <p class="raw-diag-text">${escapeHtml(outcome.detail)}</p>
+      const canRetry = st === "failed" || st === "rejected" || st === "pending";
+      const retryBtnHtml =
+        canRetry && typeof onRetryRawJob === "function"
+          ? `<button type="button" class="raw-retry-btn" data-retry-raw-id="${escapeHtml(row.id)}" title="Reset to pending and re-run Stage 2–4 ETL">↻ Retry ETL</button>`
+          : "";
+      const diagBoxHtml = `
+        <div class="raw-diag-box tone-${escapeHtml(outcome.tone)}">
+          <div class="raw-diag-head">
+            <strong>${escapeHtml(outcome.title)}</strong>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <code class="raw-diag-code">${escapeHtml(outcome.code)}</code>
+              ${retryBtnHtml}
             </div>
-          `
-          : `
-            <div class="raw-diag-box tone-processed">
-              <div class="raw-diag-head">
-                <strong>${escapeHtml(outcome.title)}</strong>
-                <code class="raw-diag-code">${escapeHtml(outcome.code)}</code>
-              </div>
-              <p class="raw-diag-text">${escapeHtml(outcome.detail)}</p>
-            </div>
-          `;
+          </div>
+          <p class="raw-diag-text">${escapeHtml(outcome.detail)}</p>
+        </div>
+      `;
       return `
         <div class="raw-card" data-raw-card style="--src-color:${brand.color};">
           <div class="raw-card-grid-head">
@@ -628,6 +626,23 @@ export function renderRawQueueView(
   if (prevBtn) prevBtn.addEventListener("click", goPrev);
   if (nextBtn) nextBtn.addEventListener("click", goNext);
   attachSwipeHandler(container.querySelector(".raw-cards-grid"), goNext, goPrev);
+  if (typeof onRetryRawJob === "function") {
+    container.querySelectorAll("[data-retry-raw-id]").forEach((btn) => {
+      btn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        const id = Number(btn.getAttribute("data-retry-raw-id"));
+        if (!id) return;
+        btn.disabled = true;
+        btn.textContent = "Retrying…";
+        try {
+          await onRetryRawJob(id);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "↻ Retry ETL";
+        }
+      });
+    });
+  }
   const procBtn = container.querySelector("#raw-process-btn");
   if (procBtn) procBtn.addEventListener("click", onProcessPending);
 }

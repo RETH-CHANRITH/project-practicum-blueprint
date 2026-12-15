@@ -920,6 +920,59 @@ Admin-only endpoint to permanently remove a normalized `Skill` tag from the mast
 
 ---
 
+### EP-38 — PATCH /api/v1/admin/jobs/{job_id}
+
+Admin-only partial update of a `JobListing` (title, company, location, category, subcategory, job level, job type, work arrangement, salary min/max, negotiability, deadline, description) so admins can correct scraped fields directly.
+
+- **Auth:** Required (`role == "admin"`)
+- **Request Body:** Partial JSON fields (`title`, `company`, `location`, `job_category`, `job_subcategory`, `job_level`, `job_type`, `work_arrangement`, `salary_min`, `salary_max`, `is_negotiable`, `deadline`, `description`)
+- **Response `200 OK`:** Updated `JobDetailResponse`
+- **Errors:** `401 UNAUTHORIZED`, `403 FORBIDDEN`, `404 NOT_FOUND`
+
+---
+
+### EP-39 — PATCH /api/v1/admin/users/{user_id}/role
+
+Admin-only endpoint to switch a user account's role between `"user"` and `"admin"` (strictly preserving the 2-role scope). Admins cannot demote themselves (`400`).
+
+- **Auth:** Required (`role == "admin"`)
+- **Request Body:** `{ "role": "admin" }` (`"user"` | `"admin"`)
+- **Response `200 OK`:** Updated `AdminUserSummary`
+- **Errors:** `400 BAD_REQUEST` (self-demotion), `401 UNAUTHORIZED`, `403 FORBIDDEN`, `404 NOT_FOUND`
+
+---
+
+### EP-40 — DELETE /api/v1/admin/users/{user_id}
+
+Admin-only permanent deletion of a user account along with its linked `Profile`, `ProfileSkill`, and `SavedJob` rows. Admins cannot delete their own active account (`400`).
+
+- **Auth:** Required (`role == "admin"`)
+- **Response `200 OK`:** `{ "id": 12, "deleted": true, "message": "User account deleted" }`
+- **Errors:** `400 BAD_REQUEST` (self-deletion), `401 UNAUTHORIZED`, `403 FORBIDDEN`, `404 NOT_FOUND`
+
+---
+
+### EP-41 — POST /api/v1/admin/raw-jobs/{raw_id}/retry
+
+Admin-only endpoint to reset a `failed`, `rejected`, or `pending` `RawScrapedJob` back to `pending` and immediately run Stage 2–4 ETL processing on it.
+
+- **Auth:** Required (`role == "admin"`)
+- **Response `200 OK`:** `{ "id": 307, "processing_status": "processed"|"duplicate"|"rejected"|"failed", "processed_job_id": 7901, "rejection_reason": null, "message": "..." }`
+- **Errors:** `401 UNAUTHORIZED`, `403 FORBIDDEN`, `404 NOT_FOUND`
+
+---
+
+### EP-42 — DELETE /api/v1/admin/scraper-schedule/sources
+
+Admin-only endpoint to permanently remove a custom-added Telegram channel or website URL from the Auto-Scraper schedule.
+
+- **Auth:** Required (`role == "admin"`)
+- **Query Param:** `key` (exact custom source key)
+- **Response `200 OK`:** Updated `ScraperScheduleResponse`
+- **Errors:** `401 UNAUTHORIZED`, `403 FORBIDDEN`, `404 NOT_FOUND`
+
+---
+
 ## 4. Test Collection
 
 The API test collection is exported as a standard Postman/Bruno collection located at:
@@ -961,3 +1014,8 @@ The API test collection is exported as a standard Postman/Bruno collection locat
 | EP-35 | EP-35 Get Auto Scraper Schedule | status 200 for admin with `enabled`/`interval_minutes`/`selected_sources`/`run_history`; status 403 for candidate |
 | EP-36 | EP-36 Update Auto Scraper Schedule | status 200 for admin updating `enabled`/`interval_minutes`/`selected_sources`; status 422 on invalid interval; status 403 for candidate |
 | EP-37 | EP-37 Delete Normalized Skill | status 200 for admin with `deleted: true`; status 404 on missing skill; status 403 for candidate |
+| EP-38 | EP-38 Edit Job Listing | status 200 for admin updating title/company/salary; status 404 on missing job; status 403 for candidate |
+| EP-39 | EP-39 Update User Role | status 200 for admin toggling `user`/`admin`; status 400 on self-demotion; status 403 for candidate |
+| EP-40 | EP-40 Delete User Account | status 200 for admin with `deleted: true`; status 400 on self-delete; status 403 for candidate |
+| EP-41 | EP-41 Retry Failed Raw Job | status 200 for admin re-running Stage 2–4 ETL; status 404 on missing raw row; status 403 for candidate |
+| EP-42 | EP-42 Remove Custom Schedule Source | status 200 for admin removing custom URL/channel; status 404 on unknown custom key; status 403 for candidate |

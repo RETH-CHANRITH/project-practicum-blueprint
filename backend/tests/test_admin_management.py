@@ -233,3 +233,113 @@ def test_ep35_ep36_auto_scraper_schedule(test_client, test_db, tmp_path, monkeyp
     # Cleanly pause & reset custom sources after test
     auto_scraper_scheduler._config["custom_sources"] = []
     auto_scraper_scheduler.update_schedule(enabled=False)
+
+
+def test_ep38_edit_job_listing(test_client, test_db):
+    client = test_client
+    admin, cand, _ = _seed_admin_and_candidate(test_db)
+    job = JobListing(
+        title="Junior Dev",
+        company="Cambodia Hiring Organization",
+        location="Cambodia",
+        description="Initial raw description.",
+        source="Jobify",
+        source_url="https://jobify.works/jobs/adm-38",
+        dedup_hash="adm-38-hash",
+        is_active=True,
+        status="active",
+    )
+    test_db.add(job)
+    test_db.commit()
+    test_db.refresh(job)
+
+    assert client.patch(f"/api/v1/admin/jobs/{job.id}", json={"title": "Hacked"}, headers=_headers(cand)).status_code == 403
+
+    r = client.patch(
+        f"/api/v1/admin/jobs/{job.id}",
+        json={
+            "title": "Lead Python Engineer",
+            "company": "ABA Bank",
+            "location": "Phnom Penh",
+            "salary_min": 1800,
+            "salary_max": 2800,
+            "is_negotiable": False,
+            "deadline": "2027-03-15",
+            "description": "Updated clean job description.",
+        },
+        headers=_headers(admin),
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["title"] == "Lead Python Engineer"
+    assert body["company"] == "ABA Bank"
+    assert body["salary_min"] == 1800
+    assert body["salary_max"] == 2800
+    assert body["description"] == "Updated clean job description."
+    assert client.patch("/api/v1/admin/jobs/999999", json={"title": "Missing"}, headers=_headers(admin)).status_code == 404
+
+
+def test_ep39_ep40_user_role_and_delete(test_client, test_db):
+    client = test_client
+    admin, cand, _ = _seed_admin_and_candidate(test_db)
+
+    # Candidate forbidden
+    assert client.patch(f"/api/v1/admin/users/{cand.id}/role", json={"role": "admin"}, headers=_headers(cand)).status_code == 403
+    assert client.delete(f"/api/v1/admin/users/{cand.id}", headers=_headers(cand)).status_code == 403
+
+    # Self-demotion & self-deletion blocked cleanly with 400
+    assert client.patch(f"/api/v1/admin/users/{admin.id}/role", json={"role": "user"}, headers=_headers(admin)).status_code == 400
+    assert client.delete(f"/api/v1/admin/users/{admin.id}", headers=_headers(admin)).status_code == 400
+
+    # Promote candidate -> admin, then demote back -> user
+    r_up = client.patch(f"/api/v1/admin/users/{cand.id}/role", json={"role": "admin"}, headers=_headers(admin))
+    assert r_up.status_code == 200
+    assert r_up.json()["role"] == "admin"
+    r_dn = client.patch(f"/api/v1/admin/users/{cand.id}/role", json={"role": "user"}, headers=_headers(admin))
+    assert r_dn.status_code == 200
+    assert r_dn.json()["role"] == "user"
+
+    # Delete candidate cleanly (unlinks profile & skills)
+    r_del = client.delete(f"/api/v1/admin/users/{cand.id}", headers=_headers(admin))
+    assert r_del.status_code == 200
+    assert r_del.json()["deleted"] is True
+    assert client.delete(f"/api/v1/admin/users/{cand.id}", headers=_headers(admin)).status_code == 404
+
+
+def test_ep41_retry_raw_job_and_ep42_remove_custom_source(test_client, test_db, tmp_path, monkeypatch):
+    from app.services.auto_scraper_scheduler import auto_scraper_scheduler
+
+    monkeypatch.setattr(auto_scraper_scheduler, "_state_file", tmp_path / "schedule_rm.json")
+    auto_scraper_scheduler._config["custom_sources"] = []
+
+    client = test_client
+    admin, cand, _ = _seed_admin_and_candidate(test_db)
+
+    raw = RawScrapedJob(
+        source_platform="telegram",
+        source_name="@TestChan",
+        external_id="retry-raw-1",
+        source_url="https://t.me/TestChan/99",
+        raw_text="https://www.bongthom.com/job_detail/only_link.html",
+        content_hash="hash-retry-raw-1",
+        processing_status="failed",
+        rejection_reason="temporary_timeout",
+    )
+    test_db.add(raw)
+    test_db.commit()
+    test_db.refresh(raw)
+
+    assert client.post(f"/api/v1/admin/raw-jobs/{raw.id}/retry", headers=_headers(cand)).status_code == 403
+    r_retry = client.post(f"/api/v1/admin/raw-jobs/{raw.id}/retry", headers=_headers(admin))
+    assert r_retry.status_code == 200
+    assert r_retry.json()["id"] == raw.id
+    assert r_retry.json()["processing_status"] in ("processed", "duplicate", "rejected", "failed")
+    assert client.post("/api/v1/admin/raw-jobs/999999/retry", headers=_headers(admin)).status_code == 404
+
+    # EP-42 remove custom source
+    auto_scraper_scheduler.register_custom_source("@removemechan")
+    assert client.delete("/api/v1/admin/scraper-schedule/sources?key=@removemechan", headers=_headers(cand)).status_code == 403
+    r_rm = client.delete("/api/v1/admin/scraper-schedule/sources?key=@removemechan", headers=_headers(admin))
+    assert r_rm.status_code == 200
+    assert "@removemechan" not in {s["key"] for s in r_rm.json()["available_sources"]}
+    assert client.delete("/api/v1/admin/scraper-schedule/sources?key=@removemechan", headers=_headers(admin)).status_code == 404

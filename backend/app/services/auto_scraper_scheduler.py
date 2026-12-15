@@ -379,6 +379,23 @@ class AutoScraperScheduler:
             self._save_state()
         return entry
 
+    def remove_custom_source(self, key: str) -> bool:
+        """Permanently remove a custom-added source from `custom_sources` and `selected_sources`."""
+        target = (key or "").strip().lower()
+        if not target or target in _VALID_SOURCE_KEYS:
+            return False
+        with self._lock:
+            customs = list(self._config.get("custom_sources") or [])
+            next_customs = [c for c in customs if str(c.get("key") or "").strip().lower() != target]
+            if len(next_customs) == len(customs):
+                return False
+            self._config["custom_sources"] = next_customs
+            selected = [s for s in (self._config.get("selected_sources") or []) if str(s).strip().lower() != target]
+            self._config["selected_sources"] = selected or list(_DEFAULT_SELECTED_SOURCES)
+            self._save_state()
+        self._wake_event.set()
+        return True
+
     def update_schedule(
         self,
         *,

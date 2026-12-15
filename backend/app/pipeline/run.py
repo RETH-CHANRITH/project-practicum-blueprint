@@ -203,6 +203,7 @@ def process_pending(
     sources: Iterable[Any],
     limit: int = 200,
     source_platform: Optional[str] = None,
+    raw_id: Optional[int] = None,
 ) -> Dict[str, Any]:
     """
     Run Stages 2, 3, and 4 on pending `raw_scraped_jobs` rows using the
@@ -215,6 +216,8 @@ def process_pending(
     }
 
     q = db.query(RawScrapedJob).filter(RawScrapedJob.processing_status == "pending")
+    if raw_id is not None:
+        q = q.filter(RawScrapedJob.id == int(raw_id))
     if source_platform:
         q = q.filter(RawScrapedJob.source_platform == source_platform.strip().lower())
 

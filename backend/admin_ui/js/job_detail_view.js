@@ -40,7 +40,7 @@ function formatDate(val) {
 export function renderJobDetailView(
   container,
   job,
-  { loading = false, onBack, onToggleJob, onDeleteJob, onFilterSkill } = {}
+  { loading = false, onBack, onEditJob, onToggleJob, onDeleteJob, onFilterSkill } = {}
 ) {
   if (!container || !job) return;
   const logoUrl = resolveLogo(job);
@@ -115,6 +115,7 @@ export function renderJobDetailView(
       <div class="detail-top-bar">
         <button type="button" id="job-detail-back-btn" class="btn-primary-pill">← Back to Job Listings</button>
         <div class="detail-top-actions">
+          <button type="button" id="detail-edit-btn" class="job-act-btn">Edit</button>
           <button type="button" id="detail-toggle-btn" class="job-act-btn">${isClosed ? "Activate" : "Hide"}</button>
           <button type="button" id="detail-delete-btn" class="job-act-btn danger">Delete</button>
           ${extUrl ? `<a class="btn-primary-pill solid" href="${escapeHtml(extUrl)}" target="_blank" rel="noopener noreferrer">Open Original ↗</a>` : ""}
@@ -204,6 +205,7 @@ export function renderJobDetailView(
   `;
 
   container.querySelector("#job-detail-back-btn")?.addEventListener("click", () => onBack?.());
+  container.querySelector("#detail-edit-btn")?.addEventListener("click", () => onEditJob?.(job));
   container.querySelector("#detail-toggle-btn")?.addEventListener("click", () => onToggleJob?.(job, isClosed));
   container.querySelector("#detail-delete-btn")?.addEventListener("click", () => onDeleteJob?.(job));
   container.querySelectorAll("[data-detail-skill]").forEach((btn) => {

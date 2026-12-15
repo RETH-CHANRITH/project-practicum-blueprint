@@ -146,7 +146,7 @@ function formatCountdown(nextIso) {
 export function renderScheduleView(
   container,
   scheduleData,
-  { saving = false, runningNow = false, onSave, onToggleEnabled, onRunNow } = {}
+  { saving = false, runningNow = false, onSave, onToggleEnabled, onRunNow, onRemoveCustomSource } = {}
 ) {
   if (!container) return;
   stopScheduleCountdown();
@@ -194,6 +194,9 @@ export function renderScheduleView(
       const checked = selectedSet.has(src.key);
       const logo = src.logo_url || SOURCE_LOGOS[src.key] || "";
       const abbr = src.label.replace(/^@/, "").slice(0, 2).toUpperCase();
+      const removeBtnHtml = src.is_custom
+        ? `<span role="button" tabindex="0" class="sched-src-remove" data-remove-custom-source="${escapeHtml(src.key)}" data-remove-custom-label="${escapeHtml(src.label)}" title="Remove ${escapeHtml(src.label)} from schedule" aria-label="Remove ${escapeHtml(src.label)}">×</span>`
+        : "";
       return `
         <button type="button" class="sched-src-card ${checked ? "selected" : ""}" data-sched-source="${escapeHtml(src.key)}" aria-pressed="${checked ? "true" : "false"}">
           <span class="sched-src-logo">
@@ -207,6 +210,7 @@ export function renderScheduleView(
             <strong>${escapeHtml(src.label)}</strong>
             <small>${escapeHtml(src.category)} · ${Number(src.total_jobs || 0).toLocaleString()} live</small>
           </span>
+          ${removeBtnHtml}
           <span class="sched-src-check" aria-hidden="true">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
           </span>
@@ -507,8 +511,18 @@ export function renderScheduleView(
     }
   });
 
+  container.querySelectorAll("[data-remove-custom-source]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const key = btn.getAttribute("data-remove-custom-source");
+      const label = btn.getAttribute("data-remove-custom-label") || key;
+      if (key) onRemoveCustomSource?.({ key, label });
+    });
+  });
+
   container.querySelectorAll("[data-sched-source]").forEach((card) => {
-    card.addEventListener("click", () => {
+    card.addEventListener("click", (e) => {
+      if (e.target.closest("[data-remove-custom-source]")) return;
       const key = card.getAttribute("data-sched-source");
       if (!key) return;
       if (draftSources.has(key)) {

@@ -22,7 +22,12 @@ from app.schemas.schemas import (
     SkillResponse,
     ScraperScheduleResponse,
     ScraperScheduleUpdateRequest,
+    AdminJobUpdateRequest,
+    AdminUserRoleRequest,
+    AdminRawRetryResponse,
+    JobDetailResponse,
 )
+from app.api.jobs import format_job_item
 from app.pipeline.run import process_pending
 from app.pipeline.tools.raw_hash import ALLOWED_STATUSES, normalize_source_platform
 from app.services.auto_scraper_scheduler import auto_scraper_scheduler
@@ -434,4 +439,188 @@ def update_scraper_schedule(
         selected_sources=payload.selected_sources,
         process_immediately=payload.process_immediately,
     )
+    return ScraperScheduleResponse(**auto_scraper_scheduler.get_snapshot(db))
+
+
+@router.patch("/jobs/{job_id}", response_model=JobDetailResponse, status_code=status.HTTP_200_OK)
+def edit_job_listing(
+    job_id: int,
+    payload: AdminJobUpdateRequest,
+    admin: User = Depends(get_current_admin_user),
+    db: Session = Depends(get_db),
+):
+    """EP-38: Edit scraped fields on a JobListing directly from the Admin Dashboard."""
+    job = db.query(JobListing).filter(JobListing.id == job_id).first()
+    if not job:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"error": {"code": "NOT_FOUND", "message": f"Job listing with ID {job_id} not found", "details": []}},
+        )
+
+    updates = payload.model_dump(exclude_unset=True)
+    if "deadline" in updates:
+        raw_dl = updates.pop("deadline")
+        if raw_dl is None or not str(raw_dl).strip():
+            job.deadline = None
+        else:
+            from datetime import date as _date
+            try:
+                job.deadline = _date.fromisoformat(str(raw_dl).strip()[:10])
+            except ValueError:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail={"error": {"code": "VALIDATION_ERROR", "message": "Deadline must be YYYY-MM-DD", "details": []}},
+                )
+
+    for field, val in updates.items():
+        if isinstance(val, str):
+            val = val.strip()
+        if field == "location" and val:
+            job.location = val
+            job.normalized_location = val
+        elif field == "job_level" and val:
+            job.job_level = val
+            job.experience_level = val
+        elif hasattr(job, field):
+            setattr(job, field, val)
+
+    db.commit()
+    db.refresh(job)
+    item = format_job_item(job)
+    return JobDetailResponse(
+        **item.model_dump(),
+        description=job.description,
+        created_at=job.created_at,
+    )
+
+
+@router.patch("/users/{user_id}/role", response_model=AdminUserSummary, status_code=status.HTTP_200_OK)
+def update_user_role(
+    user_id: int,
+    payload: AdminUserRoleRequest,
+    admin: User = Depends(get_current_admin_user),
+    db: Session = Depends(get_db),
+):
+    """EP-39: Switch a user's role between 'user' and 'admin' (blocks self-demotion)."""
+    user = (
+        db.query(User)
+        .options(selectinload(User.profile).selectinload(Profile.skills).selectinload(ProfileSkill.skill))
+        .filter(User.id == user_id)
+        .first()
+    )
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"error": {"code": "NOT_FOUND", "message": f"User with ID {user_id} not found", "details": []}},
+        )
+    if user.id == admin.id and payload.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"error": {"code": "SELF_DEMOTION_FORBIDDEN", "message": "You cannot demote your own active admin account.", "details": []}},
+        )
+    user.role = payload.role
+    db.commit()
+    db.refresh(user)
+    prof = user.profile
+    skills = sorted([ps.skill.name for ps in (prof.skills if prof else []) if ps.skill and ps.skill.name])
+    return AdminUserSummary(
+        id=user.id,
+        email=user.email,
+        phone_number=user.phone_number,
+        role=user.role,
+        auth_provider=getattr(user, "auth_provider", None) or "email",
+        full_name=prof.full_name if prof else None,
+        avatar_url=prof.avatar_url if prof else None,
+        preferred_role=prof.preferred_role if prof else None,
+        preferred_location=prof.preferred_location if prof else None,
+        experience_level=prof.experience_level if prof else None,
+        skills=skills,
+        created_at=user.created_at,
+    )
+
+
+@router.delete("/users/{user_id}", response_model=AdminJobActionResponse, status_code=status.HTTP_200_OK)
+def delete_admin_user(
+    user_id: int,
+    admin: User = Depends(get_current_admin_user),
+    db: Session = Depends(get_db),
+):
+    """EP-40: Permanently delete a user account and its linked profile/saved jobs (blocks self-delete)."""
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"error": {"code": "NOT_FOUND", "message": f"User with ID {user_id} not found", "details": []}},
+        )
+    if user.id == admin.id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"error": {"code": "SELF_DELETE_FORBIDDEN", "message": "You cannot delete your own active admin account.", "details": []}},
+        )
+    label = user.email or user.phone_number or f"User #{user.id}"
+    prof = db.query(Profile).filter(Profile.user_id == user_id).first()
+    if prof:
+        db.delete(prof)
+    db.query(SavedJob).filter(SavedJob.user_id == user_id).delete(synchronize_session=False)
+    db.delete(user)
+    db.commit()
+    return AdminJobActionResponse(
+        id=user_id,
+        deleted=True,
+        message=f"Account '{label}' deleted",
+    )
+
+
+@router.post("/raw-jobs/{raw_id}/retry", response_model=AdminRawRetryResponse, status_code=status.HTTP_200_OK)
+def retry_raw_scraped_job(
+    raw_id: int,
+    admin: User = Depends(get_current_admin_user),
+    db: Session = Depends(get_db),
+):
+    """EP-41: Reset a single raw staging row to pending and immediately re-run Stage 2–4 ETL."""
+    row = db.query(RawScrapedJob).filter(RawScrapedJob.id == raw_id).first()
+    if not row:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"error": {"code": "NOT_FOUND", "message": f"Raw job #{raw_id} not found", "details": []}},
+        )
+    row.processing_status = "pending"
+    row.rejection_reason = None
+    row.processed_at = None
+    db.commit()
+
+    from app.worker import SOURCES
+    process_pending(db, sources=SOURCES, limit=1, raw_id=raw_id)
+    db.refresh(row)
+
+    st = row.processing_status
+    if st == "processed":
+        msg = f"Raw #{raw_id} re-processed and published as Job #{row.processed_job_id}."
+    elif st == "duplicate":
+        msg = f"Raw #{raw_id} matched existing listing (Job #{row.processed_job_id or 'duplicate'})."
+    else:
+        msg = f"Raw #{raw_id} finished as '{st}' ({row.rejection_reason or 'no detail'})."
+
+    return AdminRawRetryResponse(
+        id=row.id,
+        processing_status=st,
+        processed_job_id=row.processed_job_id,
+        rejection_reason=row.rejection_reason,
+        message=msg,
+    )
+
+
+@router.delete("/scraper-schedule/sources", response_model=ScraperScheduleResponse, status_code=status.HTTP_200_OK)
+def remove_custom_schedule_source(
+    key: str = Query(..., min_length=1),
+    admin: User = Depends(get_current_admin_user),
+    db: Session = Depends(get_db),
+):
+    """EP-42: Permanently remove a custom Telegram channel or website URL from the Auto-Scraper schedule."""
+    removed = auto_scraper_scheduler.remove_custom_source(key)
+    if not removed:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"error": {"code": "NOT_FOUND", "message": f"Custom source '{key}' not found in schedule.", "details": []}},
+        )
     return ScraperScheduleResponse(**auto_scraper_scheduler.get_snapshot(db))

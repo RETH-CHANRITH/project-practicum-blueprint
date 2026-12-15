@@ -9,7 +9,13 @@ const ROLE_COLORS = {
   user: "#2563eb",
 };
 
-export function renderUsersView(container, userData, roleFilter, onRoleChange) {
+export function renderUsersView(
+  container,
+  userData,
+  roleFilter,
+  onRoleChange,
+  { currentUserId = null, onToggleUserRole = null, onDeleteUser = null } = {}
+) {
   if (!container) return;
   const items = userData?.items || [];
   const total = Number(userData?.total || items.length);
@@ -44,6 +50,19 @@ export function renderUsersView(container, userData, roleFilter, onRoleChange) {
         : `<span style="font-size:11.5px;color:var(--text-muted);">No skills added yet</span>`;
       const extraSkills = (u.skills || []).length > 6 ? `<span class="job-date-pill">+${u.skills.length - 6}</span>` : "";
       const roleMeta = [u.preferred_role, u.preferred_location, u.experience_level].filter(Boolean).join(" · ") || "Profile incomplete";
+      const isSelf = currentUserId != null && Number(u.id) === Number(currentUserId);
+      const nextRole = u.role === "admin" ? "user" : "admin";
+      const actionsHtml = isSelf
+        ? `<div class="user-card-foot"><span class="desc-clean-pill">Current Session (You)</span></div>`
+        : `
+          <div class="user-card-foot">
+            <span class="user-id-muted">ID #${escapeHtml(u.id)}</span>
+            <div class="user-card-actions">
+              <button type="button" class="job-act-btn" data-user-role-id="${escapeHtml(u.id)}" data-user-next-role="${nextRole}" data-user-label="${escapeHtml(name)}">${u.role === "admin" ? "Make Candidate" : "Make Admin"}</button>
+              <button type="button" class="job-act-btn danger" data-delete-user-id="${escapeHtml(u.id)}" data-user-label="${escapeHtml(name)}">Delete</button>
+            </div>
+          </div>
+        `;
       return `
         <article class="user-card" style="--src-color:${color};">
           <div class="user-card-head">
@@ -61,6 +80,7 @@ export function renderUsersView(container, userData, roleFilter, onRoleChange) {
           </div>
           <div style="font-size:12px;color:var(--text-secondary);">${escapeHtml(roleMeta)}</div>
           <div class="job-card-tags">${skillsHtml}${extraSkills}</div>
+          ${actionsHtml}
         </article>
       `;
     })
@@ -71,7 +91,7 @@ export function renderUsersView(container, userData, roleFilter, onRoleChange) {
       <div class="card-header">
         <div>
           <h2 class="card-title-xl">User Profiles</h2>
-          <p style="margin:4px 0 0;font-size:13px;color:var(--text-secondary);">Strictly 2-role directory (<strong>user</strong> &amp; <strong>admin</strong>) — read-only, no password hashes exposed</p>
+          <p style="margin:4px 0 0;font-size:13px;color:var(--text-secondary);">Strictly 2-role directory (<strong>user</strong> &amp; <strong>admin</strong>) · manage roles or remove test accounts (no password hashes exposed)</p>
         </div>
       </div>
 
@@ -132,6 +152,25 @@ export function renderUsersView(container, userData, roleFilter, onRoleChange) {
   container.querySelectorAll("[data-role-pill]").forEach((btn) => {
     btn.addEventListener("click", () => onRoleChange(btn.getAttribute("data-role-pill") || ""));
   });
+  if (typeof onToggleUserRole === "function") {
+    container.querySelectorAll("[data-user-role-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = Number(btn.getAttribute("data-user-role-id"));
+        const nextRole = btn.getAttribute("data-user-next-role");
+        const label = btn.getAttribute("data-user-label") || `User #${id}`;
+        if (id && nextRole) onToggleUserRole({ id, nextRole, label });
+      });
+    });
+  }
+  if (typeof onDeleteUser === "function") {
+    container.querySelectorAll("[data-delete-user-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = Number(btn.getAttribute("data-delete-user-id"));
+        const label = btn.getAttribute("data-user-label") || `User #${id}`;
+        if (id) onDeleteUser({ id, label });
+      });
+    });
+  }
 }
 
 const KNOWN_COMPANY_DOMAINS = [

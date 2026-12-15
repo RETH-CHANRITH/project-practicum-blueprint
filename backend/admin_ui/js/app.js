@@ -5,7 +5,9 @@
 import {
   createAdminSkill,
   deleteAdminSkill,
+  deleteAdminUser,
   deleteJob,
+  editJobListing,
   escapeHtml,
   getAdminStats,
   getAdminUsers,
@@ -21,17 +23,21 @@ import {
   getToken,
   login,
   processPendingRaw,
+  removeCustomScheduleSource,
+  retryRawJob,
   sendChat,
   setApiBase,
   setToken,
   toggleJobStatus,
   triggerScrape,
   updateScraperSchedule,
+  updateUserRole,
 } from "./api.js";
 import { renderCatalogView, renderUsersView } from "./admin_views.js";
 import { createAiRobotController } from "./ai_robot.js";
 import { openConfirmModal } from "./confirm_modal.js";
 import { renderJobDetailView } from "./job_detail_view.js";
+import { openJobEditModal } from "./job_edit_modal.js";
 import { renderScheduleView, stopScheduleCountdown } from "./schedule_view.js";
 import { initThemeController } from "./theme.js";
 import { renderSourceStack, renderTimeline } from "./timeline.js";
@@ -309,6 +315,9 @@ function renderCurrentView() {
           state.selectedJobLoading = false;
           renderCurrentView();
         },
+        onEditJob: (job) => {
+          openJobEditModal(job, { onSave: handleEditJob });
+        },
         onToggleJob: async (job, nextActive) => {
           await handleToggleJob(job, nextActive);
           if (state.selectedJob && Number(state.selectedJob.id) === Number(job.id)) {
@@ -372,7 +381,8 @@ function renderCurrentView() {
         renderCurrentView();
       },
       handleProcessPending,
-      dir
+      dir,
+      handleRetryRawJob
     );
   } else if (state.view === "sources") {
     renderSourcesView(
@@ -393,6 +403,7 @@ function renderCurrentView() {
       onSave: handleSaveSchedule,
       onToggleEnabled: handleSaveSchedule,
       onRunNow: handleRunScheduledSourcesNow,
+      onRemoveCustomSource: handleRemoveCustomSource,
     });
   } else if (state.view === "users") {
     renderUsersView(
@@ -407,6 +418,11 @@ function renderCurrentView() {
         } catch (err) {
           showToast(err.message, "error");
         }
+      },
+      {
+        currentUserId: state.user?.id ?? null,
+        onToggleUserRole: handleToggleUserRole,
+        onDeleteUser: handleDeleteUser,
       }
     );
   } else if (state.view === "catalog") {
@@ -704,6 +720,91 @@ async function handleDeleteSkill(skill) {
     const res = await deleteAdminSkill(skill.id);
     showToast(res.message || `Deleted skill "${skill.name}".`, "success");
     await loadAllData();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function handleEditJob(jobId, payload) {
+  try {
+    const updated = await editJobListing(jobId, payload);
+    if (state.selectedJob && Number(state.selectedJob.id) === Number(jobId)) {
+      state.selectedJob = { ...state.selectedJob, ...updated };
+    }
+    showToast(`Saved changes to Job #${jobId}.`, "success");
+    await loadAllData();
+  } catch (err) {
+    showToast(`Could not save job: ${err.message}`, "error");
+    throw err;
+  }
+}
+
+async function handleToggleUserRole({ id, nextRole, label }) {
+  const confirmed = await openConfirmModal({
+    title: nextRole === "admin" ? "Promote to Admin?" : "Change to Candidate?",
+    highlight: `${label} (#${id})`,
+    message:
+      nextRole === "admin"
+        ? "This account will gain full Admin Dashboard & pipeline control."
+        : "This account will become a regular job seeker (candidate) with no admin access.",
+    confirmLabel: nextRole === "admin" ? "Promote to Admin" : "Set as Candidate",
+    cancelLabel: "Cancel",
+    tone: "info",
+  });
+  if (!confirmed) return;
+  try {
+    await updateUserRole(id, nextRole);
+    showToast(`Updated ${label} to role "${nextRole}".`, "success");
+    await loadAllData();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function handleDeleteUser({ id, label }) {
+  const confirmed = await openConfirmModal({
+    title: "Delete User Account?",
+    highlight: `${label} (#${id})`,
+    message: "This permanently removes the user account, profile, skills, and saved jobs. This cannot be undone.",
+    confirmLabel: "Delete User",
+    cancelLabel: "Cancel",
+    tone: "danger",
+  });
+  if (!confirmed) return;
+  try {
+    const res = await deleteAdminUser(id);
+    showToast(res.message || `Deleted user "${label}".`, "success");
+    await loadAllData();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function handleRetryRawJob(rawId) {
+  try {
+    const res = await retryRawJob(rawId);
+    const kind = res.processing_status === "processed" ? "success" : "info";
+    showToast(res.message || `Raw #${rawId} -> ${res.processing_status}`, kind);
+    await loadAllData();
+  } catch (err) {
+    showToast(`Retry failed: ${err.message}`, "error");
+  }
+}
+
+async function handleRemoveCustomSource({ key, label }) {
+  const confirmed = await openConfirmModal({
+    title: "Remove Custom Source?",
+    highlight: label || key,
+    message: "This removes the custom Telegram channel or website URL from your Auto-Scraper schedule. Already-scraped jobs remain safe.",
+    confirmLabel: "Remove Source",
+    cancelLabel: "Cancel",
+    tone: "danger",
+  });
+  if (!confirmed) return;
+  try {
+    state.scheduleData = await removeCustomScheduleSource(key);
+    showToast(`Removed "${label || key}" from Auto-Scraper schedule.`, "success");
+    renderCurrentView();
   } catch (err) {
     showToast(err.message, "error");
   }

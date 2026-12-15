@@ -701,4 +701,36 @@ class ScraperScheduleUpdateRequest(BaseModel):
     process_immediately: Optional[bool] = None
 
 
+# ---------------------------------------------------------------------------
+# Extended Admin Production Control Schemas (EP-38 – EP-41)
+# ---------------------------------------------------------------------------
+
+class AdminJobUpdateRequest(BaseModel):
+    title: Optional[str] = Field(None, min_length=2, max_length=255)
+    company: Optional[str] = Field(None, min_length=1, max_length=255)
+    location: Optional[str] = Field(None, max_length=255)
+    job_category: Optional[str] = Field(None, max_length=120)
+    job_subcategory: Optional[str] = Field(None, max_length=120)
+    job_level: Optional[str] = Field(None, max_length=80)
+    job_type: Optional[str] = Field(None, max_length=80)
+    work_arrangement: Optional[str] = Field(None, max_length=80)
+    salary_min: Optional[int] = Field(None, ge=0)
+    salary_max: Optional[int] = Field(None, ge=0)
+    is_negotiable: Optional[bool] = None
+    deadline: Optional[str] = Field(None, max_length=40)
+    description: Optional[str] = None
+
+
+class AdminUserRoleRequest(BaseModel):
+    role: Literal["user", "admin"]
+
+
+class AdminRawRetryResponse(BaseModel):
+    id: int
+    processing_status: str
+    processed_job_id: Optional[int] = None
+    rejection_reason: Optional[str] = None
+    message: str
+
+
 
