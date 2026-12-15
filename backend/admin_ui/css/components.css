@@ -127,7 +127,8 @@
   line-height: 1.4;
   flex-shrink: 0;
 }
-.search-pill:focus-within .search-kbd {
+.search-pill:focus-within .search-kbd,
+.search-pill:has(.search-clear-btn:not(.hidden)) .search-kbd {
   display: none;
 }
 

@@ -595,3 +595,21 @@ html[data-theme="dark"] .modal-x-btn {
   color: #cbd5e1;
   border-color: var(--border-subtle);
 }
+
+/* Catalog Add Skill form bar & AI starter icons in dark mode */
+html[data-theme="dark"] .catalog-add-form {
+  background: #17223a;
+  border-color: var(--border-subtle);
+}
+html[data-theme="dark"] .catalog-add-form input {
+  background: #0f172a;
+  border-color: rgba(148, 163, 184, 0.22);
+  color: var(--text-primary);
+}
+html[data-theme="dark"] .ai-starter-icon.blue { background: rgba(59, 130, 246, 0.18); color: #60a5fa; }
+html[data-theme="dark"] .ai-starter-icon.violet { background: rgba(139, 92, 246, 0.18); color: #a78bfa; }
+html[data-theme="dark"] .ai-starter-icon.green { background: rgba(16, 185, 129, 0.18); color: #34d399; }
+html[data-theme="dark"] .ai-starter-icon.amber { background: rgba(245, 158, 11, 0.18); color: #fbbf24; }
+html[data-theme="dark"] .env-btn:not(.active) {
+  color: #94a3b8;
+}
