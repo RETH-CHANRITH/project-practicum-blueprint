@@ -230,6 +230,14 @@ class AutoScraperScheduler:
             selected = list(self._config["selected_sources"]) or list(_DEFAULT_SELECTED_SOURCES)
             process_now = bool(self._config["process_immediately"])
 
+        from app.services.realtime_events import publish_admin_event
+        publish_admin_event(
+            topic="schedule",
+            action="cycle_started",
+            summary=f"Auto-scraper started ({len(selected)} sources)",
+            data={"trigger": trigger, "sources": selected},
+        )
+
         staged_total = 0
         processed_total = 0
         dup_total = 0
@@ -295,6 +303,18 @@ class AutoScraperScheduler:
                 self._save_state()
 
             self._run_lock.release()
+            publish_admin_event(
+                topic="schedule",
+                action="cycle_completed",
+                summary=f"Auto-scraper finished: {summary}",
+                data={
+                    "trigger": trigger,
+                    "processed": processed_total,
+                    "duplicates": dup_total,
+                    "rejected": rejected_total,
+                    "status": status_str,
+                },
+            )
             return entry
 
     def record_manual_run(

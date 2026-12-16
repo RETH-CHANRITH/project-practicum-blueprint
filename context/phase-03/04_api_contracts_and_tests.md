@@ -985,6 +985,20 @@ Admin-only directory of `JobListing` rows across all lifecycle states (`active`,
 
 ---
 
+### EP-44 — GET /api/v1/admin/events
+
+Real-time Server-Sent Events (`text/event-stream`) push stream for the Admin Web Dashboard. Broadcasts sub-second JSON events whenever jobs, raw queue rows, users/profiles, normalized skills, or auto-scraper schedules change anywhere in the backend (including Flutter mobile app signups/updates and scheduled background scrape cycles).
+
+- **Auth:** Required (`role == "admin"`) via `Authorization: Bearer <token>` header (recommended) or `?token=<jwt>` query param
+- **Query Params:** optional `once=true` (returns the initial `connected` handshake frame immediately for smoke tests)
+- **Response `200 OK` (`text/event-stream`):**
+  - Initial event: `event: connected\ndata: {"type":"connected","timestamp":"..."}\n\n`
+  - Live events: `event: admin_event\ndata: {"topic":"jobs|users|skills|pipeline|schedule","action":"...","summary":"...","timestamp":"...","data":{...}}\n\n`
+  - Heartbeat keepalive: `: ping\n\n` every 20s
+- **Errors:** `401 UNAUTHORIZED`, `403 FORBIDDEN`
+
+---
+
 ## 4. Test Collection
 
 The API test collection is exported as a standard Postman/Bruno collection located at:
@@ -1032,3 +1046,4 @@ The API test collection is exported as a standard Postman/Bruno collection locat
 | EP-41 | EP-41 Retry Failed Raw Job | status 200 for admin re-running Stage 2–4 ETL; status 404 on missing raw row; status 403 for candidate |
 | EP-42 | EP-42 Remove Custom Schedule Source | status 200 for admin removing custom URL/channel; status 404 on unknown custom key; status 403 for candidate |
 | EP-43 | EP-43 List All Admin Jobs (Active/Hidden/Trash) | status 200 for admin with `active_count`/`hidden_count`/`trash_count`/`jobs`; status 403 for candidate |
+| EP-44 | EP-44 Admin Real-Time SSE Event Stream | status 200 `text/event-stream` for admin delivering `connected` and live `admin_event` payloads; status 401/403 for non-admin |

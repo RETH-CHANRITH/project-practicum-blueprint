@@ -38,6 +38,7 @@ from app.services.email_service import (
     verify_email_otp,
     verify_password_reset_otp,
 )
+from app.services.realtime_events import publish_admin_event
 from app.services.social_auth_service import (
     create_telegram_login_session,
     poll_telegram_login_session,
@@ -105,6 +106,13 @@ def register(
     db.add(default_profile)
     db.commit()
     db.refresh(new_user)
+
+    publish_admin_event(
+        topic="users",
+        action="user_registered",
+        summary=f"New candidate registered: {resolved_full_name}",
+        data={"user_id": new_user.id, "email": new_user.email, "full_name": resolved_full_name},
+    )
 
     token = create_access_token(subject=str(new_user.id))
 

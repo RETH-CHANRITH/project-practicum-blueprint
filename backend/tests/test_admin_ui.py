@@ -36,6 +36,7 @@ def test_admin_ui_modular_assets_are_served():
         "/admin/js/admin_views.js",
         "/admin/js/ai_robot.js",
         "/admin/js/theme.js",
+        "/admin/js/realtime.js",
         "/admin/js/app.js",
         "/admin/assets/app_logo.png",
         "/admin/assets/dark_earth.jpg",

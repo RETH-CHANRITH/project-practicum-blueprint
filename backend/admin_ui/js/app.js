@@ -40,6 +40,7 @@ import { createAiRobotController } from "./ai_robot.js";
 import { openConfirmModal } from "./confirm_modal.js";
 import { renderJobDetailView } from "./job_detail_view.js";
 import { openJobEditModal } from "./job_edit_modal.js";
+import { createAdminRealtimeClient } from "./realtime.js";
 import { renderScheduleView, stopScheduleCountdown } from "./schedule_view.js";
 import { initThemeController } from "./theme.js";
 import { renderSourceStack, renderTimeline } from "./timeline.js";
@@ -47,12 +48,16 @@ import { renderJobsView, renderRawQueueView, renderSourcesView } from "./views.j
 import { renderAiContextStats, renderChatMessages, renderPipelineHealth, renderSkillsDemandChart } from "./widgets.js";
 
 const AUTO_REFRESH_INTERVAL_MS = 8000;
+const LIVE_SAFETY_SYNC_MS = 30000;
 
 const state = {
   view: "dashboard",
   user: null,
   isLoading: false,
+  pendingRealtimeReload: false,
   lastLoadedAt: 0,
+  lastLocalMutationAt: 0,
+  realtimeStatus: "disconnected",
   lastDataSignature: "",
   timelineShowAll: false,
   sourcesStatusFilter: "all",
@@ -605,10 +610,14 @@ async function fetchAllActiveJobs(totalExpected = 100) {
   return items;
 }
 
-async function loadAllData({ silent = false } = {}) {
-  if (state.isLoading) return;
+async function loadAllData({ silent = false, fromRealtime = false } = {}) {
+  if (state.isLoading) {
+    if (fromRealtime) state.pendingRealtimeReload = true;
+    return;
+  }
   if (!getToken()) return;
   state.isLoading = true;
+  state.pendingRealtimeReload = false;
   if (!silent) setTopLoader(true);
   if (!state.stats) renderDashboardSkeletons();
   const refreshBtn = document.getElementById("refresh-btn");
@@ -642,7 +651,8 @@ async function loadAllData({ silent = false } = {}) {
 
     if (refreshBtn) {
       const hhmmss = new Date(state.lastLoadedAt).toTimeString().slice(0, 8);
-      refreshBtn.title = `Live · synced at ${hhmmss} (auto-refresh every 10s) — click to refresh now`;
+      const modeLabel = realtimeClient?.isLive() ? "Real-Time SSE connected" : "Auto-sync active";
+      refreshBtn.title = `${modeLabel} · synced at ${hhmmss} — click to refresh now`;
     }
 
     const nextSig = computeDataSignature();
@@ -656,9 +666,13 @@ async function loadAllData({ silent = false } = {}) {
       if (silent && prevScrollY > 0) {
         window.scrollTo({ top: prevScrollY, behavior: "instant" });
       }
+      if (fromRealtime && changed) {
+        animateLiveSyncPulse();
+      }
     }
   } catch (err) {
     if (err.status === 401) {
+      realtimeClient?.stop();
       showLoginOverlay("Session expired. Please sign in again.");
     } else if (!silent) {
       showToast(`Failed to load dashboard: ${err.message}`, "error");
@@ -667,11 +681,16 @@ async function loadAllData({ silent = false } = {}) {
     state.isLoading = false;
     if (!silent) setTopLoader(false);
     if (refreshBtn) refreshBtn.classList.remove("spinning");
+    if (state.pendingRealtimeReload && state.user && getToken()) {
+      state.pendingRealtimeReload = false;
+      setTimeout(() => loadAllData({ silent: true, fromRealtime: true }), 120);
+    }
   }
 }
 
 async function handleProcessPending() {
   try {
+    state.lastLocalMutationAt = Date.now();
     const res = await processPendingRaw(200);
     showToast(
       `Processed: ${res.processed || 0} saved, ${res.duplicates || 0} dup, ${res.rejected || 0} rejected.`,
@@ -685,6 +704,7 @@ async function handleProcessPending() {
 
 async function handleQuickScrape(source = "all", dryRun = false) {
   try {
+    state.lastLocalMutationAt = Date.now();
     showToast(`Running pipeline for ${source}…`);
     const res = await triggerScrape(source, dryRun);
     showToast(res.message || `Scrape completed (${res.new_jobs_added || 0} added).`, "success");
@@ -699,6 +719,7 @@ async function handleSaveSchedule(payload) {
   state.scheduleSaving = true;
   if (state.view === "schedule") renderCurrentView();
   try {
+    state.lastLocalMutationAt = Date.now();
     const updated = await updateScraperSchedule(payload);
     state.scheduleData = updated;
     const statusText = updated.enabled
@@ -770,6 +791,7 @@ async function handleOpenJobDetail(job) {
 
 async function handleToggleJob(job, nextActive) {
   try {
+    state.lastLocalMutationAt = Date.now();
     await toggleJobStatus(job.id, nextActive);
     patchJobInState(job.id, { is_active: Boolean(nextActive), status: nextActive ? "active" : "closed" });
     renderCurrentView();
@@ -777,6 +799,7 @@ async function handleToggleJob(job, nextActive) {
       showToast(`Hidden "${job.title}" (moved to Hidden tab).`, "info", {
         actionLabel: "Undo",
         onAction: async () => {
+          state.lastLocalMutationAt = Date.now();
           await toggleJobStatus(job.id, true);
           patchJobInState(job.id, { is_active: true, status: "active" });
           renderCurrentView();
@@ -807,6 +830,7 @@ async function handleDeleteJob(job) {
   });
   if (!confirmed) return;
   try {
+    state.lastLocalMutationAt = Date.now();
     const res = await deleteJob(job.id, { soft: !alreadyInTrash });
     if (!alreadyInTrash) {
       patchJobInState(job.id, { is_active: false, status: "expired" });
@@ -814,6 +838,7 @@ async function handleDeleteJob(job) {
       showToast(`Moved "${job.title}" to Trash.`, "info", {
         actionLabel: "Undo",
         onAction: async () => {
+          state.lastLocalMutationAt = Date.now();
           await toggleJobStatus(job.id, true);
           patchJobInState(job.id, { is_active: true, status: "active" });
           renderCurrentView();
@@ -834,6 +859,7 @@ async function handleDeleteJob(job) {
 
 async function handleAddSkill(name, category) {
   try {
+    state.lastLocalMutationAt = Date.now();
     const created = await createAdminSkill(name, category);
     state.skills = [...(state.skills || []), created];
     state.lastDataSignature = computeDataSignature();
@@ -857,6 +883,7 @@ async function handleDeleteSkill(skill) {
   });
   if (!confirmed) return;
   try {
+    state.lastLocalMutationAt = Date.now();
     const res = await deleteAdminSkill(skill.id);
     state.skills = (state.skills || []).filter((s) => Number(s.id) !== Number(skill.id));
     state.lastDataSignature = computeDataSignature();
@@ -870,6 +897,7 @@ async function handleDeleteSkill(skill) {
 
 async function handleEditJob(jobId, payload) {
   try {
+    state.lastLocalMutationAt = Date.now();
     const updated = await editJobListing(jobId, payload);
     patchJobInState(jobId, updated);
     renderCurrentView();
@@ -895,6 +923,7 @@ async function handleToggleUserRole({ id, nextRole, label }) {
   });
   if (!confirmed) return;
   try {
+    state.lastLocalMutationAt = Date.now();
     const updated = await updateUserRole(id, nextRole);
     const items = (state.userData?.items || []).map((u) => (Number(u.id) === Number(id) ? { ...u, ...updated } : u));
     state.userData = {
@@ -923,6 +952,7 @@ async function handleDeleteUser({ id, label }) {
   });
   if (!confirmed) return;
   try {
+    state.lastLocalMutationAt = Date.now();
     const res = await deleteAdminUser(id);
     const items = (state.userData?.items || []).filter((u) => Number(u.id) !== Number(id));
     state.userData = {
@@ -943,6 +973,7 @@ async function handleDeleteUser({ id, label }) {
 
 async function handleRetryRawJob(rawId) {
   try {
+    state.lastLocalMutationAt = Date.now();
     const res = await retryRawJob(rawId);
     if (Array.isArray(state.rawData?.items)) {
       state.rawData.items = state.rawData.items.map((r) =>
@@ -977,6 +1008,7 @@ async function handleRemoveCustomSource({ key, label }) {
   });
   if (!confirmed) return;
   try {
+    state.lastLocalMutationAt = Date.now();
     state.scheduleData = await removeCustomScheduleSource(key);
     showToast(`Removed "${label || key}" from Auto-Scraper schedule.`, "success");
     renderCurrentView();
@@ -1092,6 +1124,7 @@ function bindEvents() {
       state.user = me;
       updateAdminHeader(me);
       hideLoginOverlay();
+      realtimeClient.start();
       await loadAllData();
     } catch (err) {
       showLoginOverlay(err.message);
@@ -1150,12 +1183,13 @@ function bindEvents() {
   });
 
   const performLogout = () => {
+    realtimeClient.stop();
     setToken("");
     state.user = null;
     state.lastDataSignature = "";
     state.chatHistory = [];
     state.chatDisplay = [];
-    state.jobFilter = { search: "", source: "", page: 1 };
+    state.jobFilter = { search: "", source: "", lifecycle: "active", page: 1 };
     const searchEl = document.getElementById("global-search");
     if (searchEl) searchEl.value = "";
     document.getElementById("admin-profile-menu")?.classList.add("hidden");
@@ -1467,31 +1501,124 @@ async function boot() {
     state.user = me;
     updateAdminHeader(me);
     hideLoginOverlay();
+    realtimeClient.start();
     await loadAllData();
   } catch {
+    realtimeClient.stop();
     showLoginOverlay();
   }
 }
 
+let realtimeSyncTimer = null;
+let liveFlashTimer = null;
+
+function updateRealtimeIndicators(status) {
+  state.realtimeStatus = status;
+  const badge = document.getElementById("topbar-live-badge");
+  const pill = document.getElementById("live-stream-pill");
+  const isLive = status === "live";
+  const isSync = status === "connecting" || status === "reconnecting";
+
+  if (badge) {
+    badge.classList.remove("live", "connecting", "reconnecting", "disconnected");
+    badge.classList.add(status);
+    const label = badge.querySelector(".live-badge-text");
+    if (label) label.textContent = isLive ? "Live" : isSync ? "Sync" : "Off";
+    badge.title = isLive
+      ? "Real-time SSE connected · instant (<100ms) live updates active"
+      : isSync
+      ? "Reconnecting real-time SSE stream (8s fallback sync active)"
+      : "Real-time stream disconnected";
+  }
+
+  if (pill) {
+    const label = pill.querySelector(".live-inline-text");
+    if (label) label.textContent = isLive ? "Live SSE" : isSync ? "Syncing…" : "Real-time";
+  }
+}
+
+function flashLiveIndicators() {
+  const badge = document.getElementById("topbar-live-badge");
+  const pill = document.getElementById("live-stream-pill");
+  [badge, pill].forEach((el) => {
+    if (!el) return;
+    el.classList.remove("sse-flash");
+    void el.offsetWidth;
+    el.classList.add("sse-flash");
+  });
+  if (liveFlashTimer) clearTimeout(liveFlashTimer);
+  liveFlashTimer = setTimeout(() => {
+    badge?.classList.remove("sse-flash");
+    pill?.classList.remove("sse-flash");
+  }, 1100);
+}
+
+function animateLiveSyncPulse() {
+  const activeSection = document.querySelector(`#view-${state.view}`);
+  if (activeSection) {
+    activeSection.classList.remove("live-panel-sync");
+    void activeSection.offsetWidth;
+    activeSection.classList.add("live-panel-sync");
+    activeSection.querySelectorAll(".kpi-mini strong, .donut-center strong, .stat-value").forEach((node) => {
+      node.classList.remove("live-kpi-bump");
+      void node.offsetWidth;
+      node.classList.add("live-kpi-bump");
+    });
+  }
+}
+
+const realtimeClient = createAdminRealtimeClient({
+  onStatus: (status) => updateRealtimeIndicators(status),
+  onEvent: (evt) => {
+    if (!state.user || !getToken()) return;
+    flashLiveIndicators();
+
+    // Show sleek live activity toast for external events (mobile signups, cron scrapes, other admin tabs)
+    const isRecentOwnEcho =
+      evt?.actor_id != null &&
+      Number(evt.actor_id) === Number(state.user?.id) &&
+      Date.now() - state.lastLocalMutationAt < 2500;
+    if (!isRecentOwnEcho && evt?.summary) {
+      showToast(`⚡ ${evt.summary}`, "info", { durationMs: 3600 });
+    }
+
+    // Coalesce burst events within 180ms into one smooth zero-flicker update
+    if (realtimeSyncTimer) clearTimeout(realtimeSyncTimer);
+    realtimeSyncTimer = setTimeout(() => {
+      loadAllData({ silent: true, fromRealtime: true });
+    }, 180);
+  },
+  onAuthError: () => {
+    showLoginOverlay("Session expired. Please sign in again.");
+  },
+});
+
 boot();
 
-// Automatic live refresh across all pages:
-// 1. Every 15s while signed in and tab is visible
+// Fallback & safety-net sync:
+// - When SSE is LIVE: lightweight 30s reconciliation check
+// - When SSE is reconnecting: fast 8s fallback polling
 setInterval(() => {
-  if (state.user && getToken() && document.visibilityState === "visible") {
+  if (!state.user || !getToken() || document.visibilityState !== "visible") return;
+  const elapsed = Date.now() - state.lastLoadedAt;
+  if (realtimeClient.isLive()) {
+    if (elapsed >= LIVE_SAFETY_SYNC_MS) {
+      loadAllData({ silent: true, fromRealtime: true });
+    }
+  } else {
     loadAllData({ silent: true });
   }
 }, AUTO_REFRESH_INTERVAL_MS);
 
-// 2. Immediately when returning to the browser tab or window
+// Immediately reconcile when returning to the browser tab or window
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && state.user && getToken()) {
-    loadAllData({ silent: true });
+    loadAllData({ silent: true, fromRealtime: true });
   }
 });
 
 window.addEventListener("focus", () => {
   if (state.user && getToken() && Date.now() - state.lastLoadedAt > 3000) {
-    loadAllData({ silent: true });
+    loadAllData({ silent: true, fromRealtime: true });
   }
 });

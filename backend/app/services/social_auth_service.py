@@ -514,7 +514,9 @@ def upsert_social_user_and_issue_token(db: Session, identity: SocialIdentity) ->
         if user:
             setattr(user, f"{identity.provider}_id", identity.provider_id)
 
+    is_new_user = False
     if not user:
+        is_new_user = True
         user = User(
             email=identity.email,
             password_hash=None,
@@ -552,6 +554,16 @@ def upsert_social_user_and_issue_token(db: Session, identity: SocialIdentity) ->
 
     db.commit()
     db.refresh(user)
+
+    if is_new_user:
+        from app.services.realtime_events import publish_admin_event
+        display_name = (user.profile.full_name if user.profile else None) or user.email or f"User #{user.id}"
+        publish_admin_event(
+            topic="users",
+            action="user_registered",
+            summary=f"New {identity.provider.capitalize()} candidate: {display_name}",
+            data={"user_id": user.id, "provider": identity.provider, "full_name": display_name},
+        )
 
     token = create_access_token(subject=str(user.id))
     return {

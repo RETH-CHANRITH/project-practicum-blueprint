@@ -1,5 +1,8 @@
+import asyncio
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import StreamingResponse
+from jose import JWTError, jwt
 from sqlalchemy import func
 from sqlalchemy.orm import Session, selectinload
 from app.core.config import settings
@@ -32,6 +35,7 @@ from app.api.jobs import format_job_item
 from app.pipeline.run import process_pending
 from app.pipeline.tools.raw_hash import ALLOWED_STATUSES, normalize_source_platform
 from app.services.auto_scraper_scheduler import auto_scraper_scheduler
+from app.services.realtime_events import format_sse, publish_admin_event, realtime_hub
 from app.services.scrape_service import pipeline_status, run_scrape
 
 router = APIRouter(prefix="/admin", tags=["Admin & Data Scraping"])
@@ -168,6 +172,17 @@ def trigger_scrape(
         status="success" if not errors else "partial",
         message=summary_msg,
     )
+    publish_admin_event(
+        topic="pipeline",
+        action="scrape_completed",
+        summary=summary_msg,
+        actor_id=admin.id,
+        data={
+            "source": result["label"],
+            "new_jobs_added": int(proc.get("processed", 0)),
+            "duplicates_skipped": int(proc.get("duplicates", 0)),
+        },
+    )
     return ScrapeResponse(
         status="success" if not errors else "partial",
         source=result["label"],
@@ -236,6 +251,13 @@ def trigger_process_raw_jobs(
         limit=request.limit,
         source_platform=request.source_platform,
     )
+    publish_admin_event(
+        topic="pipeline",
+        action="raw_processed",
+        summary=f"Processed {result.get('processed', 0)} raw rows ({result.get('duplicates', 0)} dup, {result.get('rejected', 0)} rej)",
+        actor_id=admin.id,
+        data=result,
+    )
     return ProcessRawJobsResponse(status="completed", **result)
 
 
@@ -258,6 +280,13 @@ def update_job_status(
     db.commit()
     db.refresh(job)
     action = "activated" if job.is_active else "deactivated"
+    publish_admin_event(
+        topic="jobs",
+        action="job_activated" if job.is_active else "job_hidden",
+        summary=f"Job #{job.id} {action}",
+        actor_id=admin.id,
+        data={"job_id": job.id, "is_active": job.is_active, "status": job.status},
+    )
     return AdminJobActionResponse(
         id=job.id,
         is_active=job.is_active,
@@ -336,6 +365,13 @@ def delete_job_listing(
         job.status = "expired"
         db.commit()
         db.refresh(job)
+        publish_admin_event(
+            topic="jobs",
+            action="job_trashed",
+            summary=f"Job #{job.id} moved to Trash",
+            actor_id=admin.id,
+            data={"job_id": job.id, "is_active": False, "status": "expired"},
+        )
         return AdminJobActionResponse(
             id=job.id,
             is_active=False,
@@ -358,6 +394,13 @@ def delete_job_listing(
     db.query(SavedJob).filter(SavedJob.job_id == job.id).delete(synchronize_session=False)
     db.delete(job)
     db.commit()
+    publish_admin_event(
+        topic="jobs",
+        action="job_deleted",
+        summary=f"Job #{job_id} permanently deleted",
+        actor_id=admin.id,
+        data={"job_id": job_id},
+    )
     return AdminJobActionResponse(id=job_id, deleted=True, message="Job listing deleted")
 
 
@@ -442,6 +485,13 @@ def create_admin_skill(
     db.add(skill)
     db.commit()
     db.refresh(skill)
+    publish_admin_event(
+        topic="skills",
+        action="skill_created",
+        summary=f"Skill '{skill.name}' added",
+        actor_id=admin.id,
+        data={"skill_id": skill.id, "name": skill.name, "category": skill.category},
+    )
     return skill
 
 
@@ -463,6 +513,13 @@ def delete_admin_skill(
     db.query(ProfileSkill).filter(ProfileSkill.skill_id == skill_id).delete(synchronize_session=False)
     db.delete(skill)
     db.commit()
+    publish_admin_event(
+        topic="skills",
+        action="skill_deleted",
+        summary=f"Skill '{skill_name}' deleted",
+        actor_id=admin.id,
+        data={"skill_id": skill_id, "name": skill_name},
+    )
     return AdminJobActionResponse(
         id=skill_id,
         deleted=True,
@@ -503,7 +560,15 @@ def update_scraper_schedule(
         selected_sources=payload.selected_sources,
         process_immediately=payload.process_immediately,
     )
-    return ScraperScheduleResponse(**auto_scraper_scheduler.get_snapshot(db))
+    snapshot = auto_scraper_scheduler.get_snapshot(db)
+    publish_admin_event(
+        topic="schedule",
+        action="schedule_updated",
+        summary="Auto-scraper schedule updated",
+        actor_id=admin.id,
+        data={"enabled": snapshot.get("enabled"), "interval_minutes": snapshot.get("interval_minutes")},
+    )
+    return ScraperScheduleResponse(**snapshot)
 
 
 @router.patch("/jobs/{job_id}", response_model=JobDetailResponse, status_code=status.HTTP_200_OK)
@@ -550,6 +615,13 @@ def edit_job_listing(
 
     db.commit()
     db.refresh(job)
+    publish_admin_event(
+        topic="jobs",
+        action="job_edited",
+        summary=f"Job #{job.id} updated",
+        actor_id=admin.id,
+        data={"job_id": job.id, "title": job.title},
+    )
     item = format_job_item(job)
     return JobDetailResponse(
         **item.model_dump(),
@@ -585,6 +657,13 @@ def update_user_role(
     user.role = payload.role
     db.commit()
     db.refresh(user)
+    publish_admin_event(
+        topic="users",
+        action="user_role_updated",
+        summary=f"User #{user.id} role set to {user.role}",
+        actor_id=admin.id,
+        data={"user_id": user.id, "role": user.role},
+    )
     prof = user.profile
     skills = sorted([ps.skill.name for ps in (prof.skills if prof else []) if ps.skill and ps.skill.name])
     return AdminUserSummary(
@@ -628,6 +707,13 @@ def delete_admin_user(
     db.query(SavedJob).filter(SavedJob.user_id == user_id).delete(synchronize_session=False)
     db.delete(user)
     db.commit()
+    publish_admin_event(
+        topic="users",
+        action="user_deleted",
+        summary=f"Account '{label}' deleted",
+        actor_id=admin.id,
+        data={"user_id": user_id},
+    )
     return AdminJobActionResponse(
         id=user_id,
         deleted=True,
@@ -665,6 +751,13 @@ def retry_raw_scraped_job(
     else:
         msg = f"Raw #{raw_id} finished as '{st}' ({row.rejection_reason or 'no detail'})."
 
+    publish_admin_event(
+        topic="pipeline",
+        action="raw_retried",
+        summary=msg,
+        actor_id=admin.id,
+        data={"raw_id": row.id, "processing_status": st, "processed_job_id": row.processed_job_id},
+    )
     return AdminRawRetryResponse(
         id=row.id,
         processing_status=st,
@@ -687,4 +780,122 @@ def remove_custom_schedule_source(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"error": {"code": "NOT_FOUND", "message": f"Custom source '{key}' not found in schedule.", "details": []}},
         )
-    return ScraperScheduleResponse(**auto_scraper_scheduler.get_snapshot(db))
+    snapshot = auto_scraper_scheduler.get_snapshot(db)
+    publish_admin_event(
+        topic="schedule",
+        action="schedule_source_removed",
+        summary=f"Removed custom source '{key}'",
+        actor_id=admin.id,
+        data={"key": key},
+    )
+    return ScraperScheduleResponse(**snapshot)
+
+
+def _authenticate_admin_sse(request: Request, token: Optional[str], db: Session) -> User:
+    """Authenticate SSE stream via `Authorization: Bearer` header or optional `?token=` query param."""
+    raw_token = (token or "").strip()
+    if not raw_token:
+        auth_header = request.headers.get("authorization") or ""
+        if auth_header.lower().startswith("bearer "):
+            raw_token = auth_header[7:].strip()
+
+    if not raw_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"error": {"code": "UNAUTHORIZED", "message": "Missing admin Bearer token", "details": []}},
+        )
+
+    try:
+        payload = jwt.decode(raw_token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+        user_id_str = payload.get("sub")
+        if user_id_str is None:
+            raise ValueError("Missing subject")
+        user_id = int(user_id_str)
+    except (JWTError, ValueError):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"error": {"code": "UNAUTHORIZED", "message": "Invalid or expired token", "details": []}},
+        )
+
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"error": {"code": "UNAUTHORIZED", "message": "User not found", "details": []}},
+        )
+    if user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"error": {"code": "FORBIDDEN", "message": "Admin privileges required", "details": []}},
+        )
+    return user
+
+
+@router.get("/events", status_code=status.HTTP_200_OK)
+async def stream_admin_events(
+    request: Request,
+    token: Optional[str] = Query(None),
+    once: bool = Query(False),
+):
+    """
+    EP-44: Real-time Server-Sent Events (`text/event-stream`) stream for the Admin Web Dashboard.
+    Delivers `<100ms` push updates when jobs, raw queue items, users/profiles, skills,
+    or auto-scraper schedules change anywhere in the backend.
+
+    Uses a short-lived DB session solely for initial JWT/role verification so open SSE
+    streams hold ZERO PostgreSQL pool connections.
+    """
+    db_dep = request.app.dependency_overrides.get(get_db, get_db)
+    db_gen = db_dep()
+    db = next(db_gen)
+    try:
+        admin = _authenticate_admin_sse(request, token, db)
+        admin_id = admin.id
+    finally:
+        try:
+            next(db_gen)
+        except StopIteration:
+            pass
+        except Exception:
+            try:
+                db.close()
+            except Exception:
+                pass
+
+    async def event_generator():
+        sub = realtime_hub.subscribe()
+        _, queue = sub
+        try:
+            yield format_sse(
+                "connected",
+                {
+                    "type": "connected",
+                    "admin_id": admin_id,
+                    "subscribers": realtime_hub.subscriber_count,
+                },
+            )
+            if once:
+                return
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    event = await asyncio.wait_for(queue.get(), timeout=20.0)
+                    yield format_sse("admin_event", event, event_id=event.get("id"))
+                except asyncio.TimeoutError:
+                    # Keepalive comment prevents proxy/Cloudflare idle disconnects
+                    yield ": ping\n\n"
+        except asyncio.CancelledError:
+            return
+        finally:
+            realtime_hub.unsubscribe(sub)
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )

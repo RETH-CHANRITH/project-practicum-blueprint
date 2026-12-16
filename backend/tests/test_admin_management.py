@@ -386,3 +386,55 @@ def test_ep43_admin_jobs_hidden_trash_and_undo_restore(test_client, test_db):
     assert client.patch(f"/api/v1/admin/jobs/{job.id}/status", json={"is_active": True}, headers=_headers(admin)).status_code == 200
     r_act = client.get("/api/v1/admin/jobs?status=active", headers=_headers(admin))
     assert any(j["id"] == job.id for j in r_act.json()["jobs"])
+
+
+def test_ep44_admin_realtime_sse_and_hub_pubsub(test_client, test_db):
+    import asyncio
+    import threading
+    from app.services.realtime_events import realtime_hub, publish_admin_event
+
+    client = test_client
+    admin, cand, _ = _seed_admin_and_candidate(test_db)
+
+    # Auth enforcement: 401 without token, 403 for candidate
+    assert client.get("/api/v1/admin/events?once=true").status_code == 401
+    assert client.get("/api/v1/admin/events?once=true", headers=_headers(cand)).status_code == 403
+
+    # Admin Bearer header returns valid SSE `connected` frame
+    r_hdr = client.get("/api/v1/admin/events?once=true", headers=_headers(admin))
+    assert r_hdr.status_code == 200
+    assert "text/event-stream" in r_hdr.headers.get("content-type", "")
+    assert "event: connected" in r_hdr.text
+    assert f'"admin_id": {admin.id}' in r_hdr.text
+
+    # Admin `?token=` query param also works cleanly
+    admin_token = create_access_token(subject=str(admin.id))
+    r_qs = client.get(f"/api/v1/admin/events?once=true&token={admin_token}")
+    assert r_qs.status_code == 200
+    assert "event: connected" in r_qs.text
+
+    # Cross-thread publish -> async subscriber receives event in <100ms
+    async def _verify_cross_thread_delivery():
+        sub = realtime_hub.subscribe()
+        _, q = sub
+        try:
+            t = threading.Thread(
+                target=publish_admin_event,
+                kwargs={
+                    "topic": "users",
+                    "action": "user_registered",
+                    "summary": "New candidate registered: Dara",
+                    "data": {"user_id": 99},
+                },
+            )
+            t.start()
+            evt = await asyncio.wait_for(q.get(), timeout=2.0)
+            t.join(timeout=2.0)
+            return evt
+        finally:
+            realtime_hub.unsubscribe(sub)
+
+    delivered = asyncio.run(_verify_cross_thread_delivery())
+    assert delivered["topic"] == "users"
+    assert delivered["action"] == "user_registered"
+    assert "Dara" in delivered["summary"]

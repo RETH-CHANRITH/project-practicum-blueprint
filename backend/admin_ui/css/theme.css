@@ -1268,3 +1268,33 @@ html[data-theme="dark"] .rail-btn::after {
   color: #f8fafc;
   border: 1px solid rgba(148, 163, 184, 0.24);
 }
+
+/* Real-time SSE Live Badge in Dark Mode */
+html[data-theme="dark"] .topbar-live-badge {
+  background: rgba(16, 185, 129, 0.14);
+  color: #34d399;
+  border-color: rgba(52, 211, 153, 0.3);
+}
+html[data-theme="dark"] .topbar-live-badge.connecting,
+html[data-theme="dark"] .topbar-live-badge.reconnecting {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.32);
+}
+html[data-theme="dark"] .topbar-live-badge.disconnected {
+  background: rgba(30, 41, 59, 0.72);
+  color: #94a3b8;
+  border-color: rgba(148, 163, 184, 0.22);
+}
+html[data-theme="dark"] .topbar-live-badge.sse-flash {
+  background: rgba(16, 185, 129, 0.28);
+  box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.22);
+}
+html[data-theme="dark"] .live-kpi-bump {
+  animation: liveKpiBumpDark 0.58s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes liveKpiBumpDark {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  35% { transform: translate3d(0, -2px, 0) scale(1.06); color: #34d399; }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}

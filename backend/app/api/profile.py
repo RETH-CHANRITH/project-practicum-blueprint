@@ -11,6 +11,7 @@ from app.schemas.schemas import (
     ProfileResponse,
     ProfileUpdateRequest,
 )
+from app.services.realtime_events import publish_admin_event
 
 router = APIRouter(prefix="/profile", tags=["Candidate Profile"])
 
@@ -116,6 +117,13 @@ def update_profile(
     db.commit()
     db.refresh(profile)
 
+    publish_admin_event(
+        topic="users",
+        action="profile_updated",
+        summary=f"Profile updated: {profile.full_name}",
+        data={"user_id": current_user.id, "full_name": profile.full_name},
+    )
+
     return build_profile_response(profile, db)
 
 
@@ -193,6 +201,12 @@ def upload_profile_avatar(
     profile.avatar_url = f"/uploads/avatars/{filename}"
     db.commit()
     db.refresh(profile)
+    publish_admin_event(
+        topic="users",
+        action="profile_updated",
+        summary=f"Avatar updated: {profile.full_name}",
+        data={"user_id": current_user.id},
+    )
     return build_profile_response(profile, db)
 
 
