@@ -4,7 +4,7 @@ class AppConfig {
   static const String appVersion = '1.0.0';
 
   static const String _defaultCloudApiBaseUrl =
-      'https://jobmatch-api-dasu.onrender.com/api/v1';
+      'https://jobmatchcambodia.app/api/v1';
 
   static const String _envApiBaseUrl = String.fromEnvironment('API_BASE_URL');
 
