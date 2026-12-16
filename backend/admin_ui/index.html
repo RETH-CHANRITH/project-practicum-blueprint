@@ -136,47 +136,19 @@
         <!-- Top Pill Bar -->
         <header class="topbar">
           <div class="topbar-left">
-            <button class="nav-pill active" data-view="dashboard">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-              Dashboard
-            </button>
-            <button class="nav-pill" data-view="jobs">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-              Job Listings
-            </button>
-            <button class="nav-pill" data-view="raw">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/></svg>
-              Raw Queue
-            </button>
-            <button class="nav-pill" data-view="sources">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 16v-5"/><path d="M12 16V8"/><path d="M17 16v-3"/></svg>
-              Job Sources
-            </button>
-            <button class="nav-pill" data-view="users">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
-              User Profiles
-            </button>
-            <button class="nav-pill" data-view="catalog">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
-              Catalog
-            </button>
-            <button class="nav-pill" data-view="ai">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
-              AI Assistant
-            </button>
-            <div class="search-wrap">
-              <div class="search-pill">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                <input id="global-search" type="text" autocomplete="off" placeholder="Search jobs, skills..." />
+            <div class="search-wrap topbar-search-wrap">
+              <div class="search-pill topbar-search-pill">
+                <svg class="search-pill-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <input id="global-search" type="text" autocomplete="off" placeholder="Search all — jobs, users, raw queue, sources, skills, pages…" aria-label="Search everything across JobMatch Admin" />
                 <kbd class="search-kbd" aria-hidden="true">⌘K</kbd>
                 <button type="button" id="global-search-clear" class="search-clear-btn hidden" aria-label="Clear search" title="Clear search">×</button>
               </div>
-              <div id="global-search-dropdown" class="search-dropdown hidden" role="listbox" aria-label="Instant search results"></div>
+              <div id="global-search-dropdown" class="search-dropdown hidden" role="listbox" aria-label="Global search results"></div>
             </div>
           </div>
 
           <div class="topbar-right">
-            <div id="topbar-source-stack" class="source-stack" title="Active Job Sources"></div>
+            <div id="topbar-source-stack" class="source-stack" data-view="sources"></div>
             <button id="open-scrape-btn" class="btn-primary-pill">+ Trigger Scrape</button>
             <span id="topbar-live-badge" class="topbar-live-badge connecting" title="Connecting real-time SSE stream…" aria-live="polite">
               <i class="live-pulse-dot" aria-hidden="true"></i>

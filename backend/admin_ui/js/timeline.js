@@ -95,25 +95,162 @@ function buildLastDays(count = 12) {
   return days;
 }
 
-export function renderSourceStack(container, stats) {
+let _sourceCycleTimer = null;
+
+export function renderSourceStack(container, stats, sources = [], scheduleData = null) {
   if (!container) return;
   const counts = stats?.jobs_by_source || {};
-  const keys = Array.from(new Set(Object.keys(counts).map(normalizeSourceKey))).filter((k) => k !== "other");
-  const shown = keys.slice(0, 4);
-  const extra = Math.max(0, keys.length - shown.length);
+  const mergedCounts = {};
+  const sourceObjByKey = {};
+
+  for (const srcObj of sources || []) {
+    const k = normalizeSourceKey(srcObj.code || srcObj.name || srcObj.base_url);
+    if (k && k !== "other" && !sourceObjByKey[k]) {
+      sourceObjByKey[k] = srcObj;
+    }
+  }
+
+  Object.entries(counts).forEach(([rawName, cnt]) => {
+    const k = normalizeSourceKey(rawName);
+    if (k === "other") return;
+    mergedCounts[k] = (mergedCounts[k] || 0) + Number(cnt || 0);
+  });
+
+  // Also reflect newly added custom scheduled sources (even if 0 jobs yet)
+  for (const sc of scheduleData?.available_sources || []) {
+    if (!sc?.is_custom) continue;
+    const k = normalizeSourceKey(sc.key || sc.label);
+    if (k && k !== "other") {
+      if (!(k in mergedCounts)) mergedCounts[k] = 0;
+      if (!sourceObjByKey[k]) {
+        sourceObjByKey[k] = {
+          name: sc.label || sc.key,
+          base_url: String(sc.key || "").startsWith("http") ? sc.key : "",
+        };
+      }
+    }
+  }
+
+  const keys = Object.keys(mergedCounts).sort((a, b) => (mergedCounts[b] || 0) - (mergedCounts[a] || 0));
+  const sig = keys.map((k) => `${k}:${mergedCounts[k]}`).join("|");
+  if (container.dataset.orbitSig === sig && container.childElementCount > 0) {
+    return; // Skip DOM rebuild so orbital animation never resets when counts are unchanged
+  }
+  container.dataset.orbitSig = sig;
+
+  const orbitKeys = keys.slice(0, 8);
+  const totalSources = keys.length;
+  const totalJobs = Object.values(mergedCounts).reduce((a, b) => a + b, 0) || 1;
 
   container.setAttribute("data-view", "sources");
+  container.removeAttribute("title");
+  container.classList.add("source-orbit-wrap");
   container.style.cursor = "pointer";
-  container.innerHTML =
-    shown
-      .map((k) => {
-        const meta = SOURCE_STYLE[k] || { color: "#64748b", abbr: k.slice(0, 2).toUpperCase(), label: k, logoUrl: "" };
-        if (meta.logoUrl) {
-          return `<span class="stack-chip logo-chip" title="${escapeHtml(meta.label)}"><img src="${escapeHtml(meta.logoUrl)}" alt="${escapeHtml(meta.label)}" class="source-logo-img" onerror="this.style.display='none';this.parentElement.style.background='${meta.color}';this.nextElementSibling.style.display='inline-flex';" /><span class="source-logo-fallback" style="display:none;background:${meta.color};border-radius:50%;font-size:9px;">${escapeHtml(meta.abbr)}</span></span>`;
-        }
-        return `<span class="stack-chip" style="background:${meta.color}" title="${escapeHtml(meta.label)}">${escapeHtml(meta.abbr)}</span>`;
-      })
-      .join("") + (extra > 0 ? `<span class="stack-chip c-more" title="View all Job Sources">+${extra}</span>` : "");
+
+  if (_sourceCycleTimer) {
+    clearInterval(_sourceCycleTimer);
+    _sourceCycleTimer = null;
+  }
+
+  if (!orbitKeys.length) {
+    container.innerHTML = `<span class="source-orbit-pill"><span class="orbit-pill-meta"><strong>0</strong><small>Sources</small></span></span>`;
+    return;
+  }
+
+  const renderLogoMarkup = (k) => {
+    const meta = buildDynamicMeta(k, sourceObjByKey[k]);
+    if (meta.logoUrl) {
+      return `<img src="${escapeHtml(meta.logoUrl)}" alt="${escapeHtml(meta.label)}" class="orbit-logo-img" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex';" /><span class="orbit-logo-fallback" style="display:none;background:${meta.color};">${escapeHtml(meta.abbr)}</span>`;
+    }
+    return `<span class="orbit-logo-fallback" style="background:${meta.color};">${escapeHtml(meta.abbr)}</span>`;
+  };
+
+  // Topbar sleek rotating logo frames (cycles smoothly inside the luminous spinning ring)
+  const pillFrames = orbitKeys
+    .map((k, idx) => `<span class="orbit-pill-logo-frame${idx === 0 ? " is-active" : ""}" data-orbit-frame="${idx}">${renderLogoMarkup(k)}</span>`)
+    .join("");
+
+  // Large spacious precision orbital nodes (radius 54px, crisp circular badges)
+  const largeSatellites = orbitKeys
+    .map((k, idx) => {
+      const angle = (360 / orbitKeys.length) * idx;
+      return `
+        <span class="orbit-node is-lg" style="--orbit-angle:${angle}deg;--orbit-radius:54px;">
+          <span class="orbit-node-upright">${renderLogoMarkup(k)}</span>
+        </span>
+      `;
+    })
+    .join("");
+
+  const popoverRows = keys
+    .map((k) => {
+      const meta = buildDynamicMeta(k, sourceObjByKey[k]);
+      const cnt = mergedCounts[k] || 0;
+      const pct = cnt > 0 ? Math.max(4, Math.round((cnt / totalJobs) * 100)) : 0;
+      const icon = meta.logoUrl
+        ? `<img src="${escapeHtml(meta.logoUrl)}" alt="${escapeHtml(meta.label)}" class="orbit-pop-logo" onerror="this.style.display='none';" />`
+        : `<span class="orbit-pop-dot" style="background:${meta.color}"></span>`;
+      return `
+        <button type="button" class="orbit-pop-row" data-orbit-source="${escapeHtml(meta.label)}">
+          <div class="orbit-pop-row-top">
+            <span class="orbit-pop-left">${icon}<span>${escapeHtml(meta.label)}</span></span>
+            <strong>${cnt.toLocaleString()}</strong>
+          </div>
+          <div class="orbit-pop-bar"><i style="width:${pct}%;background:${meta.color};"></i></div>
+        </button>
+      `;
+    })
+    .join("");
+
+  container.innerHTML = `
+    <div class="source-orbit-pill" role="button" tabindex="0" aria-label="${totalSources} active job sources — open Job Sources">
+      <span class="orbit-halo-badge" aria-hidden="true">
+        <span class="orbit-halo-ring"></span>
+        <span class="orbit-halo-inner">${pillFrames}</span>
+      </span>
+      <span class="orbit-pill-meta">
+        <strong>${totalSources}</strong>
+        <small>Sources</small>
+      </span>
+      <svg class="orbit-pill-caret" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+    </div>
+    <div class="source-orbit-popover" aria-hidden="true">
+      <div class="orbit-pop-head">
+        <span>Active Scrapers</span>
+        <span class="orbit-pop-live-tag"><i></i>${totalSources} Connected</span>
+      </div>
+      <div class="orbit-pop-hero">
+        <div class="source-orbit-stage is-large">
+          <span class="source-orbit-outer-ring"></span>
+          <span class="source-orbit-sweep"></span>
+          <span class="source-orbit-inner-ring"></span>
+          <span class="source-orbit-core is-large">
+            <strong>${totalSources}</strong>
+            <small>Active</small>
+          </span>
+          <div class="source-orbit-spinner is-large">
+            ${largeSatellites}
+          </div>
+        </div>
+      </div>
+      <div class="orbit-pop-list">${popoverRows}</div>
+    </div>
+  `;
+
+  if (orbitKeys.length > 1) {
+    let cur = 0;
+    _sourceCycleTimer = setInterval(() => {
+      const frames = container.querySelectorAll("[data-orbit-frame]");
+      if (!frames.length) {
+        clearInterval(_sourceCycleTimer);
+        _sourceCycleTimer = null;
+        return;
+      }
+      frames[cur]?.classList.remove("is-active");
+      cur = (cur + 1) % frames.length;
+      frames[cur]?.classList.add("is-active");
+    }, 2400);
+  }
 }
 
 export function renderTimeline(container, jobs, rawJobs, stats = null, sources = [], { showAll = false } = {}) {

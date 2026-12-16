@@ -1298,3 +1298,170 @@ html[data-theme="dark"] .live-kpi-bump {
   35% { transform: translate3d(0, -2px, 0) scale(1.06); color: #34d399; }
   100% { transform: translate3d(0, 0, 0) scale(1); }
 }
+
+/* Clean Topbar Breadcrumb & Wide Omnisearch in Dark Mode */
+html[data-theme="dark"] .topbar-page-crumb {
+  background: linear-gradient(180deg, rgba(30, 41, 59, 0.92) 0%, rgba(15, 23, 42, 0.92) 100%);
+  border-color: rgba(96, 165, 250, 0.26);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+
+html[data-theme="dark"] .topbar-page-crumb .crumb-dot {
+  background: #60a5fa;
+  box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.22);
+}
+
+html[data-theme="dark"] .topbar-page-crumb .crumb-title {
+  color: #f8fafc;
+}
+
+html[data-theme="dark"] .topbar-search-pill {
+  background: rgba(15, 23, 42, 0.88);
+  border-color: rgba(148, 163, 184, 0.22);
+}
+
+html[data-theme="dark"] .topbar-search-pill:focus-within {
+  background: rgba(15, 23, 42, 0.98);
+  border-color: rgba(96, 165, 250, 0.56);
+  box-shadow: 0 0 0 3.5px rgba(59, 130, 246, 0.2), 0 10px 26px rgba(0, 0, 0, 0.42);
+}
+
+html[data-theme="dark"] .topbar-search-pill .search-pill-icon {
+  color: #94a3b8;
+}
+
+html[data-theme="dark"] .topbar-search-pill:focus-within .search-pill-icon {
+  color: #60a5fa;
+}
+
+html[data-theme="dark"] .search-dd-item.is-active,
+html[data-theme="dark"] .search-dd-item:focus-visible {
+  background: rgba(37, 99, 235, 0.2);
+  border-color: rgba(96, 165, 250, 0.42);
+}
+
+html[data-theme="dark"] .search-dd-id {
+  color: #94a3b8;
+}
+
+html[data-theme="dark"] .search-dd-hint code {
+  background: rgba(59, 130, 246, 0.18);
+  color: #93c5fd;
+}
+
+html[data-theme="dark"] .search-dd-pill.pill-admin {
+  background: rgba(139, 92, 246, 0.24);
+  color: #c4b5fd;
+}
+
+html[data-theme="dark"] .search-dd-pill.pill-user {
+  background: rgba(14, 165, 233, 0.22);
+  color: #7dd3fc;
+}
+
+html[data-theme="dark"] .search-dd-pill.pill-raw-processed {
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+}
+
+html[data-theme="dark"] .search-dd-pill.pill-raw-duplicate {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fcd34d;
+}
+
+html[data-theme="dark"] .search-dd-pill.pill-raw-rejected,
+html[data-theme="dark"] .search-dd-pill.pill-raw-failed {
+  background: rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
+}
+
+/* Precision Spinning Orbital Source Widget in Dark Mode */
+html[data-theme="dark"] .source-orbit-pill {
+  background: rgba(15, 23, 42, 0.88);
+  border-color: rgba(148, 163, 184, 0.22);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
+}
+
+html[data-theme="dark"] .source-orbit-wrap:hover .source-orbit-pill {
+  border-color: rgba(96, 165, 250, 0.52);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.16), 0 8px 22px rgba(0, 0, 0, 0.44);
+}
+
+html[data-theme="dark"] .orbit-halo-ring {
+  background: conic-gradient(from 0deg, rgba(96, 165, 250, 0.1) 0deg, #60a5fa 125deg, #38bdf8 195deg, rgba(96, 165, 250, 0.06) 275deg, rgba(96, 165, 250, 0.1) 360deg);
+}
+
+html[data-theme="dark"] .orbit-halo-inner {
+  background: #0f172a;
+}
+
+html[data-theme="dark"] .orbit-pill-meta strong {
+  color: #f8fafc;
+}
+
+html[data-theme="dark"] .orbit-pill-meta small {
+  color: #94a3b8;
+}
+
+html[data-theme="dark"] .source-orbit-popover {
+  background: #0b1326;
+  border-color: rgba(148, 163, 184, 0.2);
+  box-shadow: 0 28px 60px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(96, 165, 250, 0.1);
+}
+
+html[data-theme="dark"] .orbit-pop-live-tag {
+  background: rgba(16, 185, 129, 0.16);
+  color: #34d399;
+}
+
+html[data-theme="dark"] .source-orbit-outer-ring {
+  border-color: rgba(148, 163, 184, 0.16);
+}
+
+html[data-theme="dark"] .source-orbit-inner-ring {
+  border-color: rgba(148, 163, 184, 0.1);
+}
+
+html[data-theme="dark"] .source-orbit-sweep {
+  background: conic-gradient(from 0deg, transparent 0deg, transparent 235deg, rgba(96, 165, 250, 0.35) 340deg, #38bdf8 360deg);
+}
+
+html[data-theme="dark"] .source-orbit-core.is-large {
+  background: linear-gradient(180deg, #16223d 0%, #0f172a 100%);
+  border-color: rgba(96, 165, 250, 0.32);
+  box-shadow: 0 0 24px rgba(59, 130, 246, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+html[data-theme="dark"] .source-orbit-core.is-large strong {
+  color: #f8fafc;
+}
+
+html[data-theme="dark"] .source-orbit-core.is-large small {
+  color: #60a5fa;
+}
+
+html[data-theme="dark"] .orbit-node.is-lg {
+  background: #ffffff;
+  border-color: #1e293b;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+}
+
+html[data-theme="dark"] .orbit-pop-row:hover {
+  background: rgba(59, 130, 246, 0.14);
+}
+
+html[data-theme="dark"] .orbit-pop-row-top {
+  color: #e2e8f0;
+}
+
+html[data-theme="dark"] .orbit-pop-row-top strong {
+  color: #93c5fd;
+}
+
+html[data-theme="dark"] .orbit-pop-bar {
+  background: rgba(148, 163, 184, 0.14);
+}
+
+html[data-theme="dark"] .orbit-pop-foot {
+  color: #60a5fa;
+}

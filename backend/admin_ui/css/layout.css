@@ -128,13 +128,19 @@
 .topbar-right {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
   flex-wrap: nowrap;
   min-width: 0;
 }
 
+.topbar-left {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
 .topbar-right {
   flex-shrink: 0;
+  gap: 8px;
 }
 
 @media (max-width: 1180px) {

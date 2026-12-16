@@ -5771,12 +5771,590 @@
   100% { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
+/* ============================================================
+ * CLEAN TOPBAR BREADCRUMB & WIDE UNIVERSAL OMNISEARCH
+ * ============================================================ */
+.topbar-page-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, #ffffff 0%, #f1f5ff 100%);
+  border: 1px solid rgba(37, 99, 235, 0.18);
+  box-shadow: var(--shadow-pill);
+  flex-shrink: 0;
+  user-select: none;
+  transition: background-color 0.25s ease, border-color 0.25s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.topbar-page-crumb .crumb-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-blue);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
+}
+
+.topbar-page-crumb .crumb-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.topbar-page-crumb.crumb-swap {
+  animation: crumbSwap 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes crumbSwap {
+  0% { opacity: 0.45; transform: translate3d(-6px, 0, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+.topbar-search-wrap {
+  position: relative;
+  flex: 1 1 420px;
+  max-width: 560px;
+  min-width: 240px;
+  margin: 0 auto;
+}
+
+.topbar-search-pill {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px 0 15px;
+  gap: 10px;
+  border-radius: 999px;
+  transition: border-color 0.2s ease, box-shadow 0.22s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease;
+}
+
+.topbar-search-pill:focus-within {
+  transform: translateY(-0.5px);
+  border-color: rgba(37, 99, 235, 0.5);
+  box-shadow: 0 0 0 3.5px rgba(37, 99, 235, 0.12), 0 8px 22px rgba(15, 23, 42, 0.08);
+}
+
+.topbar-search-pill .search-pill-icon {
+  color: #64748b;
+  flex-shrink: 0;
+  transition: color 0.18s ease;
+}
+
+.topbar-search-pill:focus-within .search-pill-icon {
+  color: var(--accent-blue);
+}
+
+.topbar-search-pill input,
+.topbar-search-pill:focus-within input {
+  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13.5px;
+}
+
+.topbar-search-wrap .search-dropdown {
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(580px, 90vw);
+  max-height: 490px;
+  border-radius: 20px;
+  padding: 12px;
+  animation: searchDropdownCenter 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes searchDropdownCenter {
+  from { opacity: 0; transform: translateX(-50%) scale(0.97) translateY(6px); }
+  to { opacity: 1; transform: translateX(-50%) scale(1) translateY(0); }
+}
+
+.search-dd-item.is-active,
+.search-dd-item:focus-visible {
+  background: #eff6ff;
+  border-color: rgba(37, 99, 235, 0.34);
+  outline: none;
+  transform: translateX(2px);
+}
+
+.search-dd-item {
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.search-dd-id {
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+  margin-left: 4px;
+}
+
+.search-dd-hint {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  padding: 6px 8px 2px;
+  line-height: 1.45;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.search-dd-hint code {
+  font-size: 11px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(37, 99, 235, 0.08);
+  color: #1d4ed8;
+}
+
+.search-dd-pill.pill-admin {
+  background: rgba(139, 92, 246, 0.14);
+  color: #6d28d9;
+}
+
+.search-dd-pill.pill-user {
+  background: rgba(14, 165, 233, 0.13);
+  color: #0369a1;
+}
+
+.search-dd-pill.pill-raw-processed {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+}
+
+.search-dd-pill.pill-raw-duplicate {
+  background: rgba(245, 158, 11, 0.15);
+  color: #b45309;
+}
+
+.search-dd-pill.pill-raw-rejected,
+.search-dd-pill.pill-raw-failed {
+  background: rgba(239, 68, 68, 0.13);
+  color: #b91c1c;
+}
+
+/* ============================================================
+ * PRECISION SPINNING ORBITAL SOURCE WIDGET (TOPBAR + POPOVER)
+ * ============================================================ */
+.source-orbit-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding-right: 0;
+}
+
+.source-orbit-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 11px 0 6px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-pill);
+  transition: border-color 0.2s ease, box-shadow 0.22s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.source-orbit-wrap:hover .source-orbit-pill {
+  border-color: rgba(37, 99, 235, 0.38);
+  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.14);
+  transform: translateY(-0.5px);
+}
+
+/* Luminous spinning conic-gradient halo around crisp cycling source logo */
+.orbit-halo-badge {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.orbit-halo-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, rgba(37, 99, 235, 0.12) 0deg, #3b82f6 120deg, #38bdf8 190deg, rgba(37, 99, 235, 0.08) 270deg, rgba(37, 99, 235, 0.12) 360deg);
+  animation: sourceOrbitSpin 3.8s linear infinite;
+  will-change: transform;
+}
+
+.orbit-halo-inner {
+  position: relative;
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  background: #ffffff;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.14);
+}
+
+.orbit-pill-logo-frame {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transform: scale(0.72) rotate(-22deg);
+  transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1), transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.orbit-pill-logo-frame.is-active {
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
+}
+
+.orbit-pill-meta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  line-height: 1;
+}
+
+.orbit-pill-meta strong {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.orbit-pill-meta small {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.orbit-pill-caret {
+  color: var(--text-muted);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), color 0.18s ease;
+  margin-left: -2px;
+}
+
+.source-orbit-wrap:hover .orbit-pill-caret {
+  transform: rotate(180deg);
+  color: var(--accent-blue);
+}
+
+/* Executive Popover Card (solid non-bleed surface) */
+.source-orbit-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: 268px;
+  padding: 14px 15px 15px;
+  border-radius: 20px;
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  box-shadow: 0 24px 54px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.06);
+  opacity: 0;
+  transform: translateY(8px) scale(0.96);
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 180;
+}
+
+.source-orbit-popover::before {
+  content: "";
+  position: absolute;
+  top: -12px;
+  left: 0;
+  right: 0;
+  height: 14px;
+}
+
+.source-orbit-wrap:hover .source-orbit-popover,
+.source-orbit-wrap:focus-within .source-orbit-popover {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.orbit-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+
+.orbit-pop-live-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: 0;
+  color: #047857;
+  background: rgba(16, 185, 129, 0.12);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.orbit-pop-live-tag i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #10b981;
+  display: inline-block;
+}
+
+/* Spacious Precision Orbital Stage */
+.orbit-pop-hero {
+  padding: 6px 0 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  margin-bottom: 10px;
+}
+
+.source-orbit-stage.is-large {
+  position: relative;
+  width: 146px;
+  height: 146px;
+  margin: 0 auto;
+}
+
+.source-orbit-outer-ring {
+  position: absolute;
+  inset: 19px;
+  border-radius: 50%;
+  border: 1px solid rgba(37, 99, 235, 0.18);
+  pointer-events: none;
+}
+
+.source-orbit-inner-ring {
+  position: absolute;
+  inset: 38px;
+  border-radius: 50%;
+  border: 1px solid rgba(37, 99, 235, 0.1);
+  pointer-events: none;
+}
+
+.source-orbit-sweep {
+  position: absolute;
+  inset: 18px;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0deg, transparent 245deg, rgba(37, 99, 235, 0.24) 345deg, rgba(56, 189, 248, 0.45) 360deg);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 1.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 1.5px));
+  animation: sourceOrbitSpin 16s linear infinite;
+  pointer-events: none;
+}
+
+.source-orbit-core.is-large {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #ffffff 0%, #f1f5ff 100%);
+  border: 1px solid rgba(37, 99, 235, 0.24);
+  box-shadow: 0 4px 16px rgba(37, 99, 235, 0.12);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.05;
+  z-index: 2;
+}
+
+.source-orbit-core.is-large strong {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.source-orbit-core.is-large small {
+  font-size: 8px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent-blue);
+}
+
+.source-orbit-spinner.is-large {
+  position: absolute;
+  inset: 0;
+  animation: sourceOrbitSpin 18s linear infinite;
+  will-change: transform;
+}
+
+.orbit-node.is-lg {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #ffffff;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.18);
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform: rotate(var(--orbit-angle)) translate(var(--orbit-radius)) rotate(calc(var(--orbit-angle) * -1));
+}
+
+.orbit-node-upright {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation: sourceOrbitCounterSpin 18s linear infinite;
+  will-change: transform;
+}
+
+.orbit-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  display: block;
+}
+
+.orbit-logo-fallback {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 800;
+}
+
+.orbit-pop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.orbit-pop-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 5px 7px;
+  margin: 0 -7px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.16s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.orbit-pop-row:hover {
+  background: rgba(37, 99, 235, 0.07);
+  transform: translateX(2px);
+}
+
+.orbit-pop-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.orbit-pop-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.orbit-pop-logo {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #ffffff;
+  border: 1px solid var(--border-subtle);
+}
+
+.orbit-pop-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.orbit-pop-row-top strong {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.orbit-pop-bar {
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.16);
+  overflow: hidden;
+}
+
+.orbit-pop-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  opacity: 0.85;
+}
+
+.orbit-pop-foot {
+  margin-top: 11px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--accent-blue);
+}
+
+@keyframes sourceOrbitSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes sourceOrbitCounterSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(-360deg); }
+}
+
 @media (max-width: 1180px) {
   .topbar-live-badge .live-badge-text {
     display: none;
   }
   .topbar-live-badge {
     padding: 0 9px;
+  }
+  .topbar-search-wrap {
+    max-width: 100%;
+    min-width: 200px;
   }
 }
 

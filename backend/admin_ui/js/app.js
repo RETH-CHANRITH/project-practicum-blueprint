@@ -38,6 +38,7 @@ import {
 import { renderCatalogView, renderUsersView } from "./admin_views.js";
 import { createAiRobotController } from "./ai_robot.js";
 import { openConfirmModal } from "./confirm_modal.js";
+import { initGlobalSearch } from "./global_search.js";
 import { renderJobDetailView } from "./job_detail_view.js";
 import { openJobEditModal } from "./job_edit_modal.js";
 import { createAdminRealtimeClient } from "./realtime.js";
@@ -330,6 +331,20 @@ function renderCurrentView() {
     return matchesSearch && matchesSource;
   });
 
+  // Always keep the topbar spinning orbital sources widget in sync across ALL 8 pages
+  const orbitHost = document.getElementById("topbar-source-stack");
+  renderSourceStack(orbitHost, state.stats, state.sources, state.scheduleData);
+  orbitHost?.querySelectorAll("[data-orbit-source]").forEach((rowBtn) => {
+    rowBtn.onclick = (e) => {
+      e.stopPropagation();
+      const label = rowBtn.getAttribute("data-orbit-source") || "";
+      state.jobFilter.source = label.toLowerCase() === "telegram" ? "Telegram" : label;
+      state.jobFilter.lifecycle = "active";
+      state.jobFilter.page = 1;
+      setActiveView("jobs");
+    };
+  });
+
   if (state.view === "dashboard") {
     const chip = document.getElementById("last-scraped-chip");
     if (chip) {
@@ -337,7 +352,6 @@ function renderCurrentView() {
         ? `Last run: ${String(state.stats.last_scraped_at).slice(0, 16).replace("T", " ")} UTC`
         : "Pipeline ready";
     }
-    renderSourceStack(document.getElementById("topbar-source-stack"), state.stats);
     renderTimelineCardOnly();
     renderDemandCardOnly();
     renderPipelineHealth(document.getElementById("health-body"), state.stats, state.rawData, setActiveView);
@@ -1219,186 +1233,46 @@ function bindEvents() {
   const searchInput = document.getElementById("global-search");
   const searchClearBtn = document.getElementById("global-search-clear");
   const searchDropdown = document.getElementById("global-search-dropdown");
-  let searchDebounce = null;
 
-  const highlightMatch = (text, query) => {
-    const safe = escapeHtml(text || "");
-    if (!query) return safe;
-    const escapedQ = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return safe.replace(new RegExp(`(${escapedQ})`, "ig"), "<mark>$1</mark>");
-  };
-
-  const closeSearchDropdown = () => {
-    if (searchDropdown) searchDropdown.classList.add("hidden");
-  };
-
-  const renderSearchDropdown = (rawQuery) => {
-    if (!searchDropdown) return;
-    const q = (rawQuery || "").trim();
-    if (!q) {
-      closeSearchDropdown();
-      return;
-    }
-    const needle = q.toLowerCase();
-
-    const matchedJobs = state.jobs.filter((j) => {
-      const skillNames = (j.skills || [])
-        .map((s) => (typeof s === "string" ? s : s?.name || ""))
-        .join(" ")
-        .toLowerCase();
-      return (
-        String(j.title || "").toLowerCase().includes(needle) ||
-        String(j.company || "").toLowerCase().includes(needle) ||
-        String(j.job_category || "").toLowerCase().includes(needle) ||
-        String(j.normalized_location || j.location || "").toLowerCase().includes(needle) ||
-        String(j.source || "").toLowerCase().includes(needle) ||
-        skillNames.includes(needle)
-      );
-    });
-
-    const matchedSkills = state.skills
-      .filter((s) => String(s?.name || "").toLowerCase().includes(needle))
-      .slice(0, 6);
-
-    const matchedCompanies = state.companies
-      .filter((c) => String(c?.name || "").toLowerCase().includes(needle))
-      .slice(0, 5);
-
-    if (!matchedJobs.length && !matchedSkills.length && !matchedCompanies.length) {
-      searchDropdown.innerHTML = `<div class="search-dd-empty">No matching jobs, skills, or companies for "<strong>${escapeHtml(q)}</strong>"</div>`;
-      searchDropdown.classList.remove("hidden");
-      return;
-    }
-
-    let html = `
-      <div class="search-dd-header">
-        <span><strong>${matchedJobs.length}</strong> matching job${matchedJobs.length === 1 ? "" : "s"}</span>
-        <span>Enter to view all</span>
-      </div>
-    `;
-
-    if (matchedJobs.length) {
-      html += `<div class="search-dd-group-title">Job Listings</div>`;
-      html += matchedJobs
-        .slice(0, 5)
-        .map(
-          (j) => `
-            <button type="button" class="search-dd-item" data-search-pick-job="${escapeHtml(j.title || "")}">
-              <span class="search-dd-main">
-                <span class="search-dd-title">${highlightMatch(j.title || "Untitled Job", q)}</span>
-                <span class="search-dd-sub">${escapeHtml(j.company || "Cambodia Hiring Org")} · ${escapeHtml(j.normalized_location || j.location || "Cambodia")}</span>
-              </span>
-              <span class="search-dd-pill">${escapeHtml(j.source || "Source")}</span>
-            </button>
-          `
-        )
-        .join("");
-    }
-
-    if (matchedSkills.length) {
-      html += `<div class="search-dd-group-title">Skills</div><div class="search-dd-chips">`;
-      html += matchedSkills
-        .map(
-          (s) =>
-            `<button type="button" class="search-dd-chip" data-search-pick-term="${escapeHtml(s.name)}">${highlightMatch(s.name, q)}</button>`
-        )
-        .join("");
-      html += `</div>`;
-    }
-
-    if (matchedCompanies.length) {
-      html += `<div class="search-dd-group-title">Companies</div><div class="search-dd-chips">`;
-      html += matchedCompanies
-        .map(
-          (c) =>
-            `<button type="button" class="search-dd-chip" data-search-pick-term="${escapeHtml(c.name)}">${highlightMatch(c.name, q)}</button>`
-        )
-        .join("");
-      html += `</div>`;
-    }
-
-    if (matchedJobs.length > 0) {
-      html += `<button type="button" class="search-dd-footer" id="search-dd-view-all">View all ${matchedJobs.length} matching jobs in Job Listings →</button>`;
-    }
-
-    searchDropdown.innerHTML = html;
-    searchDropdown.classList.remove("hidden");
-
-    const applySearchAndOpenJobs = (term) => {
+  const globalSearch = initGlobalSearch({
+    inputEl: searchInput,
+    clearBtnEl: searchClearBtn,
+    dropdownEl: searchDropdown,
+    getState: () => state,
+    onNavigateView: (viewId) => setActiveView(viewId),
+    onOpenJobDetail: (job) => {
+      const isTrash = job.status === "expired" && job.is_active === false;
+      const isHidden = !isTrash && (job.is_active === false || job.status === "closed");
+      state.jobFilter.lifecycle = isTrash ? "trash" : isHidden ? "hidden" : "active";
+      setActiveView("jobs");
+      handleOpenJobDetail(job);
+    },
+    onFilterJobs: (term) => {
       state.jobFilter.search = term;
       state.jobFilter.source = "";
       state.jobFilter.page = 1;
-      if (searchInput) searchInput.value = term;
-      if (searchClearBtn) searchClearBtn.classList.toggle("hidden", !term);
-      closeSearchDropdown();
-      setActiveView("jobs");
-    };
-
-    searchDropdown.querySelectorAll("[data-search-pick-job]").forEach((btn) => {
-      btn.addEventListener("click", () => applySearchAndOpenJobs(btn.getAttribute("data-search-pick-job") || q));
-    });
-    searchDropdown.querySelectorAll("[data-search-pick-term]").forEach((btn) => {
-      btn.addEventListener("click", () => applySearchAndOpenJobs(btn.getAttribute("data-search-pick-term") || q));
-    });
-    document.getElementById("search-dd-view-all")?.addEventListener("click", () => applySearchAndOpenJobs(q));
-  };
-
-  if (searchInput) {
-    searchInput.addEventListener("input", (e) => {
-      const val = e.target.value.trim();
-      state.jobFilter.search = val;
-      state.jobFilter.page = 1;
-      if (searchClearBtn) searchClearBtn.classList.toggle("hidden", !val);
-      clearTimeout(searchDebounce);
-      searchDebounce = setTimeout(() => {
-        if (state.view === "jobs") {
-          renderCurrentView();
-        }
-        renderSearchDropdown(val);
-      }, 110);
-    });
-
-    searchInput.addEventListener("focus", () => {
-      if (searchInput.value.trim()) renderSearchDropdown(searchInput.value.trim());
-    });
-
-    searchInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        const val = searchInput.value.trim();
-        state.jobFilter.search = val;
-        state.jobFilter.page = 1;
-        closeSearchDropdown();
-        if (val) setActiveView("jobs");
-      } else if (e.key === "Escape") {
-        if (searchDropdown && !searchDropdown.classList.contains("hidden")) {
-          closeSearchDropdown();
-        } else if (searchInput.value) {
-          searchInput.value = "";
-          state.jobFilter.search = "";
-          state.jobFilter.page = 1;
-          if (searchClearBtn) searchClearBtn.classList.add("hidden");
-          if (state.view === "jobs") renderCurrentView();
-        }
+      if (term) {
+        if (searchInput) searchInput.value = term;
+        if (searchClearBtn) searchClearBtn.classList.remove("hidden");
+        setActiveView("jobs");
+      } else if (state.view === "jobs") {
+        renderCurrentView();
       }
-    });
-  }
-
-  if (searchClearBtn && searchInput) {
-    searchClearBtn.addEventListener("click", () => {
-      searchInput.value = "";
-      state.jobFilter.search = "";
-      state.jobFilter.page = 1;
-      searchClearBtn.classList.add("hidden");
-      closeSearchDropdown();
-      if (state.view === "jobs") renderCurrentView();
-      searchInput.focus();
-    });
-  }
+    },
+    onFilterRawStatus: (st) => {
+      state.rawStatusFilter = st || "";
+      state.rawPage = 1;
+      setActiveView("raw");
+    },
+    onOpenUserSearch: () => {
+      state.userRoleFilter = "";
+      setActiveView("users");
+    },
+  });
 
   document.addEventListener("click", (e) => {
     if (searchDropdown && !searchDropdown.classList.contains("hidden") && !e.target.closest(".search-wrap")) {
-      closeSearchDropdown();
+      globalSearch.close();
     }
   });
 
