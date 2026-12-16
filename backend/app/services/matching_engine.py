@@ -82,6 +82,7 @@ from app.services.profile_alignment import (
     candidate_prefers_soft_skill_domain,
     compute_profile_alignment,
     is_generic_soft_skill,
+    is_level_eligible,
 )
 
 logger = logging.getLogger(__name__)
@@ -521,7 +522,7 @@ def _compute_semantic_similarity(
 def _build_candidate_text(profile: Optional[Profile], skills: List[str]) -> str:
     """
     Builds a plain-text representation of the candidate for embedding.
-    Combines skill names, preferred role, and education level.
+    Combines skill names, preferred role, experience level, and education level.
     """
     parts: List[str] = []
     if skills:
@@ -529,6 +530,8 @@ def _build_candidate_text(profile: Optional[Profile], skills: List[str]) -> str:
     if profile:
         if profile.preferred_role:
             parts.append("Role: " + profile.preferred_role)
+        if profile.experience_level:
+            parts.append("Experience Level: " + profile.experience_level)
         if profile.education:
             parts.append("Education: " + profile.education)
     return ". ".join(parts)
@@ -651,16 +654,33 @@ def compute_ai_recommendations(
     results: List[Dict[str, Any]] = []
 
     for job in active_jobs:
+        # Strict experience-level eligibility gate:
+        # Never recommend Senior/Staff/Principal/Lead/Manager/Executive roles
+        # to Intern/Entry/Junior candidates (or Internships to Senior+ candidates).
+        if not is_level_eligible(candidate_profile, job):
+            continue
+
         job_skill_names_raw: List[str] = [
             js.skill.name for js in job.skills if js.skill
         ]
         job_skills_lower: set[str] = {s.strip().lower() for s in job_skill_names_raw}
         has_job_skills = bool(job_skills_lower)
 
-        # Strict per-user profile alignment (role/domain, location, experience level)
-        profile_score, role_score = compute_profile_alignment(
+        # Strict per-user profile alignment (role/IT sub-track, location, experience level)
+        profile_score, role_score, level_score = compute_profile_alignment(
             candidate_profile, candidate_skill_names, job
         )
+
+        # Compatibility multiplier applied cleanly to coverage & semantic BEFORE
+        # combining into ranking_score so the exact dual-metric invariant
+        # `ranking = (w_skill * C + w_semantic * S) / (w_skill + w_semantic)`
+        # always holds while off-domain / stretch-level roles stay accurately ranked.
+        if candidate_profile is not None:
+            role_factor = 1.0 if role_score >= 0.72 else (0.38 + 0.85 * role_score)
+            level_factor = 0.65 + 0.35 * level_score
+            profile_gate = max(0.18, min(1.0, role_factor * level_factor))
+        else:
+            profile_gate = 1.0
 
         def _calibrate_semantic(raw_sem: float) -> float:
             if model is None or raw_sem <= 0.0:
@@ -669,8 +689,7 @@ def compute_ai_recommendations(
             honest_cos = max(0.0, min(1.0, (raw_sem - 0.5) * 2.0))
             if candidate_profile is not None:
                 blended = (0.45 * honest_cos) + (0.55 * profile_score)
-                if role_score < 0.40:
-                    blended *= (0.35 + 0.65 * role_score)
+                blended *= profile_gate
                 return max(0.0, min(1.0, blended))
             return raw_sem
 
@@ -684,7 +703,7 @@ def compute_ai_recommendations(
             raw_semantic = _compute_semantic_similarity(
                 candidate_text, job_text, candidate_emb=candidate_emb, job_id=job.id
             )
-            semantic = _calibrate_semantic(raw_semantic)
+            semantic = round(_calibrate_semantic(raw_semantic), 4)
             # Rank by semantic similarity only (if w_semantic > 0, else 0.0)
             ranking = semantic if w_semantic > 0.0 else 0.0
 
@@ -695,7 +714,7 @@ def compute_ai_recommendations(
             results.append({
                 "job": format_job_item(job),
                 "required_skill_coverage": display_coverage,
-                "semantic_similarity": round(semantic, 4),
+                "semantic_similarity": semantic,
                 "ranking_score": round(ranking, 4),
                 "matched_skills": [],
                 "missing_skills": [],
@@ -728,8 +747,18 @@ def compute_ai_recommendations(
             elif role_score < 0.70:
                 coverage *= 0.45
 
+        # Modulate skill coverage by strict role & level compatibility so
+        # off-domain 1-skill jobs (e.g. Marketing Graphic Designer with "Figma")
+        # cannot claim 100% effective fit for a Junior Frontend Developer.
+        if matched and candidate_profile is not None and profile_gate < 1.0:
+            coverage *= profile_gate
+            if len(job_skills_lower) == 1 and role_score < 0.50:
+                coverage *= 0.75
+
+        display_coverage = round(max(0.0, min(1.0, coverage)), 4)
+
         # Apply min_score filter
-        effective_coverage_score = int(round(coverage * 100))
+        effective_coverage_score = int(round(display_coverage * 100))
         if min_score > 0 and effective_coverage_score < min_score:
             continue
 
@@ -737,7 +766,7 @@ def compute_ai_recommendations(
         raw_semantic = _compute_semantic_similarity(
             candidate_text, job_text, candidate_emb=candidate_emb, job_id=job.id
         )
-        semantic = _calibrate_semantic(raw_semantic)
+        semantic = round(_calibrate_semantic(raw_semantic), 4)
 
         # Ranking score:
         # If candidate has no skills, rank by semantic similarity only
@@ -745,7 +774,7 @@ def compute_ai_recommendations(
             ranking = semantic if w_semantic > 0.0 else 0.0
         else:
             weight_sum = w_skill + w_semantic
-            ranking = (w_skill * coverage + w_semantic * semantic) / weight_sum
+            ranking = (w_skill * display_coverage + w_semantic * semantic) / weight_sum
 
         if not math.isfinite(ranking):
             logger.warning(
@@ -758,12 +787,10 @@ def compute_ai_recommendations(
         if min_ranking > 0.0 and ranking < min_ranking:
             continue
 
-        display_coverage = round(coverage, 4)
-
         results.append({
             "job": format_job_item(job),
             "required_skill_coverage": display_coverage,
-            "semantic_similarity": round(semantic, 4),
+            "semantic_similarity": semantic,
             "ranking_score": round(ranking, 4),
             "matched_skills": matched,
             "missing_skills": missing,

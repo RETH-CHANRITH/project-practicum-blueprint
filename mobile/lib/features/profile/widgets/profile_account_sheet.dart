@@ -6,6 +6,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../data/models/user_model.dart';
+import '../../../data/services/secure_storage_service.dart';
 import '../../../shared/widgets/press_scale.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../matching/providers/matching_provider.dart';
@@ -46,7 +47,8 @@ class ProfileAccountSheet extends StatefulWidget {
 class _ProfileAccountSheetState extends State<ProfileAccountSheet> {
   late final TextEditingController _nameController;
   late final TextEditingController _educationController;
-  late final TextEditingController _salaryController;
+  late final TextEditingController _minSalaryController;
+  late final TextEditingController _maxSalaryController;
   late String _location;
   bool _saving = false;
   String? _error;
@@ -62,7 +64,15 @@ class _ProfileAccountSheetState extends State<ProfileAccountSheet> {
   ];
 
   late List<String> _locations;
-  static const List<int> _salaryPresets = [300, 500, 800, 1200];
+  static const List<({int min, int? max, String label})> _salaryRangePresets = [
+    (min: 250, max: 300, label: '\$250 - \$300'),
+    (min: 300, max: 500, label: '\$300 - \$500'),
+    (min: 500, max: 800, label: '\$500 - \$800'),
+    (min: 800, max: 1200, label: '\$800 - \$1200'),
+    (min: 1200, max: null, label: '\$1200+'),
+  ];
+
+  final _storage = SecureStorageService();
 
   @override
   void initState() {
@@ -70,11 +80,16 @@ class _ProfileAccountSheetState extends State<ProfileAccountSheet> {
     _nameController = TextEditingController(text: widget.profile.fullName);
     _educationController =
         TextEditingController(text: widget.profile.education ?? '');
-    _salaryController = TextEditingController(
+    _minSalaryController = TextEditingController(
       text: widget.profile.expectedSalary != null
           ? widget.profile.expectedSalary!.toStringAsFixed(0)
           : '',
     );
+    _maxSalaryController = TextEditingController();
+    _minSalaryController.addListener(_onSalaryTextChanged);
+    _maxSalaryController.addListener(_onSalaryTextChanged);
+    _loadSavedMaxSalary();
+
     _location = widget.profile.preferredLocation.isNotEmpty
         ? widget.profile.preferredLocation
         : 'Phnom Penh';
@@ -82,6 +97,23 @@ class _ProfileAccountSheetState extends State<ProfileAccountSheet> {
     if (!_locations.any((l) => l.toLowerCase() == _location.toLowerCase())) {
       _locations.add(_location);
     }
+  }
+
+  void _onSalaryTextChanged() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _loadSavedMaxSalary() async {
+    try {
+      final savedMax =
+          await _storage.getExpectedSalaryMax(widget.profile.userId);
+      if (savedMax != null && mounted && _maxSalaryController.text.isEmpty) {
+        final currentMin = int.tryParse(_minSalaryController.text.trim());
+        if (currentMin == null || savedMax >= currentMin) {
+          _maxSalaryController.text = '$savedMax';
+        }
+      }
+    } catch (_) {}
   }
 
   Future<void> _addCustomLocation() async {
@@ -110,7 +142,10 @@ class _ProfileAccountSheetState extends State<ProfileAccountSheet> {
   void dispose() {
     _nameController.dispose();
     _educationController.dispose();
-    _salaryController.dispose();
+    _minSalaryController.removeListener(_onSalaryTextChanged);
+    _maxSalaryController.removeListener(_onSalaryTextChanged);
+    _minSalaryController.dispose();
+    _maxSalaryController.dispose();
     super.dispose();
   }
 
@@ -121,15 +156,33 @@ class _ProfileAccountSheetState extends State<ProfileAccountSheet> {
       return;
     }
 
-    final salaryText = _salaryController.text.trim();
-    double? parsedSalary;
-    if (salaryText.isNotEmpty) {
-      parsedSalary = double.tryParse(salaryText);
-      if (parsedSalary == null || parsedSalary < 0) {
-        setState(() => _error = 'Enter a valid expected salary in USD.');
+    final minText = _minSalaryController.text.trim();
+    final maxText = _maxSalaryController.text.trim();
+    double? parsedMin;
+    double? parsedMax;
+
+    if (minText.isNotEmpty) {
+      parsedMin = double.tryParse(minText);
+      if (parsedMin == null || parsedMin < 0) {
+        setState(() => _error = 'Enter a valid minimum salary in USD.');
         return;
       }
     }
+    if (maxText.isNotEmpty) {
+      parsedMax = double.tryParse(maxText);
+      if (parsedMax == null || parsedMax < 0) {
+        setState(() => _error = 'Enter a valid maximum salary in USD.');
+        return;
+      }
+    }
+    if (parsedMin != null && parsedMax != null && parsedMax < parsedMin) {
+      setState(
+        () => _error = 'Max salary must be greater than or equal to Min salary.',
+      );
+      return;
+    }
+
+    final effectiveExpectedSalary = parsedMin ?? parsedMax;
 
     setState(() {
       _saving = true;
@@ -143,12 +196,19 @@ class _ProfileAccountSheetState extends State<ProfileAccountSheet> {
           ? null
           : _educationController.text.trim(),
       preferredLocation: _location,
-      expectedSalary: parsedSalary,
+      expectedSalary: effectiveExpectedSalary,
     );
 
     final ok = await auth.updateProfile(updated);
     if (!mounted) return;
     if (ok) {
+      try {
+        await _storage.saveExpectedSalaryMax(
+          widget.profile.userId,
+          parsedMax?.round(),
+        );
+      } catch (_) {}
+      if (!mounted) return;
       HapticFeedback.lightImpact();
       try {
         context.read<MatchingProvider>().fetchRecommendations(force: true);
@@ -235,7 +295,15 @@ class _ProfileAccountSheetState extends State<ProfileAccountSheet> {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom +
         MediaQuery.of(context).padding.bottom;
     final maxHeight = MediaQuery.of(context).size.height * 0.88;
-    final currentSalary = int.tryParse(_salaryController.text.trim());
+    final currentMin = int.tryParse(_minSalaryController.text.trim());
+    final currentMax = int.tryParse(_maxSalaryController.text.trim());
+    final salaryPreview = currentMin != null && currentMax != null
+        ? '\$$currentMin - \$$currentMax / mo'
+        : currentMin != null
+            ? '\$$currentMin+ / mo'
+            : currentMax != null
+                ? 'Up to \$$currentMax / mo'
+                : '';
 
     return Container(
       constraints: BoxConstraints(maxHeight: maxHeight),
@@ -480,29 +548,157 @@ class _ProfileAccountSheetState extends State<ProfileAccountSheet> {
                   ),
                   const SizedBox(height: 20),
 
-                  // Expected Salary with quick preset pills
-                  _buildStyledInput(
-                    controller: _salaryController,
-                    label: context.l10n.t(
-                      'Expected Salary (USD)',
-                      'ប្រាក់ខែរំពឹងទុក (USD)',
-                    ),
-                    hint: 'e.g. 500',
-                    icon: Icons.payments_outlined,
-                    keyboardType: TextInputType.number,
-                    suffixText: context.l10n.t('/ month', '/ ខែ'),
+                  // Expected Salary Range (Min - Max USD / month) with range preset pills
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        context.l10n.t(
+                          'Expected Salary Range (USD)',
+                          'ចន្លោះប្រាក់ខែរំពឹងទុក (USD)',
+                        ),
+                        style: AppTextStyles.caption.copyWith(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: p.textSecondary,
+                        ),
+                      ),
+                      if (salaryPreview.isNotEmpty)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: p.accentSoft,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            salaryPreview,
+                            style: AppTextStyles.caption.copyWith(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: p.accent,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _minSalaryController,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                          ],
+                          style: AppTextStyles.body.copyWith(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: p.textPrimary,
+                          ),
+                          decoration: InputDecoration(
+                            hintText: 'Min (e.g. 250)',
+                            hintStyle: AppTextStyles.body.copyWith(
+                              fontSize: 13.5,
+                              color: p.textMuted,
+                            ),
+                            prefixIcon: Icon(
+                              Icons.payments_outlined,
+                              size: 19,
+                              color: p.accent,
+                            ),
+                            filled: true,
+                            fillColor: p.surfaceSubtle,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 15,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: BorderSide.none,
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: BorderSide(
+                                color: p.accent,
+                                width: 1.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Text(
+                          '–',
+                          style: AppTextStyles.h3.copyWith(
+                            color: p.textMuted,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: TextField(
+                          controller: _maxSalaryController,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                          ],
+                          style: AppTextStyles.body.copyWith(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: p.textPrimary,
+                          ),
+                          decoration: InputDecoration(
+                            hintText: 'Max (e.g. 300)',
+                            hintStyle: AppTextStyles.body.copyWith(
+                              fontSize: 13.5,
+                              color: p.textMuted,
+                            ),
+                            suffixText: context.l10n.t('/mo', '/ខែ'),
+                            suffixStyle: AppTextStyles.caption.copyWith(
+                              color: p.textMuted,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            filled: true,
+                            fillColor: p.surfaceSubtle,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 15,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: BorderSide.none,
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: BorderSide(
+                                color: p.accent,
+                                width: 1.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 10),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
-                    children: _salaryPresets.map((amount) {
-                      final selected = currentSalary == amount;
+                    children: _salaryRangePresets.map((preset) {
+                      final selected = currentMin == preset.min &&
+                          currentMax == preset.max;
                       return PressScale(
                         onTap: () {
                           HapticFeedback.selectionClick();
                           setState(() {
-                            _salaryController.text = '$amount';
+                            _minSalaryController.text = '${preset.min}';
+                            _maxSalaryController.text =
+                                preset.max != null ? '${preset.max}' : '';
                           });
                         },
                         pressedScale: 0.94,
@@ -510,7 +706,7 @@ class _ProfileAccountSheetState extends State<ProfileAccountSheet> {
                           duration: const Duration(milliseconds: 200),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,
-                            vertical: 6,
+                            vertical: 7,
                           ),
                           decoration: BoxDecoration(
                             color: selected ? p.accentSoft : p.surfaceSubtle,
@@ -520,7 +716,7 @@ class _ProfileAccountSheetState extends State<ProfileAccountSheet> {
                             ),
                           ),
                           child: Text(
-                            '\$$amount',
+                            preset.label,
                             style: AppTextStyles.caption.copyWith(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,

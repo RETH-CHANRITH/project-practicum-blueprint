@@ -888,3 +888,112 @@ class TestThesisRecommendationHardening:
         assert math.isclose(ranking_partial, 0.56, abs_tol=1e-4)
 
 
+class TestStrictProfileLevelAndRoleAlignment:
+    """Strict profile enforcement: Junior users never see Senior/Staff/Principal/Manager jobs,
+    and off-domain 1-skill jobs (e.g. Graphic Designer with Figma) cannot outrank Front-End Dev."""
+
+    def test_junior_frontend_excludes_senior_and_ranks_frontend_above_graphic_designer(self):
+        from app.core.database import SessionLocal
+        from app.core.security import hash_password
+        from app.models.models import JobListing, JobSkill, Profile, ProfileSkill, Skill, User
+        from app.services.matching_engine import compute_ai_recommendations
+
+        db = SessionLocal()
+        email = "strict_junior_fe@test.com"
+        try:
+            # Clean any leftover test rows
+            old_u = db.query(User).filter(User.email == email).first()
+            if old_u:
+                if old_u.profile:
+                    db.delete(old_u.profile)
+                db.delete(old_u)
+            db.query(JobListing).filter(JobListing.company == "STRICT_PROFILE_TEST").delete()
+            db.commit()
+
+            def _get_or_create_skill(name: str) -> Skill:
+                sk = db.query(Skill).filter(Skill.name == name).first()
+                if not sk:
+                    sk = Skill(name=name, category="Technical")
+                    db.add(sk)
+                    db.flush()
+                return sk
+
+            sk_js = _get_or_create_skill("JavaScript")
+            sk_flutter = _get_or_create_skill("Flutter")
+            sk_figma = _get_or_create_skill("Figma")
+            sk_java = _get_or_create_skill("Java")
+            sk_docker = _get_or_create_skill("Docker")
+
+            user = User(email=email, password_hash=hash_password("Pass12345!"), role="user")
+            db.add(user)
+            db.flush()
+            profile = Profile(
+                user_id=user.id,
+                full_name="Strict Junior FE",
+                preferred_role="Frontend Developer",
+                experience_level="junior",
+                preferred_location="Phnom Penh",
+                education="Bachelor's Degree",
+            )
+            db.add(profile)
+            db.flush()
+            for sk in (sk_js, sk_flutter, sk_figma, sk_java, sk_docker):
+                db.add(ProfileSkill(profile_id=profile.id, skill_id=sk.id))
+
+            def _add_job(title, cat, exp_lvl, job_lvl, sal_min, sal_max, skills):
+                j = JobListing(
+                    title=title,
+                    company="STRICT_PROFILE_TEST",
+                    location="Phnom Penh",
+                    job_category=cat,
+                    experience_level=exp_lvl,
+                    job_level=job_lvl,
+                    salary_min=sal_min,
+                    salary_max=sal_max,
+                    description=f"{title} role in Phnom Penh",
+                    source="Jobify",
+                    source_url=f"https://example.com/strict-{title.lower().replace(' ', '-').replace('/', '-')}",
+                    is_active=True,
+                )
+                db.add(j)
+                db.flush()
+                for sk in skills:
+                    db.add(JobSkill(job_id=j.id, skill_id=sk.id))
+                return j
+
+            j_fe = _add_job("Front-End Developer", "Information Technology", "entry", "Entry-level", 400, 600, [sk_js])
+            j_gd = _add_job("Graphic Designer", "Marketing", "entry", "Entry-level", 400, 700, [sk_figma])
+            j_sr_eng = _add_job("Senior/Staff/Principal Engineer", "Information Technology", "mid", "Mid-level", None, None, [sk_docker, sk_java])
+            j_sr_data = _add_job("Data Engineer", "Information Technology", "senior", "Senior", 1500, 2500, [sk_java])
+            j_mgr = _add_job("Engineering Manager", "Information Technology", "manager", "Manager", 2000, 3000, [sk_js])
+            db.commit()
+
+            recs = compute_ai_recommendations(user_id=user.id, db=db)
+            rec_by_id = {r["job"].id: r for r in recs}
+
+            # Senior/Staff/Principal, Senior Data Engineer ($1500-$2500), and Manager MUST be excluded
+            assert j_sr_eng.id not in rec_by_id, "Senior/Staff/Principal Engineer must be excluded for Junior candidate"
+            assert j_sr_data.id not in rec_by_id, "Senior Data Engineer ($1500-$2500) must be excluded for Junior candidate"
+            assert j_mgr.id not in rec_by_id, "Manager role must be excluded for Junior candidate"
+
+            # Front-End Developer must be included and rank well above Marketing Graphic Designer
+            assert j_fe.id in rec_by_id
+            assert j_gd.id in rec_by_id
+            assert rec_by_id[j_fe.id]["ranking_score"] > rec_by_id[j_gd.id]["ranking_score"] + 0.20, (
+                f"Expected Front-End ({rec_by_id[j_fe.id]['ranking_score']}) >> "
+                f"Graphic Designer ({rec_by_id[j_gd.id]['ranking_score']})"
+            )
+            assert rec_by_id[j_gd.id]["ranking_score"] < 0.60, (
+                f"Marketing Graphic Designer should not score >=60% for Frontend Developer, got {rec_by_id[j_gd.id]['ranking_score']}"
+            )
+        finally:
+            db.query(JobListing).filter(JobListing.company == "STRICT_PROFILE_TEST").delete()
+            old_u = db.query(User).filter(User.email == email).first()
+            if old_u:
+                if old_u.profile:
+                    db.delete(old_u.profile)
+                db.delete(old_u)
+            db.commit()
+            db.close()
+
+

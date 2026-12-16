@@ -231,14 +231,22 @@ class NotificationsProvider extends ChangeNotifier {
   }
 
   void _showBanner(AppNotification notification) {
-    _bannerTimer?.cancel();
-    _activeBanner = notification;
-    _bannerTimer = Timer(_bannerDuration, () {
-      _activeBanner = null;
-      notifyListeners();
-    });
+    if (kIsWeb) {
+      // Web has no native mobile OS notification bridge -> use in-app banner.
+      _bannerTimer?.cancel();
+      _activeBanner = notification;
+      _bannerTimer = Timer(_bannerDuration, () {
+        _activeBanner = null;
+        notifyListeners();
+      });
+      return;
+    }
 
-    // Also fire a real native iOS Notification Center / Android OS notification.
+    // On iOS / Android: deliver ONLY the clean native OS notification
+    // (appears once at top + stays in iPhone Lock Screen / Notification Center,
+    // with zero duplicate in-app banner overlapping it).
+    _bannerTimer?.cancel();
+    _activeBanner = null;
     _localNotifications.show(
       id: notification.id.hashCode,
       title: notification.title,

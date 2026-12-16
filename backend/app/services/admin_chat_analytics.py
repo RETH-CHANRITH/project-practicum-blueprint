@@ -25,6 +25,8 @@ def load_admin_pipeline_stats(db: Session) -> Dict[str, Any]:
 
     active_q = db.query(JobListing).filter(JobListing.is_active == True)
     total_active_jobs = active_q.count()
+    trash_jobs = db.query(JobListing).filter(JobListing.is_active == False, JobListing.status == "expired").count()
+    hidden_jobs = db.query(JobListing).filter(JobListing.is_active == False, JobListing.status != "expired").count()
 
     seen_ts = func.coalesce(JobListing.scraped_at, JobListing.created_at)
     today_jobs = (
@@ -102,6 +104,8 @@ def load_admin_pipeline_stats(db: Session) -> Dict[str, Any]:
     return {
         "today_utc": start_of_today.strftime("%Y-%m-%d"),
         "total_active_jobs": total_active_jobs,
+        "hidden_jobs": hidden_jobs,
+        "trash_jobs": trash_jobs,
         "today_jobs_count": len(today_jobs),
         "last_24h_count": last_24h_count,
         "today_by_source": sorted(today_by_source.items(), key=lambda x: x[1], reverse=True),
@@ -127,7 +131,7 @@ def format_admin_analytics_context(stats: Dict[str, Any]) -> str:
 
     lines = [
         f"LIVE JOBMATCH ADMIN DATABASE SNAPSHOT (Date UTC: {stats['today_utc']}):",
-        f"- Total active job listings: {stats['total_active_jobs']}",
+        f"- Total active job listings: {stats['total_active_jobs']} (Hidden: {stats.get('hidden_jobs', 0)}, Trash: {stats.get('trash_jobs', 0)})",
         f"- Jobs scraped TODAY ({stats['today_utc']} UTC): {stats['today_jobs_count']} (Breakdown: {today_src_str})",
         f"- Jobs scraped in last 24 hours: {stats['last_24h_count']}",
         f"- All-time active jobs by source: {src_str}",

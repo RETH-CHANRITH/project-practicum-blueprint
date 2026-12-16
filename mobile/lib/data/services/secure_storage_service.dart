@@ -51,6 +51,22 @@ class SecureStorageService {
     return await _storage.read(key: AppConstants.keyUserRole);
   }
 
+  /// Stores optional maximum expected salary (USD/month) for range display.
+  Future<void> saveExpectedSalaryMax(int userId, int? maxSalary) async {
+    final key = 'jobmatch_expected_salary_max_$userId';
+    if (maxSalary == null) {
+      await _storage.delete(key: key);
+    } else {
+      await _storage.write(key: key, value: '$maxSalary');
+    }
+  }
+
+  /// Retrieves stored maximum expected salary (USD/month) if present.
+  Future<int?> getExpectedSalaryMax(int userId) async {
+    final raw = await _storage.read(key: 'jobmatch_expected_salary_max_$userId');
+    return raw != null ? int.tryParse(raw) : null;
+  }
+
   /// Clears all session keys upon logout.
   Future<void> clearAll() async {
     await _storage.deleteAll();
