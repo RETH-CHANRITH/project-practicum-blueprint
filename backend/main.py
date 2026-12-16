@@ -3,7 +3,7 @@ import threading
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from app.core.config import settings
@@ -99,6 +99,15 @@ def health_check():
         "status": "ok",
         "timestamp": datetime.utcnow().isoformat() + "Z"
     }
+
+@app.api_route(
+    f"{settings.API_V1_STR}/{{full_path:path}}",
+    methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"],
+    include_in_schema=False,
+)
+def api_not_found(full_path: str):
+    """Ensure unknown /api/v1/* endpoints always return JSON 404 instead of falling through to root StaticFiles."""
+    raise HTTPException(status_code=404, detail="Not Found")
 
 # Serve Admin Web Dashboard directly at `/` (e.g. https://jobmatchcambodia.app)
 # Mounted last so `/api/v1/*`, `/docs`, `/health`, `/uploads`, and `/admin` take priority.
