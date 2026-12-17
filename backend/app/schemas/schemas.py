@@ -218,6 +218,11 @@ class ProfileBase(BaseModel):
     preferred_location: str = "Phnom Penh"
     expected_salary: Optional[float] = None
     avatar_url: Optional[str] = None
+    date_of_birth: Optional[str] = Field(None, max_length=20, description="Optional ISO date YYYY-MM-DD")
+    gender: Optional[str] = Field(None, max_length=20, description="Optional gender: male | female")
+    bio: Optional[str] = Field(None, max_length=300, description="Optional short candidate bio")
+    banner_template: Optional[str] = Field(None, max_length=50, description="Optional profile banner template key")
+    banner_url: Optional[str] = Field(None, description="Optional uploaded custom profile banner image URL")
 
 class ProfileAvatarUploadRequest(BaseModel):
     image_base64: str = Field(..., min_length=16, description="Base64-encoded PNG/JPEG/WEBP image")
@@ -534,11 +539,25 @@ class ChatMessageTurn(BaseModel):
     content: str = Field(..., min_length=1, max_length=2000)
 
 
+class AppliedJobContext(BaseModel):
+    job_id: Optional[int] = None
+    title: str = Field(..., min_length=1, max_length=200)
+    company: str = Field("", max_length=160)
+    location: Optional[str] = Field(None, max_length=120)
+    applied_at: Optional[str] = Field(None, max_length=64)
+
+
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=2000, description="Candidate question in Khmer or English")
     job_id: Optional[int] = Field(None, description="Optional job ID for job-specific advice")
     model: Optional[str] = Field(None, max_length=80, description="Optional preferred AI model tier: gemini | qwen3 | local-fallback")
     history: List[ChatMessageTurn] = Field(default_factory=list, max_length=12)
+    applied_jobs: List[AppliedJobContext] = Field(
+        default_factory=list,
+        max_length=15,
+        description="Optional list of jobs the candidate has applied to (for tailored interview preparation & Q&A)",
+    )
+    bio: Optional[str] = Field(None, max_length=300, description="Optional candidate short bio")
 
 
 class ChatResponse(BaseModel):

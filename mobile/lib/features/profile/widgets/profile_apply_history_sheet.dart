@@ -9,6 +9,7 @@ import '../../../data/models/apply_history_item.dart';
 import '../../../shared/widgets/company_avatar.dart';
 import '../../../shared/widgets/press_scale.dart';
 import '../providers/apply_history_provider.dart';
+import 'profile_floating_card.dart';
 
 /// Premium modal bottom sheet showing all jobs the user previously applied to,
 /// with exact date, year, and time stamps (e.g. "Dec 8, 2026 • 03:50 AM").
@@ -16,10 +17,9 @@ class ProfileApplyHistorySheet extends StatelessWidget {
   const ProfileApplyHistorySheet({super.key});
 
   static Future<void> show(BuildContext context) {
-    return showModalBottomSheet<void>(
+    return showProfileFloatingCard<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      barrierLabel: 'Apply History',
       builder: (_) => const ProfileApplyHistorySheet(),
     );
   }

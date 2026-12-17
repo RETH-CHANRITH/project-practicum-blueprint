@@ -8,6 +8,7 @@ import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../shared/widgets/press_scale.dart';
 import '../../auth/providers/auth_provider.dart';
+import 'profile_floating_card.dart';
 
 /// Premium 2-option Security & Login bottom sheet:
 ///   1. Change Password (current password + new password + confirm)
@@ -18,10 +19,9 @@ class ProfileSecuritySheet extends StatefulWidget {
   const ProfileSecuritySheet({super.key, this.initialTab = 0});
 
   static Future<String?> show(BuildContext context, {int initialTab = 0}) {
-    return showModalBottomSheet<String>(
+    return showProfileFloatingCard<String>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      barrierLabel: 'Security & Login',
       builder: (_) => ProfileSecuritySheet(initialTab: initialTab),
     );
   }

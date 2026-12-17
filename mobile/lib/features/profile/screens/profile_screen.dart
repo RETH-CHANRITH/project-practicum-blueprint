@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -7,10 +8,12 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../data/models/user_model.dart';
+import '../../../data/services/secure_storage_service.dart';
 import '../../../shared/widgets/empty_state_view.dart';
 import '../../../shared/widgets/staggered_entrance.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../bookmarks/providers/bookmarks_provider.dart';
+import '../../matching/providers/ai_chat_provider.dart';
 import '../../matching/providers/matching_provider.dart';
 import '../../notifications/providers/notifications_provider.dart';
 import '../providers/apply_history_provider.dart';
@@ -21,6 +24,8 @@ import '../widgets/profile_accent_color_sheet.dart';
 import '../widgets/profile_account_sheet.dart';
 import '../widgets/profile_apply_history_sheet.dart';
 import '../widgets/profile_avatar_sheet.dart';
+import '../widgets/profile_banner_sheet.dart';
+import '../widgets/profile_banner_templates.dart';
 import '../widgets/profile_font_size_sheet.dart';
 import '../widgets/profile_help_sheet.dart';
 import '../widgets/profile_hero_header.dart';
@@ -37,11 +42,13 @@ import '../widgets/profile_theme_sheet.dart';
 class ProfileScreen extends StatefulWidget {
   final VoidCallback? onOpenMatches;
   final VoidCallback? onOpenSaved;
+  final ValueListenable<int>? visitListenable;
 
   const ProfileScreen({
     super.key,
     this.onOpenMatches,
     this.onOpenSaved,
+    this.visitListenable,
   });
 
   @override
@@ -50,19 +57,74 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen>
     with AutomaticKeepAliveClientMixin {
+  final _storage = SecureStorageService();
+  String? _bio;
+  String? _gender;
+  bool _hasLocalGenderOverride = false;
+  int? _loadedExtrasUserId;
+  int _statsAnimTrigger = 0;
+
   @override
   bool get wantKeepAlive => true;
 
   @override
   void initState() {
     super.initState();
+    widget.visitListenable?.addListener(_onTabRevisited);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final auth = context.read<AuthProvider>();
       if (auth.isAuthenticated && auth.availableSkills.isEmpty) {
         auth.fetchAvailableSkills();
       }
+      final uid = auth.currentProfile?.userId ?? auth.currentUser?.id;
+      if (uid != null && uid > 0) {
+        _loadUserExtras(uid);
+      }
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant ProfileScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.visitListenable != widget.visitListenable) {
+      oldWidget.visitListenable?.removeListener(_onTabRevisited);
+      widget.visitListenable?.addListener(_onTabRevisited);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.visitListenable?.removeListener(_onTabRevisited);
+    super.dispose();
+  }
+
+  void _onTabRevisited() {
+    if (!mounted) return;
+    setState(() => _statsAnimTrigger++);
+    // Silently keep Saved & AI Matches fresh whenever returning to Profile
+    tryRefresh(() => context.read<BookmarksProvider>().fetchBookmarks());
+    tryRefresh(() => context.read<MatchingProvider>().fetchRecommendations());
+  }
+
+  Future<void> _loadUserExtras(int userId) async {
+    _loadedExtrasUserId = userId;
+    try {
+      final results = await Future.wait<String?>([
+        _storage.getBio(userId),
+        _storage.getGender(userId),
+      ]);
+      final savedBio = results[0];
+      final savedGender = results[1];
+      if (mounted &&
+          _loadedExtrasUserId == userId &&
+          (_bio != savedBio || _gender != savedGender)) {
+        setState(() {
+          _bio = savedBio;
+          _gender = savedGender;
+        });
+      }
+    } catch (_) {}
   }
 
   String _formatLevel(String raw) {
@@ -102,8 +164,10 @@ class _ProfileScreenState extends State<ProfileScreen>
 
   Future<void> _onRefresh() async {
     final auth = context.read<AuthProvider>();
+    final uid = auth.currentProfile?.userId ?? auth.currentUser?.id;
     await Future.wait([
       auth.fetchAvailableSkills(),
+      if (uid != null && uid > 0) _loadUserExtras(uid),
       tryRefresh(() => context.read<MatchingProvider>().fetchRecommendations(force: true)),
       tryRefresh(() => context.read<BookmarksProvider>().fetchBookmarks()),
     ]);
@@ -135,8 +199,18 @@ class _ProfileScreenState extends State<ProfileScreen>
       context,
       profile: profile,
       focusPreferences: focusPreferences,
+      onGenderChanged: (nextGender) {
+        if (mounted) {
+          setState(() {
+            _gender = nextGender;
+            _hasLocalGenderOverride = true;
+          });
+        }
+      },
     );
     if (saved == true) {
+      _hasLocalGenderOverride = false;
+      await _loadUserExtras(profile.userId);
       _showSuccessToast('Profile updated successfully!');
     }
   }
@@ -185,7 +259,17 @@ class _ProfileScreenState extends State<ProfileScreen>
       context.read<ApplyHistoryProvider>().clearMemory();
     } catch (_) {}
     try {
+      context.read<AiChatProvider>().clearMemory();
+    } catch (_) {}
+    try {
       context.read<NotificationsProvider>().clearMemory();
+    } catch (_) {}
+    _bio = null;
+    _gender = null;
+    _hasLocalGenderOverride = false;
+    _loadedExtrasUserId = null;
+    try {
+      context.read<PreferencesProvider>().clearBannerMemory();
     } catch (_) {}
     Navigator.pushNamedAndRemoveUntil(
       context,
@@ -232,9 +316,28 @@ class _ProfileScreenState extends State<ProfileScreen>
           preferredRole: '',
         );
 
-    final emailOrPhone = (user?.email.isNotEmpty ?? false)
-        ? user!.email
-        : (user?.phoneNumber ?? '');
+    final activeUserId = profile.userId > 0 ? profile.userId : (user?.id ?? 0);
+    if (activeUserId > 0 && _loadedExtrasUserId != activeUserId) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _loadUserExtras(activeUserId);
+        try {
+          final prefsProvider = context.read<PreferencesProvider>();
+          prefsProvider.loadBannerForUser(activeUserId).then((_) {
+            if (!mounted) return;
+            final remoteBanner = profile.bannerTemplate?.trim();
+            if (remoteBanner != null &&
+                remoteBanner.isNotEmpty &&
+                !prefsProvider.hasCustomBanner &&
+                prefsProvider.profileBannerKey == 'aurora' &&
+                remoteBanner != 'aurora') {
+              prefsProvider.setProfileBanner(remoteBanner);
+            }
+          });
+        } catch (_) {}
+      });
+    }
+
     final roleSummary = [
       if (profile.preferredRole.trim().isNotEmpty) profile.preferredRole.trim(),
       _formatLevel(profile.experienceLevel),
@@ -252,10 +355,26 @@ class _ProfileScreenState extends State<ProfileScreen>
       prefs = context.watch<PreferencesProvider>();
     } catch (_) {}
     final notifEnabled = prefs?.jobNotificationsEnabled ?? true;
-    final isDarkMode = prefs?.isDarkMode ?? false;
+    final themeMode = prefs?.themeMode ?? ThemeMode.light;
     final languageLabel = prefs?.languageLabel ?? 'English';
     final fontSizeLabel = prefs?.fontSizeLabel ?? 'Default';
     final accentOpt = prefs?.accentOption ?? PreferencesProvider.accentOptions.first;
+    final customBannerBytes = prefs?.customBannerBytes;
+    final remoteBannerUrl = (prefs?.profileBannerKey == 'custom' ||
+            (prefs?.profileBannerKey == 'aurora' &&
+                profile.bannerTemplate == 'custom'))
+        ? profile.bannerUrl
+        : null;
+    final bannerTpl = ProfileBannerTemplates.byKey(
+      prefs?.profileBannerKey ?? 'aurora',
+    );
+    final heroGradient = (customBannerBytes != null || remoteBannerUrl != null)
+        ? const [Color(0xFF0F172A), Color(0xFF1E293B), Color(0xFF0F172A)]
+        : bannerTpl.resolveColors([
+            accentOpt.deepColor,
+            accentOpt.color,
+            accentOpt.lightColor,
+          ]);
     final l10n = context.l10n;
     final localizedFontSize = switch (fontSizeLabel) {
       'Small' => l10n.small,
@@ -273,7 +392,8 @@ class _ProfileScreenState extends State<ProfileScreen>
       child: Scaffold(
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         body: RefreshIndicator(
-          color: activeAccent,
+          color: Colors.white,
+          backgroundColor: heroGradient.first,
           onRefresh: _onRefresh,
           child: CustomScrollView(
             physics: const BouncingScrollPhysics(
@@ -284,41 +404,72 @@ class _ProfileScreenState extends State<ProfileScreen>
               SliverToBoxAdapter(
                 child: Column(
                   children: [
-                    ProfileHeroHeader(
-                      fullName: profile.fullName,
-                      subtitle: emailOrPhone,
-                      roleSummary: roleSummary,
-                      completeness: _computeCompleteness(profile),
-                      accentColor: activeAccent,
-                      gradientColors: [
-                        accentOpt.deepColor,
-                        accentOpt.color,
-                        accentOpt.lightColor,
-                      ],
-                      avatarUrl: profile.avatarUrl,
-                      email: user?.email,
-                      onEditTap: () => _openAccountSheet(profile),
-                      onAvatarTap: () async {
-                        final changed = await ProfileAvatarSheet.show(
-                          context,
-                          hasCustomAvatar: profile.avatarUrl != null &&
-                              profile.avatarUrl!.trim().isNotEmpty,
-                        );
-                        if (changed == true && mounted) {
-                          _showSuccessToast(
-                            l10n.t(
-                              'Profile photo updated!',
-                              'បានធ្វើបច្ចុប្បន្នភាពរូបភាពប្រវត្តិរូប!',
+                    Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        // Seamless overscroll backdrop above the hero so pulling
+                        // down to refresh never reveals a white cut-off gap.
+                        Positioned(
+                          top: -420,
+                          left: 0,
+                          right: 0,
+                          height: 450,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  heroGradient.first,
+                                  heroGradient[1],
+                                ],
+                              ),
                             ),
-                          );
-                        }
-                      },
+                          ),
+                        ),
+                        ProfileHeroHeader(
+                          fullName: profile.fullName,
+                          subtitle: (profile.bio?.trim().isNotEmpty == true)
+                              ? profile.bio!.trim()
+                              : (_bio ?? ''),
+                          roleSummary: roleSummary,
+                          completeness: _computeCompleteness(profile),
+                          accentColor: activeAccent,
+                          bannerTemplateKey: bannerTpl.key,
+                          customBannerBytes: customBannerBytes,
+                          customBannerUrl: remoteBannerUrl,
+                          gender: _hasLocalGenderOverride
+                              ? _gender
+                              : (profile.gender ?? _gender),
+                          gradientColors: heroGradient,
+                          avatarUrl: profile.avatarUrl,
+                          email: user?.email,
+                          onEditTap: () => _openAccountSheet(profile),
+                          onBannerTap: () => ProfileBannerSheet.show(context),
+                          onAvatarTap: () async {
+                            final changed = await ProfileAvatarSheet.show(
+                              context,
+                              hasCustomAvatar: profile.avatarUrl != null &&
+                                  profile.avatarUrl!.trim().isNotEmpty,
+                            );
+                            if (changed == true && mounted) {
+                              _showSuccessToast(
+                                l10n.t(
+                                  'Profile photo updated!',
+                                  'បានធ្វើបច្ចុប្បន្នភាពរូបភាពប្រវត្តិរូប!',
+                                ),
+                              );
+                            }
+                          },
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 16),
                     ProfileStatsBar(
                       skillsCount: profile.skills.length,
                       matchesCount: matchesCount,
                       savedCount: savedCount,
+                      animationTrigger: _statsAnimTrigger,
                       onSkillsTap: () =>
                           _openSkillsSheet(profile, auth.availableSkills),
                       onMatchesTap: widget.onOpenMatches,
@@ -364,9 +515,50 @@ class _ProfileScreenState extends State<ProfileScreen>
                             _openSkillsSheet(profile, auth.availableSkills),
                       ),
                     ),
-                    _ProfileSectionLabel(l10n.preferencesSection),
+                    _ProfileSectionLabel(
+                      l10n.t('HISTORY', 'ប្រវត្តិ'),
+                    ),
                     StaggeredEntrance(
                       index: 2,
+                      step: const Duration(milliseconds: 40),
+                      child: ProfileMenuTile(
+                        icon: Icons.history_rounded,
+                        title: l10n.applyHistory,
+                        badgeText: applyItems.isNotEmpty
+                            ? (l10n.isKhmer
+                                ? '${applyItems.length} ដង'
+                                : '${applyItems.length} applied')
+                            : null,
+                        subtitle: applyItems.isNotEmpty
+                            ? '${applyItems.first.job.title} • ${applyItems.first.formattedDateTime}'
+                            : l10n.t(
+                                'Jobs you applied to with date & time',
+                                'ការងារដែលអ្នកបានដាក់ពាក្យ មានថ្ងៃ និងម៉ោង',
+                              ),
+                        onTap: () => ProfileApplyHistorySheet.show(context),
+                      ),
+                    ),
+                    _ProfileSectionLabel(
+                      l10n.t('SECURITY', 'សុវត្ថិភាព'),
+                    ),
+                    StaggeredEntrance(
+                      index: 3,
+                      step: const Duration(milliseconds: 40),
+                      child: ProfileMenuTile(
+                        icon: Icons.shield_outlined,
+                        title: l10n.securityLogin,
+                        subtitle: l10n.securityLoginSub,
+                        onTap: () async {
+                          final msg = await ProfileSecuritySheet.show(context);
+                          if (msg != null && msg.isNotEmpty) {
+                            _showSuccessToast(msg);
+                          }
+                        },
+                      ),
+                    ),
+                    _ProfileSectionLabel(l10n.preferencesSection),
+                    StaggeredEntrance(
+                      index: 4,
                       step: const Duration(milliseconds: 40),
                       child: Builder(
                         builder: (context) {
@@ -419,9 +611,11 @@ class _ProfileScreenState extends State<ProfileScreen>
                       index: 3,
                       step: const Duration(milliseconds: 40),
                       child: ProfileMenuTile(
-                        icon: isDarkMode
-                            ? Icons.dark_mode_outlined
-                            : Icons.light_mode_outlined,
+                        icon: switch (themeMode) {
+                          ThemeMode.dark => Icons.dark_mode_outlined,
+                          ThemeMode.system => Icons.brightness_auto_rounded,
+                          ThemeMode.light => Icons.light_mode_outlined,
+                        },
                         title: l10n.appearance,
                         subtitle: l10n.chooseTheme,
                         onTap: () => ProfileThemeSheet.show(context),
@@ -431,8 +625,13 @@ class _ProfileScreenState extends State<ProfileScreen>
                             AnimatedSwitcher(
                               duration: const Duration(milliseconds: 220),
                               child: Text(
-                                isDarkMode ? l10n.dark : l10n.light,
-                                key: ValueKey('${isDarkMode}_${l10n.isKhmer}'),
+                                switch (themeMode) {
+                                  ThemeMode.dark => l10n.dark,
+                                  ThemeMode.system =>
+                                    l10n.t('Auto', 'ស្វ័យប្រវត្តិ'),
+                                  ThemeMode.light => l10n.light,
+                                },
+                                key: ValueKey('${themeMode.name}_${l10n.isKhmer}'),
                                 style: AppTextStyles.caption.copyWith(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,
@@ -602,44 +801,9 @@ class _ProfileScreenState extends State<ProfileScreen>
                         ),
                       ),
                     ),
-                    StaggeredEntrance(
-                      index: 4,
-                      step: const Duration(milliseconds: 40),
-                      child: ProfileMenuTile(
-                        icon: Icons.history_rounded,
-                        title: l10n.applyHistory,
-                        badgeText: applyItems.isNotEmpty
-                            ? (l10n.isKhmer
-                                ? '${applyItems.length} ដង'
-                                : '${applyItems.length} applied')
-                            : null,
-                        subtitle: applyItems.isNotEmpty
-                            ? '${applyItems.first.job.title} • ${applyItems.first.formattedDateTime}'
-                            : l10n.t(
-                                'Jobs you applied to with date & time',
-                                'ការងារដែលអ្នកបានដាក់ពាក្យ មានថ្ងៃ និងម៉ោង',
-                              ),
-                        onTap: () => ProfileApplyHistorySheet.show(context),
-                      ),
-                    ),
-                    StaggeredEntrance(
-                      index: 5,
-                      step: const Duration(milliseconds: 40),
-                      child: ProfileMenuTile(
-                        icon: Icons.shield_outlined,
-                        title: l10n.securityLogin,
-                        subtitle: l10n.securityLoginSub,
-                        onTap: () async {
-                          final msg = await ProfileSecuritySheet.show(context);
-                          if (msg != null && msg.isNotEmpty) {
-                            _showSuccessToast(msg);
-                          }
-                        },
-                      ),
-                    ),
                     _ProfileSectionLabel(l10n.supportSection),
                     StaggeredEntrance(
-                      index: 6,
+                      index: 7,
                       step: const Duration(milliseconds: 40),
                       child: ProfileMenuTile(
                         icon: Icons.help_outline_rounded,
@@ -649,7 +813,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                       ),
                     ),
                     StaggeredEntrance(
-                      index: 7,
+                      index: 8,
                       step: const Duration(milliseconds: 40),
                       child: ProfileMenuTile(
                         icon: Icons.logout_rounded,

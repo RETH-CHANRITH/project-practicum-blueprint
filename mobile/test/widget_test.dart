@@ -500,17 +500,17 @@ void main() {
 
     expect(currentPage(), closeTo(0.0, 0.01));
 
-    await tester.tap(find.text('Search'));
+    await tester.tap(find.byIcon(Icons.search_rounded).last);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     expect(currentPage(), closeTo(1.0, 0.01));
 
-    await tester.tap(find.text('Profile'));
+    await tester.tap(find.byIcon(Icons.person_outline_rounded));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     expect(currentPage(), closeTo(4.0, 0.01));
 
-    await tester.tap(find.text('Home'));
+    await tester.tap(find.byIcon(Icons.home_outlined));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     expect(currentPage(), closeTo(0.0, 0.01));

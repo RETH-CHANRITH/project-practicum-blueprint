@@ -64,7 +64,7 @@ class JobMatchApp extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light(prefs.accentColor),
           darkTheme: AppTheme.dark(prefs.accentColor),
-          themeMode: prefs.themeMode,
+          themeMode: prefs.effectiveThemeMode,
           themeAnimationDuration: Duration.zero,
           builder: (context, child) {
             final mq = MediaQuery.of(context);

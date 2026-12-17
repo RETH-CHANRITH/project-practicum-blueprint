@@ -312,6 +312,31 @@ class AuthRepository {
     return ProfileModel.fromJson(response as Map<String, dynamic>);
   }
 
+  /// Uploads a custom profile background banner image (base64 JPEG/PNG/WEBP).
+  Future<ProfileModel> uploadBanner({
+    required String imageBase64,
+    String contentType = 'image/jpeg',
+  }) async {
+    final response = await _apiClient.post(
+      '/profile/banner',
+      body: {
+        'image_base64': imageBase64,
+        'content_type': contentType,
+      },
+      requiresAuth: true,
+    );
+    return ProfileModel.fromJson(response as Map<String, dynamic>);
+  }
+
+  /// Removes the candidate's custom profile background photo.
+  Future<ProfileModel> removeBanner() async {
+    final response = await _apiClient.delete(
+      '/profile/banner',
+      requiresAuth: true,
+    );
+    return ProfileModel.fromJson(response as Map<String, dynamic>);
+  }
+
   /// Fetches available skills list for selection tags.
   Future<List<String>> getAvailableSkills() async {
     final response = await _apiClient.get('/skills', requiresAuth: false);

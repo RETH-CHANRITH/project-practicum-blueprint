@@ -67,8 +67,66 @@ class SecureStorageService {
     return raw != null ? int.tryParse(raw) : null;
   }
 
-  /// Clears all session keys upon logout.
+  /// Stores optional date of birth (YYYY-MM-DD) strictly per user.
+  Future<void> saveBirthday(int userId, DateTime? birthday) async {
+    final key = 'jobmatch_birthday_$userId';
+    if (birthday == null) {
+      await _storage.delete(key: key);
+    } else {
+      final y = birthday.year.toString().padLeft(4, '0');
+      final m = birthday.month.toString().padLeft(2, '0');
+      final d = birthday.day.toString().padLeft(2, '0');
+      await _storage.write(key: key, value: '$y-$m-$d');
+    }
+  }
+
+  /// Retrieves stored date of birth for the given user if present.
+  Future<DateTime?> getBirthday(int userId) async {
+    final raw = await _storage.read(key: 'jobmatch_birthday_$userId');
+    if (raw == null || raw.isEmpty) return null;
+    return DateTime.tryParse(raw);
+  }
+
+  /// Stores optional short bio strictly per user.
+  Future<void> saveBio(int userId, String? bio) async {
+    final key = 'jobmatch_bio_$userId';
+    final clean = bio?.trim() ?? '';
+    if (clean.isEmpty) {
+      await _storage.delete(key: key);
+    } else {
+      await _storage.write(key: key, value: clean);
+    }
+  }
+
+  /// Retrieves stored short bio for the given user if present.
+  Future<String?> getBio(int userId) async {
+    final raw = await _storage.read(key: 'jobmatch_bio_$userId');
+    if (raw == null || raw.trim().isEmpty) return null;
+    return raw.trim();
+  }
+
+  /// Stores optional gender ('male' | 'female') strictly per user.
+  Future<void> saveGender(int userId, String? gender) async {
+    final key = 'jobmatch_gender_$userId';
+    final clean = gender?.trim().toLowerCase() ?? '';
+    if (clean.isEmpty) {
+      await _storage.delete(key: key);
+    } else {
+      await _storage.write(key: key, value: clean);
+    }
+  }
+
+  /// Retrieves stored gender for the given user if present.
+  Future<String?> getGender(int userId) async {
+    final raw = await _storage.read(key: 'jobmatch_gender_$userId');
+    if (raw == null || raw.trim().isEmpty) return null;
+    return raw.trim().toLowerCase();
+  }
+
+  /// Clears active session keys upon logout while preserving per-user local data.
   Future<void> clearAll() async {
-    await _storage.deleteAll();
+    await _storage.delete(key: AppConstants.keyAccessToken);
+    await _storage.delete(key: AppConstants.keyUserEmail);
+    await _storage.delete(key: AppConstants.keyUserRole);
   }
 }

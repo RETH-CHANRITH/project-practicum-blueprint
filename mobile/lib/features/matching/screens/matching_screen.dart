@@ -188,25 +188,7 @@ class _MatchingScreenState extends State<MatchingScreen>
                               setState(() => _selectedFilter = f),
                         ),
                       ),
-                      SliverToBoxAdapter(
-                        child: AnimatedOpacity(
-                          opacity: matching.isRefreshing ? 1 : 0,
-                          duration: const Duration(milliseconds: 220),
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(20, 8, 20, 6),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(4),
-                              child: LinearProgressIndicator(
-                                minHeight: 2.5,
-                                backgroundColor: p.surfaceSubtle,
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                  p.accent,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                      const SliverToBoxAdapter(child: SizedBox(height: 10)),
                       if (matching.isInitialLoading)
                         const SliverToBoxAdapter(
                           child: HomeLoadingSkeleton(),

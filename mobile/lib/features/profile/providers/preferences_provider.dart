@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -29,6 +32,8 @@ class PreferencesProvider extends ChangeNotifier {
   static const _langKey = 'pref_language_code';
   static const _themeKey = 'pref_theme_mode';
   static const _accentKey = 'pref_accent_color';
+  static const _bannerKey = 'pref_profile_banner';
+  static const _bannerCustomKey = 'pref_profile_banner_custom_b64';
   static const _scaleKey = 'pref_text_scale';
 
   static const List<AccentColorOption> accentOptions = [
@@ -115,10 +120,21 @@ class PreferencesProvider extends ChangeNotifier {
 
   bool _jobNotificationsEnabled = true;
   String _languageCode = 'en';
-  bool _isDarkMode = false;
+  ThemeMode _themeMode = ThemeMode.light;
   String _accentColorKey = 'blue';
+  String _profileBannerKey = 'aurora';
+  Uint8List? _customBannerBytes;
+  int? _activeBannerUserId;
   double _textScale = 1.00;
   bool _loaded = false;
+  Timer? _autoThemeTimer;
+  bool _lastAutoNight = isCambodiaNight();
+
+  /// Returns true during Cambodia nighttime (6:00 PM – 5:59 AM ICT, UTC+7).
+  static bool isCambodiaNight({DateTime? utcNow}) {
+    final ict = (utcNow ?? DateTime.now().toUtc()).add(const Duration(hours: 7));
+    return ict.hour < 6 || ict.hour >= 18;
+  }
 
   PreferencesProvider({FlutterSecureStorage? storage})
       : _storage = storage ?? const FlutterSecureStorage();
@@ -127,14 +143,50 @@ class PreferencesProvider extends ChangeNotifier {
   String get languageCode => _languageCode;
   bool get isKhmer => _languageCode == 'km';
   String get languageLabel => isKhmer ? 'ភាសាខ្មែរ' : 'English';
-  bool get isDarkMode => _isDarkMode;
-  ThemeMode get themeMode => _isDarkMode ? ThemeMode.dark : ThemeMode.light;
+  bool get isDarkMode => effectiveThemeMode == ThemeMode.dark;
+  bool get isSystemMode => _themeMode == ThemeMode.system;
+  ThemeMode get themeMode => _themeMode;
+
+  /// Resolved theme mode applied to MaterialApp:
+  /// - Light / Dark: fixed user choice
+  /// - System (Auto): real-time Cambodia time (Light 6 AM–6 PM, Dark 6 PM–6 AM ICT)
+  ThemeMode get effectiveThemeMode {
+    if (_themeMode == ThemeMode.system) {
+      return isCambodiaNight() ? ThemeMode.dark : ThemeMode.light;
+    }
+    return _themeMode;
+  }
+
+  void _syncAutoThemeTimer() {
+    _autoThemeTimer?.cancel();
+    _autoThemeTimer = null;
+    if (_themeMode != ThemeMode.system) return;
+    _lastAutoNight = isCambodiaNight();
+    _autoThemeTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      final nowNight = isCambodiaNight();
+      if (nowNight != _lastAutoNight) {
+        _lastAutoNight = nowNight;
+        notifyListeners();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _autoThemeTimer?.cancel();
+    super.dispose();
+  }
 
   AccentColorOption get accentOption => accentOptions.firstWhere(
         (o) => o.key == _accentColorKey,
         orElse: () => accentOptions.first,
       );
   Color get accentColor => accentOption.color;
+  String get profileBannerKey => _profileBannerKey;
+  Uint8List? get customBannerBytes =>
+      _profileBannerKey == 'custom' ? _customBannerBytes : null;
+  bool get hasCustomBanner =>
+      _profileBannerKey == 'custom' && _customBannerBytes != null;
   double get textScale => _textScale;
 
   String get fontSizeLabel {
@@ -144,8 +196,14 @@ class PreferencesProvider extends ChangeNotifier {
     return 'Default';
   }
 
+  String get themeModeLabel => switch (_themeMode) {
+        ThemeMode.dark => 'Dark',
+        ThemeMode.system => 'Auto',
+        ThemeMode.light => 'Light',
+      };
+
   String get appearanceSummary =>
-      '${_isDarkMode ? 'Dark' : 'Light'} • ${accentOption.label} • $fontSizeLabel';
+      '$themeModeLabel • ${accentOption.label} • $fontSizeLabel';
 
   Future<void> load() async {
     if (_loaded) return;
@@ -158,7 +216,14 @@ class PreferencesProvider extends ChangeNotifier {
       if (langRaw == 'en' || langRaw == 'km') _languageCode = langRaw!;
 
       final themeRaw = await _storage.read(key: _themeKey);
-      if (themeRaw != null) _isDarkMode = themeRaw == 'dark';
+      if (themeRaw == 'dark') {
+        _themeMode = ThemeMode.dark;
+      } else if (themeRaw == 'system') {
+        _themeMode = ThemeMode.system;
+      } else if (themeRaw == 'light') {
+        _themeMode = ThemeMode.light;
+      }
+      _syncAutoThemeTimer();
 
       final accentRaw = await _storage.read(key: _accentKey);
       if (accentRaw != null && accentOptions.any((o) => o.key == accentRaw)) {
@@ -195,14 +260,23 @@ class PreferencesProvider extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> setDarkMode(bool enabled) async {
-    if (_isDarkMode == enabled) return;
-    _isDarkMode = enabled;
+  Future<void> setThemeMode(ThemeMode mode) async {
+    if (_themeMode == mode) return;
+    _themeMode = mode;
+    _syncAutoThemeTimer();
     notifyListeners();
+    final value = switch (mode) {
+      ThemeMode.dark => 'dark',
+      ThemeMode.system => 'system',
+      ThemeMode.light => 'light',
+    };
     try {
-      await _storage.write(key: _themeKey, value: enabled ? 'dark' : 'light');
+      await _storage.write(key: _themeKey, value: value);
     } catch (_) {}
   }
+
+  Future<void> setDarkMode(bool enabled) =>
+      setThemeMode(enabled ? ThemeMode.dark : ThemeMode.light);
 
   Future<void> setAccentColor(String key) async {
     if (!accentOptions.any((o) => o.key == key)) return;
@@ -211,6 +285,98 @@ class PreferencesProvider extends ChangeNotifier {
     notifyListeners();
     try {
       await _storage.write(key: _accentKey, value: key);
+    } catch (_) {}
+  }
+
+  String _bannerKeyFor(int? userId) =>
+      userId != null && userId > 0 ? '${_bannerKey}_user_$userId' : _bannerKey;
+
+  String _customBannerKeyFor(int? userId) => userId != null && userId > 0
+      ? '${_bannerCustomKey}_user_$userId'
+      : _bannerCustomKey;
+
+  /// Loads the Profile Background (template + optional custom photo) strictly
+  /// for [userId], preventing any banner bleed across different accounts.
+  Future<void> loadBannerForUser(int userId) async {
+    if (userId <= 0 || _activeBannerUserId == userId) return;
+    _activeBannerUserId = userId;
+    _profileBannerKey = 'aurora';
+    _customBannerBytes = null;
+    notifyListeners();
+
+    try {
+      final bannerRaw = await _storage.read(key: _bannerKeyFor(userId));
+      final customB64 = await _storage.read(key: _customBannerKeyFor(userId));
+      if (_activeBannerUserId != userId) return;
+
+      _profileBannerKey =
+          (bannerRaw != null && bannerRaw.isNotEmpty) ? bannerRaw : 'aurora';
+      if (customB64 != null && customB64.isNotEmpty) {
+        try {
+          _customBannerBytes = base64Decode(customB64);
+        } catch (_) {
+          _customBannerBytes = null;
+        }
+      } else {
+        _customBannerBytes = null;
+      }
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  /// Clears in-memory Profile Background on logout while keeping each user's
+  /// saved background safely persisted under their own userId key.
+  void clearBannerMemory() {
+    _activeBannerUserId = null;
+    _profileBannerKey = 'aurora';
+    _customBannerBytes = null;
+    notifyListeners();
+  }
+
+  Future<void> setProfileBanner(String key) async {
+    if (_profileBannerKey == key) return;
+    _profileBannerKey = key;
+    notifyListeners();
+    try {
+      await _storage.write(
+        key: _bannerKeyFor(_activeBannerUserId),
+        value: key,
+      );
+    } catch (_) {}
+  }
+
+  Future<void> setCustomBannerBytes(Uint8List bytes) async {
+    _customBannerBytes = bytes;
+    _profileBannerKey = 'custom';
+    notifyListeners();
+    try {
+      await Future.wait([
+        _storage.write(
+          key: _customBannerKeyFor(_activeBannerUserId),
+          value: base64Encode(bytes),
+        ),
+        _storage.write(
+          key: _bannerKeyFor(_activeBannerUserId),
+          value: 'custom',
+        ),
+      ]);
+    } catch (_) {}
+  }
+
+  Future<void> clearCustomBanner() async {
+    _customBannerBytes = null;
+    if (_profileBannerKey == 'custom') {
+      _profileBannerKey = 'aurora';
+    }
+    notifyListeners();
+    try {
+      await Future.wait([
+        _storage.delete(key: _customBannerKeyFor(_activeBannerUserId)),
+        _storage.write(
+          key: _bannerKeyFor(_activeBannerUserId),
+          value: _profileBannerKey,
+        ),
+      ]);
     } catch (_) {}
   }
 

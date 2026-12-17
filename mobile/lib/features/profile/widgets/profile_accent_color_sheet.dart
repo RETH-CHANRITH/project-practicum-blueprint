@@ -7,6 +7,7 @@ import '../../../core/theme/app_theme_colors.dart';
 import '../../../shared/widgets/press_scale.dart';
 import '../../../shared/widgets/theme_reveal_overlay.dart';
 import '../providers/preferences_provider.dart';
+import 'profile_floating_card.dart';
 
 /// Studio-grade Accent Color picker with an ambient live mini-app showcase
 /// (featured job card, match progress bar, toggle, and floating nav preview)
@@ -15,10 +16,9 @@ class ProfileAccentColorSheet extends StatefulWidget {
   const ProfileAccentColorSheet({super.key});
 
   static Future<void> show(BuildContext context) {
-    return showModalBottomSheet<void>(
+    return showProfileFloatingCard<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      barrierLabel: 'Accent Color',
       builder: (_) => const ProfileAccentColorSheet(),
     );
   }

@@ -159,23 +159,19 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   void _openFilters() {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => FilterBottomSheet(
-        currentLocation: _location,
-        currentCategory: _category,
-        currentLevel: _level,
-        onApply: ({category, level, location}) {
-          setState(() {
-            _location = location;
-            _category = category;
-            _level = level;
-          });
-          _runSearch(recordHistory: false);
-        },
-      ),
+    FilterBottomSheet.show(
+      context,
+      currentLocation: _location,
+      currentCategory: _category,
+      currentLevel: _level,
+      onApply: ({category, level, location}) {
+        setState(() {
+          _location = location;
+          _category = category;
+          _level = level;
+        });
+        _runSearch(recordHistory: false);
+      },
     );
   }
 
@@ -245,25 +241,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 onFilterTap: _openFilters,
               ),
             ),
-            // Sleek hairline real-time loading progress bar (no jarring flicker)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 6, 24, 0),
-              child: AnimatedOpacity(
-                opacity: _isLoading ? 1.0 : 0.0,
-                duration: const Duration(milliseconds: 160),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: SizedBox(
-                    height: 2.5,
-                    child: LinearProgressIndicator(
-                      backgroundColor: p.border,
-                      valueColor: AlwaysStoppedAnimation<Color>(p.accent),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
             SizedBox(
               height: 38,
               child: ListView.separated(

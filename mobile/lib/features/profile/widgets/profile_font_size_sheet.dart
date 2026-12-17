@@ -6,6 +6,7 @@ import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../shared/widgets/press_scale.dart';
 import '../providers/preferences_provider.dart';
+import 'profile_floating_card.dart';
 
 /// Studio-grade real-time Font Size sheet:
 /// Dragging the slider or tapping a preset smoothly scales BOTH the live
@@ -15,10 +16,9 @@ class ProfileFontSizeSheet extends StatefulWidget {
   const ProfileFontSizeSheet({super.key});
 
   static Future<void> show(BuildContext context) {
-    return showModalBottomSheet<void>(
+    return showProfileFloatingCard<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      barrierLabel: 'Font Size',
       builder: (_) => const ProfileFontSizeSheet(),
     );
   }

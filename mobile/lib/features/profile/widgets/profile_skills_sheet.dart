@@ -9,6 +9,7 @@ import '../../../data/models/user_model.dart';
 import '../../../shared/widgets/press_scale.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../matching/providers/matching_provider.dart';
+import 'profile_floating_card.dart';
 import 'setup_add_custom_sheet.dart';
 
 /// Premium modal bottom sheet for editing Preferred Role, Experience Level,
@@ -28,10 +29,9 @@ class ProfileSkillsSheet extends StatefulWidget {
     required ProfileModel profile,
     required List<String> availableSkills,
   }) {
-    return showModalBottomSheet<bool>(
+    return showProfileFloatingCard<bool>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      barrierLabel: 'My Skills & Role',
       builder: (_) => ProfileSkillsSheet(
         profile: profile,
         availableSkills: availableSkills,

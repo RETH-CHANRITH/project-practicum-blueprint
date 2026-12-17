@@ -4,7 +4,7 @@ import 'match_recommendation.dart';
 class ChatMessage {
   final String role; // 'user' or 'assistant'
   final String text;
-  final String? source; // 'gemini' or 'fallback'
+  final String? source; // 'rag_llm', 'gemini', or 'fallback'
   final String? model;
   final int? usedJobId;
   final List<MatchRecommendation> recommendedJobs;
@@ -40,4 +40,25 @@ class ChatMessage {
         'role': role,
         'content': text,
       };
+
+  Map<String, dynamic> toJson() => {
+        'role': role,
+        'text': text,
+        'source': source,
+        'model': model,
+        'used_job_id': usedJobId,
+        'timestamp': timestamp.toIso8601String(),
+      };
+
+  factory ChatMessage.fromJson(Map<String, dynamic> json) {
+    return ChatMessage(
+      role: (json['role'] as String?) ?? 'assistant',
+      text: (json['text'] as String?) ?? '',
+      source: json['source'] as String?,
+      model: json['model'] as String?,
+      usedJobId: (json['used_job_id'] as num?)?.toInt(),
+      timestamp: DateTime.tryParse((json['timestamp'] as String?) ?? '') ??
+          DateTime.now(),
+    );
+  }
 }

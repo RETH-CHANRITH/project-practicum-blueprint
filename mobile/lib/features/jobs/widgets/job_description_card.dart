@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme_colors.dart';
+import '../../../shared/widgets/press_scale.dart';
 
-/// Clean, solid-surface Job Description card displaying emoji-free paragraphs
-/// and bullet points separated from location/contact metadata.
-class JobDescriptionCard extends StatelessWidget {
+/// Clean, structured Job Description card displaying section headings (`## `),
+/// crisp bullet points (`• `), and readable paragraphs with smooth expand/collapse
+/// when descriptions are long.
+class JobDescriptionCard extends StatefulWidget {
   final List<String> paragraphs;
   final bool isLoading;
 
@@ -16,9 +18,22 @@ class JobDescriptionCard extends StatelessWidget {
   });
 
   @override
+  State<JobDescriptionCard> createState() => _JobDescriptionCardState();
+}
+
+class _JobDescriptionCardState extends State<JobDescriptionCard> {
+  static const int _collapsedBlockLimit = 7;
+  bool _expanded = false;
+
+  @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final hasContent = paragraphs.isNotEmpty;
+    final l10n = context.l10n;
+    final hasContent = widget.paragraphs.isNotEmpty;
+    final isCollapsible = widget.paragraphs.length > _collapsedBlockLimit;
+    final visibleBlocks = (isCollapsible && !_expanded)
+        ? widget.paragraphs.take(_collapsedBlockLimit).toList()
+        : widget.paragraphs;
 
     return Container(
       width: double.infinity,
@@ -54,49 +69,139 @@ class JobDescriptionCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 10),
-              Text(
-                context.l10n.jobDescription,
-                style: AppTextStyles.h3.copyWith(
-                  fontSize: 16.5,
-                  fontWeight: FontWeight.w800,
-                  color: p.textPrimary,
+              Expanded(
+                child: Text(
+                  l10n.jobDescription,
+                  style: AppTextStyles.h3.copyWith(
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w800,
+                    color: p.textPrimary,
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 14),
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 240),
-            switchInCurve: Curves.easeOutCubic,
-            child: (isLoading && !hasContent)
-                ? const _LoadingLines(key: ValueKey('loading'))
-                : hasContent
-                    ? Column(
-                        key: const ValueKey('content'),
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          for (int i = 0; i < paragraphs.length; i++) ...[
-                            if (i > 0) const SizedBox(height: 10),
-                            _buildParagraph(p, paragraphs[i]),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 240),
+              switchInCurve: Curves.easeOutCubic,
+              child: (widget.isLoading && !hasContent)
+                  ? const _LoadingLines(key: ValueKey('loading'))
+                  : hasContent
+                      ? Column(
+                          key: ValueKey('content_${visibleBlocks.length}'),
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (int i = 0; i < visibleBlocks.length; i++) ...[
+                              if (i > 0)
+                                SizedBox(
+                                  height: visibleBlocks[i].startsWith('## ')
+                                      ? 16
+                                      : (visibleBlocks[i].startsWith('• ')
+                                          ? 8
+                                          : 11),
+                                ),
+                              _buildBlock(p, visibleBlocks[i]),
+                            ],
                           ],
-                        ],
-                      )
-                    : Text(
-                        'No detailed description provided by the source listing.',
-                        key: const ValueKey('empty'),
-                        style: AppTextStyles.body.copyWith(
-                          fontSize: 14,
-                          height: 1.55,
-                          color: p.textSecondary,
+                        )
+                      : Text(
+                          l10n.t(
+                            'Full details are available on the original job posting — tap Apply Now below to view.',
+                            'ព័ត៌មានលម្អិតពេញលេញមាននៅលើគេហទំព័រដើម — ចុច Apply Now ខាងក្រោមដើម្បីមើល។',
+                          ),
+                          key: const ValueKey('empty'),
+                          style: AppTextStyles.body.copyWith(
+                            fontSize: 14,
+                            height: 1.55,
+                            color: p.textSecondary,
+                          ),
                         ),
-                      ),
+            ),
           ),
+          if (hasContent && isCollapsible) ...[
+            const SizedBox(height: 14),
+            PressScale(
+              onTap: () => setState(() => _expanded = !_expanded),
+              pressedScale: 0.97,
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                decoration: BoxDecoration(
+                  color: p.accent.withValues(alpha: p.isDark ? 0.14 : 0.08),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      _expanded
+                          ? l10n.t('Show Less', 'បង្ហាញតិច')
+                          : l10n.t(
+                              'Read Full Description (+${widget.paragraphs.length - _collapsedBlockLimit})',
+                              'អានលម្អិតទាំងអស់ (+${widget.paragraphs.length - _collapsedBlockLimit})',
+                            ),
+                      style: AppTextStyles.bodySmall.copyWith(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: p.accent,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    AnimatedRotation(
+                      turns: _expanded ? 0.5 : 0.0,
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      child: Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 18,
+                        color: p.accent,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
   }
 
-  Widget _buildParagraph(AppThemePalette p, String text) {
+  Widget _buildBlock(AppThemePalette p, String text) {
+    if (text.startsWith('## ')) {
+      final heading = text.substring(3).trim();
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            width: 3.5,
+            height: 16,
+            margin: const EdgeInsets.only(right: 9),
+            decoration: BoxDecoration(
+              color: p.accent,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              heading,
+              style: AppTextStyles.h3.copyWith(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w700,
+                color: p.textPrimary,
+                letterSpacing: -0.1,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
     if (text.startsWith('• ')) {
       final item = text.substring(2).trim();
       return Row(
@@ -105,7 +210,7 @@ class JobDescriptionCard extends StatelessWidget {
           Container(
             width: 6,
             height: 6,
-            margin: const EdgeInsets.only(top: 8, right: 10),
+            margin: const EdgeInsets.only(top: 8.5, right: 10),
             decoration: BoxDecoration(
               color: p.accent,
               shape: BoxShape.circle,
@@ -116,7 +221,7 @@ class JobDescriptionCard extends StatelessWidget {
               item,
               style: AppTextStyles.body.copyWith(
                 fontSize: 14,
-                height: 1.55,
+                height: 1.58,
                 color: p.textSecondary,
               ),
             ),
@@ -129,7 +234,7 @@ class JobDescriptionCard extends StatelessWidget {
       text,
       style: AppTextStyles.body.copyWith(
         fontSize: 14.2,
-        height: 1.6,
+        height: 1.62,
         color: p.textSecondary,
       ),
     );

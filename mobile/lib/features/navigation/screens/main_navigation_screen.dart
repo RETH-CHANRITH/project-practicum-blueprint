@@ -8,6 +8,7 @@ import '../../home/screens/home_screen.dart';
 import '../../matching/providers/matching_provider.dart';
 import '../../matching/screens/matching_screen.dart';
 import '../../notifications/providers/notifications_provider.dart';
+import '../../matching/providers/ai_chat_provider.dart';
 import '../../profile/providers/apply_history_provider.dart';
 import '../../profile/providers/preferences_provider.dart';
 import '../../profile/screens/profile_screen.dart';
@@ -36,6 +37,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
   double _accumulatedScrollDelta = 0.0;
   MatchingProvider? _matchingProvider;
   NotificationsProvider? _notificationsProvider;
+  final ValueNotifier<int> _profileVisitNotifier = ValueNotifier<int>(0);
+  int _lastNotifiedPageIndex = 0;
 
   static const double _toggleThreshold = 14.0;
 
@@ -56,6 +59,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
         child: ProfileScreen(
           onOpenMatches: () => _selectTab(2),
           onOpenSaved: () => _selectTab(3),
+          visitListenable: _profileVisitNotifier,
         ),
       ),
     ];
@@ -72,6 +76,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
         final userId = auth.currentUser?.id;
         if (auth.isAuthenticated && userId != null) {
           context.read<ApplyHistoryProvider>().loadForUser(userId);
+          context.read<AiChatProvider>().loadForUser(userId);
+          context.read<PreferencesProvider>().loadBannerForUser(userId);
           _initRealtimeNotifications(userId);
         }
       } catch (_) {
@@ -141,6 +147,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
     _notificationsProvider?.stopRealtimePolling();
     _pageController.removeListener(_onPageScroll);
     _pageController.dispose();
+    _profileVisitNotifier.dispose();
     super.dispose();
   }
 
@@ -247,6 +254,10 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
                 controller: _pageController,
                 physics: const BouncingScrollPhysics(),
                 onPageChanged: (index) {
+                  if (index == 4 && _lastNotifiedPageIndex != 4) {
+                    _profileVisitNotifier.value++;
+                  }
+                  _lastNotifiedPageIndex = index;
                   setState(() {
                     _currentIndex = index;
                     _isNavBarVisible = true;

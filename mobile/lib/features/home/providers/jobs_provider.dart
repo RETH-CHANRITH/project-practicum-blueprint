@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import '../../../core/network/api_exceptions.dart';
 import '../../../data/models/job_model.dart';
 import '../../../data/repositories/jobs_repository.dart';
+import '../../../data/utils/job_feed_rotator.dart';
 
 /// State management for the job feed, search queries, pagination, and multi-source filtering.
 class JobsProvider extends ChangeNotifier {
@@ -24,6 +25,7 @@ class JobsProvider extends ChangeNotifier {
 
   // Pagination
   int _currentPage = 1;
+  int _refreshCount = 0;
   static const int _pageSize = 20;
 
   JobsProvider({JobsRepository? jobsRepository})
@@ -72,7 +74,12 @@ class JobsProvider extends ChangeNotifier {
   }
 
   /// Initial or pull-to-refresh fetch.
+  /// When [refresh] is true and jobs already exist, pins any brand-new jobs to
+  /// the very top and rotates in fresh vacancies so pull-to-refresh never feels frozen.
   Future<void> fetchJobs({bool refresh = false}) async {
+    final isPullRefresh = refresh && _jobs.isNotEmpty;
+    final previousJobs = List<JobModel>.from(_jobs);
+
     if (refresh) {
       _currentPage = 1;
     }
@@ -89,12 +96,44 @@ class JobsProvider extends ChangeNotifier {
         level: _level,
         type: _type,
         workArrangement: _workArrangement,
-        page: _currentPage,
+        page: 1,
         pageSize: _pageSize,
       );
 
-      _jobs = result.jobs;
       _totalJobs = result.total;
+
+      if (isPullRefresh && result.jobs.isNotEmpty) {
+        _refreshCount++;
+        final rotatedPage = JobFeedRotator.nextRotatedPage(
+          refreshCount: _refreshCount,
+          totalJobs: result.total,
+          pageSize: _pageSize,
+        );
+        List<JobModel> rotatedJobs = const [];
+        if (rotatedPage > 1) {
+          try {
+            final extra = await _jobsRepository.getJobs(
+              keyword: _keyword,
+              source: _selectedSource,
+              location: _location,
+              category: _category,
+              level: _level,
+              type: _type,
+              workArrangement: _workArrangement,
+              page: rotatedPage,
+              pageSize: _pageSize,
+            );
+            rotatedJobs = extra.jobs;
+          } catch (_) {}
+        }
+        _jobs = JobFeedRotator.buildRefreshedFeed(
+          previousJobs: previousJobs,
+          latestPageJobs: result.jobs,
+          rotatedPageJobs: rotatedJobs,
+        );
+      } else {
+        _jobs = result.jobs;
+      }
     } on ApiException catch (e) {
       _errorMessage = e.message;
     } catch (e) {
@@ -126,7 +165,8 @@ class JobsProvider extends ChangeNotifier {
         pageSize: _pageSize,
       );
 
-      _jobs.addAll(result.jobs);
+      final existingIds = _jobs.map((j) => j.id).toSet();
+      _jobs.addAll(result.jobs.where((j) => existingIds.add(j.id)));
       _totalJobs = result.total;
       _currentPage = nextPage;
     } catch (e) {

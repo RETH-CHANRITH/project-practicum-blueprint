@@ -39,6 +39,11 @@ class Profile(Base):
     preferred_location = Column(String(100), default="Phnom Penh", nullable=False)
     expected_salary = Column(Numeric(10, 2), nullable=True)
     avatar_url = Column(Text, nullable=True)
+    date_of_birth = Column(Date, nullable=True)
+    gender = Column(String(20), nullable=True)
+    bio = Column(String(300), nullable=True)
+    banner_template = Column(String(50), nullable=True)
+    banner_url = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
 

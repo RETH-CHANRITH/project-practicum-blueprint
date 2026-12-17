@@ -15,11 +15,15 @@ enum CambodiaDayPeriod { morning, afternoon, evening, night }
 class GreetingAvatarOrb extends StatefulWidget {
   final CambodiaDayPeriod period;
   final double size;
+  final bool isTrackingSearch;
+  final double searchTrackProgress;
 
   const GreetingAvatarOrb({
     super.key,
     required this.period,
     this.size = 46,
+    this.isTrackingSearch = false,
+    this.searchTrackProgress = 0.0,
   });
 
   @override
@@ -210,51 +214,111 @@ class _GreetingAvatarOrbState extends State<GreetingAvatarOrb>
 
           // Smooth subtle gaze drift layered on top of each expression.
           final gazeAngle = _gazeController.value * math.pi * 2.0;
-          final gazeX = math.sin(gazeAngle) * (size * 0.038);
-          final gazeY = math.sin(gazeAngle * 2.0) * (size * 0.018);
-
+          final idleGazeX = math.sin(gazeAngle) * (size * 0.038);
+          final idleGazeY = math.sin(gazeAngle * 2.0) * (size * 0.018);
           final blinkT =
               _blinkController.isAnimating ? _blinkController.value : 0.0;
-          final blinkY = _blinkScale(blinkT);
-          final currentSpec = _currentMorphedSpec();
+          final idleBlinkY = _blinkScale(blinkT);
+          final idleSpec = _currentMorphedSpec();
 
-          return Transform.scale(
-            scale: orbScale,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 500),
-              curve: Curves.easeInOut,
-              width: size,
-              height: size,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [palette.top, palette.bottom],
+          return TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: widget.isTrackingSearch ? 1.0 : 0.0),
+            duration: const Duration(milliseconds: 320),
+            curve: Curves.easeOutCubic,
+            builder: (context, trackActive, _) {
+              return TweenAnimationBuilder<double>(
+                tween: Tween<double>(
+                  end: widget.searchTrackProgress.clamp(0.0, 1.0),
                 ),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.45),
-                  width: 1.2,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: palette.glow.withValues(alpha: 0.28 + 0.14 * breath),
-                    blurRadius: 12 + 4 * breath,
-                    spreadRadius: 0.5 + 1.0 * breath,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: SizedBox.expand(
-                child: CustomPaint(
-                  painter: OrbEyesPainter(
-                    spec: currentSpec,
-                    gazeOffset: Offset(gazeX, gazeY),
-                    blinkScaleY: blinkY,
-                  ),
-                ),
-              ),
-            ),
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                builder: (context, trackT, _) {
+                  // Smoothly blend idle gaze -> active downward & rightward tracking
+                  final targetGazeX = (-0.02 + 0.24 * trackT) * size;
+                  final targetGazeY = size * 0.14;
+                  final gazeX =
+                      idleGazeX + (targetGazeX - idleGazeX) * trackActive;
+                  final gazeY =
+                      idleGazeY + (targetGazeY - idleGazeY) * trackActive;
+                  final blinkY = idleBlinkY + (1.0 - idleBlinkY) * trackActive;
+                  final currentSpec = trackActive > 0.05
+                      ? OrbExpressionSpec.lerp(
+                          idleSpec,
+                          OrbExpressionSpec.forExpression(
+                            OrbExpression.attentive,
+                          ),
+                          trackActive,
+                        )
+                      : idleSpec;
+
+                  // Smooth head lean, tilt & 3D yaw following the user's typing
+                  final headDx = (1.5 + 4.5 * trackT) * trackActive;
+                  final headDy = 2.8 * trackActive;
+                  final headTiltZ = (0.04 - 0.26 * trackT) * trackActive;
+                  final headYawY = (-0.08 - 0.28 * trackT) * trackActive;
+                  final headPitchX = 0.16 * trackActive;
+
+                  final headMatrix = Matrix4.identity()
+                    ..setEntry(3, 2, 0.004)
+                    ..rotateX(headPitchX)
+                    ..rotateY(headYawY)
+                    ..rotateZ(headTiltZ);
+
+                  return Transform.translate(
+                    offset: Offset(headDx, headDy),
+                    child: Transform(
+                      alignment: Alignment.center,
+                      transform: headMatrix,
+                      child: Transform.scale(
+                        scale: orbScale * (1.0 + 0.04 * trackActive),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 500),
+                          curve: Curves.easeInOut,
+                          width: size,
+                          height: size,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [palette.top, palette.bottom],
+                            ),
+                            border: Border.all(
+                              color: Colors.white.withValues(
+                                alpha: 0.45 + 0.22 * trackActive,
+                              ),
+                              width: 1.2 + 0.3 * trackActive,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: palette.glow.withValues(
+                                  alpha: 0.28 +
+                                      0.14 * breath +
+                                      0.16 * trackActive,
+                                ),
+                                blurRadius: 12 + 4 * breath + 6 * trackActive,
+                                spreadRadius:
+                                    0.5 + 1.0 * breath + 0.8 * trackActive,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: SizedBox.expand(
+                            child: CustomPaint(
+                              painter: OrbEyesPainter(
+                                spec: currentSpec,
+                                gazeOffset: Offset(gazeX, gazeY),
+                                blinkScaleY: blinkY,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
           );
         },
       ),

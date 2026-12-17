@@ -6,17 +6,17 @@ import '../../../core/theme/app_text_styles.dart';
 import '../../../shared/widgets/press_scale.dart';
 import '../../../shared/widgets/theme_reveal_overlay.dart';
 import '../providers/preferences_provider.dart';
+import 'profile_floating_card.dart';
 
-/// Refined iOS-native Theme picker with side-by-side Light & Dark miniature
-/// app previews so the user sees each theme before tapping Apply.
+/// Refined iOS-native Appearance picker with Light, Dark, and System
+/// (auto-follows device & scheduled sunset/sunrise) miniature app previews.
 class ProfileThemeSheet extends StatefulWidget {
   const ProfileThemeSheet({super.key});
 
   static Future<void> show(BuildContext context) {
-    return showModalBottomSheet<void>(
+    return showProfileFloatingCard<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      barrierLabel: 'Appearance',
       builder: (_) => const ProfileThemeSheet(),
     );
   }
@@ -26,12 +26,12 @@ class ProfileThemeSheet extends StatefulWidget {
 }
 
 class _ProfileThemeSheetState extends State<ProfileThemeSheet> {
-  late bool _draftDark;
+  late ThemeMode _draftMode;
 
   @override
   void initState() {
     super.initState();
-    _draftDark = context.read<PreferencesProvider>().isDarkMode;
+    _draftMode = context.read<PreferencesProvider>().themeMode;
   }
 
   @override
@@ -47,12 +47,21 @@ class _ProfileThemeSheetState extends State<ProfileThemeSheet> {
     final accent = prefs.accentColor;
     final bottomInset = MediaQuery.of(context).padding.bottom;
 
+    final applyLabel = switch (_draftMode) {
+      ThemeMode.dark => context.l10n.applyDarkMode,
+      ThemeMode.system => context.l10n.t(
+          'Use Auto (Cambodia Time)',
+          'ប្រើស្វ័យប្រវត្តិ (ម៉ោងកម្ពុជា)',
+        ),
+      ThemeMode.light => context.l10n.applyLightMode,
+    };
+
     return Container(
       decoration: BoxDecoration(
         color: sheetBg,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       ),
-      padding: EdgeInsets.fromLTRB(20, 10, 20, bottomInset + 20),
+      padding: EdgeInsets.fromLTRB(18, 10, 18, bottomInset + 20),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -68,7 +77,7 @@ class _ProfileThemeSheetState extends State<ProfileThemeSheet> {
           ),
           const SizedBox(height: 12),
 
-          // Full-width header (Cancel | Theme)
+          // Full-width header (Cancel | Appearance)
           SizedBox(
             width: double.infinity,
             height: 36,
@@ -109,15 +118,15 @@ class _ProfileThemeSheetState extends State<ProfileThemeSheet> {
           ),
           const SizedBox(height: 18),
 
-          // Side-by-side miniature Light & Dark app mockup cards
+          // 3 side-by-side miniature app mockup cards: Light | Dark | System
           Row(
             children: [
               Expanded(
                 child: _ThemeMockupOption(
                   label: context.l10n.light,
                   icon: Icons.light_mode_outlined,
-                  isDarkPreview: false,
-                  selected: !_draftDark,
+                  previewMode: ThemeMode.light,
+                  selected: _draftMode == ThemeMode.light,
                   accent: accent,
                   cardBg: cardBg,
                   primaryText: primaryText,
@@ -125,17 +134,17 @@ class _ProfileThemeSheetState extends State<ProfileThemeSheet> {
                   sheetIsDark: isDark,
                   onTap: () {
                     HapticFeedback.selectionClick();
-                    setState(() => _draftDark = false);
+                    setState(() => _draftMode = ThemeMode.light);
                   },
                 ),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 10),
               Expanded(
                 child: _ThemeMockupOption(
                   label: context.l10n.dark,
                   icon: Icons.dark_mode_outlined,
-                  isDarkPreview: true,
-                  selected: _draftDark,
+                  previewMode: ThemeMode.dark,
+                  selected: _draftMode == ThemeMode.dark,
                   accent: accent,
                   cardBg: cardBg,
                   primaryText: primaryText,
@@ -143,30 +152,70 @@ class _ProfileThemeSheetState extends State<ProfileThemeSheet> {
                   sheetIsDark: isDark,
                   onTap: () {
                     HapticFeedback.selectionClick();
-                    setState(() => _draftDark = true);
+                    setState(() => _draftMode = ThemeMode.dark);
+                  },
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _ThemeMockupOption(
+                  label: context.l10n.t('Auto', 'ស្វ័យប្រវត្តិ'),
+                  icon: Icons.brightness_auto_rounded,
+                  previewMode: ThemeMode.system,
+                  selected: _draftMode == ThemeMode.system,
+                  accent: accent,
+                  cardBg: cardBg,
+                  primaryText: primaryText,
+                  secondaryText: secondaryText,
+                  sheetIsDark: isDark,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    setState(() => _draftMode = ThemeMode.system);
                   },
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 18),
 
-          // Apply CTA — closes sheet then sweeps new theme from top-left to right
+          // Subtle dynamic helper caption when Auto (Cambodia time) is selected
+          AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            child: _draftMode == ThemeMode.system
+                ? Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(
+                      context.l10n.t(
+                        'Follows Cambodia time (Light 6 AM – 6 PM, Dark 6 PM – 6 AM)',
+                        'ប្តូរតាមម៉ោងកម្ពុជា (ភ្លឺ 6AM–6PM, ងងឹត 6PM–6AM)',
+                      ),
+                      textAlign: TextAlign.center,
+                      style: AppTextStyles.caption.copyWith(
+                        fontSize: 12,
+                        color: secondaryText,
+                      ),
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
+          const SizedBox(height: 16),
+
+          // Apply CTA — closes sheet then sweeps new theme smoothly across screen
           PressScale(
             onTap: () {
               HapticFeedback.lightImpact();
               final reveal = ThemeRevealOverlay.of(context);
-              final targetDark = _draftDark;
-              final changed = targetDark != prefs.isDarkMode;
+              final targetMode = _draftMode;
+              final changed = targetMode != prefs.themeMode;
               Navigator.pop(context);
               if (!changed) return;
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (reveal != null) {
                   reveal.animateThemeChange(
-                    () => prefs.setDarkMode(targetDark),
+                    () => prefs.setThemeMode(targetMode),
                   );
                 } else {
-                  prefs.setDarkMode(targetDark);
+                  prefs.setThemeMode(targetMode);
                 }
               });
             },
@@ -186,14 +235,16 @@ class _ProfileThemeSheetState extends State<ProfileThemeSheet> {
                 ],
               ),
               alignment: Alignment.center,
-              child: Text(
-                _draftDark
-                    ? context.l10n.applyDarkMode
-                    : context.l10n.applyLightMode,
-                style: AppTextStyles.bodyMedium.copyWith(
-                  color: Colors.white,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 200),
+                child: Text(
+                  applyLabel,
+                  key: ValueKey(applyLabel),
+                  style: AppTextStyles.bodyMedium.copyWith(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ),
@@ -207,7 +258,7 @@ class _ProfileThemeSheetState extends State<ProfileThemeSheet> {
 class _ThemeMockupOption extends StatelessWidget {
   final String label;
   final IconData icon;
-  final bool isDarkPreview;
+  final ThemeMode previewMode;
   final bool selected;
   final Color accent;
   final Color cardBg;
@@ -219,7 +270,7 @@ class _ThemeMockupOption extends StatelessWidget {
   const _ThemeMockupOption({
     required this.label,
     required this.icon,
-    required this.isDarkPreview,
+    required this.previewMode,
     required this.selected,
     required this.accent,
     required this.cardBg,
@@ -229,27 +280,178 @@ class _ThemeMockupOption extends StatelessWidget {
     required this.onTap,
   });
 
+  Widget _buildMiniScreen({required bool dark}) {
+    final mockBg = dark ? const Color(0xFF0B1220) : const Color(0xFFF4F7FB);
+    final mockCard = dark ? const Color(0xFF172236) : Colors.white;
+    final mockLine1 = dark ? const Color(0xFF334155) : const Color(0xFFD5DFEC);
+    final mockLine2 = dark ? const Color(0xFF233047) : const Color(0xFFE7EEF7);
+
+    return Container(
+      width: double.infinity,
+      height: 98,
+      padding: const EdgeInsets.all(8),
+      color: mockBg,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 14,
+                height: 14,
+                decoration: BoxDecoration(
+                  color: accent,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Container(
+                  height: 5.5,
+                  decoration: BoxDecoration(
+                    color: mockLine1,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(6.5),
+            decoration: BoxDecoration(
+              color: mockCard,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 44,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: mockLine1,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+                const SizedBox(height: 4.5),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        height: 4.5,
+                        decoration: BoxDecoration(
+                          color: mockLine2,
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Container(
+                      width: 18,
+                      height: 7.5,
+                      decoration: BoxDecoration(
+                        color: accent,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const Spacer(),
+          Center(
+            child: Container(
+              width: 48,
+              height: 6.5,
+              decoration: BoxDecoration(
+                color: mockCard,
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPreview() {
+    final borderColor = previewMode == ThemeMode.dark
+        ? Colors.white.withValues(alpha: 0.06)
+        : Colors.black.withValues(alpha: 0.05);
+
+    if (previewMode != ThemeMode.system) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(13),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(color: borderColor),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: _buildMiniScreen(dark: previewMode == ThemeMode.dark),
+          ),
+        ),
+      );
+    }
+
+    // Half-Light / Half-Dark split preview for System mode
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(13),
+      child: Container(
+        height: 98,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(13),
+          border: Border.all(
+            color: sheetIsDark
+                ? Colors.white.withValues(alpha: 0.09)
+                : Colors.black.withValues(alpha: 0.07),
+          ),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _buildMiniScreen(dark: false),
+              Align(
+                alignment: Alignment.centerRight,
+                child: ClipRect(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    widthFactor: 0.5,
+                    child: _buildMiniScreen(dark: true),
+                  ),
+                ),
+              ),
+              Center(
+                child: Container(
+                  width: 1.2,
+                  color: accent.withValues(alpha: 0.45),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final mockBg =
-        isDarkPreview ? const Color(0xFF0B1220) : const Color(0xFFF4F7FB);
-    final mockCard =
-        isDarkPreview ? const Color(0xFF172236) : Colors.white;
-    final mockLine1 =
-        isDarkPreview ? const Color(0xFF334155) : const Color(0xFFD5DFEC);
-    final mockLine2 =
-        isDarkPreview ? const Color(0xFF233047) : const Color(0xFFE7EEF7);
-
     return PressScale(
       onTap: onTap,
-      pressedScale: 0.96,
+      pressedScale: 0.95,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 240),
         curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.fromLTRB(9, 9, 9, 11),
         decoration: BoxDecoration(
           color: cardBg,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(
             color: selected
                 ? accent
@@ -261,7 +463,7 @@ class _ThemeMockupOption extends StatelessWidget {
           boxShadow: selected
               ? [
                   BoxShadow(
-                    color: accent.withValues(alpha: 0.20),
+                    color: accent.withValues(alpha: 0.22),
                     blurRadius: 14,
                     offset: const Offset(0, 6),
                   ),
@@ -270,153 +472,60 @@ class _ThemeMockupOption extends StatelessWidget {
         ),
         child: Column(
           children: [
-            // Miniature phone screen preview
-            Container(
-              width: double.infinity,
-              height: 112,
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: mockBg,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: isDarkPreview
-                      ? Colors.white.withValues(alpha: 0.06)
-                      : Colors.black.withValues(alpha: 0.05),
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Mini top bar
-                  Row(
-                    children: [
-                      Container(
-                        width: 18,
-                        height: 18,
-                        decoration: BoxDecoration(
-                          color: accent,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Container(
-                          height: 7,
-                          decoration: BoxDecoration(
-                            color: mockLine1,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  // Mini job card 1
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: mockCard,
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          width: 64,
-                          height: 6,
-                          decoration: BoxDecoration(
-                            color: mockLine1,
-                            borderRadius: BorderRadius.circular(3),
-                          ),
-                        ),
-                        const SizedBox(height: 5),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Container(
-                                height: 5,
-                                decoration: BoxDecoration(
-                                  color: mockLine2,
-                                  borderRadius: BorderRadius.circular(3),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
-                              width: 24,
-                              height: 9,
-                              decoration: BoxDecoration(
-                                color: accent,
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Spacer(),
-                  // Mini bottom nav bar
-                  Center(
-                    child: Container(
-                      width: 66,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: mockCard,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            // Label + radio check row
+            _buildPreview(),
+            const SizedBox(height: 10),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
                   icon,
-                  size: 16,
+                  size: 14,
                   color: selected ? accent : secondaryText,
                 ),
-                const SizedBox(width: 6),
-                Text(
-                  label,
-                  style: AppTextStyles.bodyMedium.copyWith(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: selected ? primaryText : secondaryText,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  width: 18,
-                  height: 18,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: selected ? accent : Colors.transparent,
-                    border: Border.all(
-                      color: selected
-                          ? accent
-                          : (sheetIsDark
-                              ? const Color(0xFF475569)
-                              : const Color(0xFFCBD5E1)),
-                      width: 1.6,
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.bodyMedium.copyWith(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: selected ? primaryText : secondaryText,
                     ),
                   ),
-                  child: selected
-                      ? const Icon(
-                          Icons.check_rounded,
-                          size: 12,
-                          color: Colors.white,
-                        )
-                      : null,
                 ),
               ],
+            ),
+            const SizedBox(height: 7),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOutCubic,
+              width: 18,
+              height: 18,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: selected ? accent : Colors.transparent,
+                border: Border.all(
+                  color: selected
+                      ? accent
+                      : (sheetIsDark
+                          ? const Color(0xFF475569)
+                          : const Color(0xFFCBD5E1)),
+                  width: 1.6,
+                ),
+              ),
+              child: AnimatedScale(
+                scale: selected ? 1.0 : 0.0,
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOutBack,
+                child: const Icon(
+                  Icons.check_rounded,
+                  size: 12,
+                  color: Colors.white,
+                ),
+              ),
             ),
           ],
         ),

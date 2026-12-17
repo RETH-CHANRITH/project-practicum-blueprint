@@ -6,6 +6,7 @@ import '../../../shared/widgets/press_scale.dart';
 import '../../../shared/widgets/theme_reveal_overlay.dart';
 import '../providers/preferences_provider.dart';
 import 'country_flag_circle.dart';
+import 'profile_floating_card.dart';
 
 /// Refined modern Language sheet with crisp vector Cambodia & UK flags,
 /// a calm live bilingual preview, and an explicit Apply button.
@@ -13,10 +14,9 @@ class ProfileLanguageSheet extends StatefulWidget {
   const ProfileLanguageSheet({super.key});
 
   static Future<void> show(BuildContext context) {
-    return showModalBottomSheet<void>(
+    return showProfileFloatingCard<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      barrierLabel: 'Language',
       builder: (_) => const ProfileLanguageSheet(),
     );
   }

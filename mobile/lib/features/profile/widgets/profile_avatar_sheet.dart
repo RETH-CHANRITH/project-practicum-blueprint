@@ -9,6 +9,7 @@ import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../shared/widgets/press_scale.dart';
 import '../../auth/providers/auth_provider.dart';
+import 'profile_floating_card.dart';
 
 /// Real-time Profile Photo picker sheet: choose from Gallery, take a Camera
 /// photo, or remove current photo — updates the Profile avatar immediately.
@@ -24,10 +25,9 @@ class ProfileAvatarSheet extends StatefulWidget {
     BuildContext context, {
     required bool hasCustomAvatar,
   }) {
-    return showModalBottomSheet<bool>(
+    return showProfileFloatingCard<bool>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      barrierLabel: 'Profile Photo',
       builder: (_) => ProfileAvatarSheet(hasCustomAvatar: hasCustomAvatar),
     );
   }

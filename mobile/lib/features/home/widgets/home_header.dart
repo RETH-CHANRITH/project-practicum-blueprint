@@ -14,6 +14,8 @@ class HomeHeader extends StatefulWidget {
   final String name;
   final String location;
   final bool isLiveLocation;
+  final bool isTrackingSearch;
+  final double searchTrackProgress;
   final VoidCallback onLocationTap;
   final VoidCallback? onNotificationsTap;
 
@@ -24,6 +26,8 @@ class HomeHeader extends StatefulWidget {
     required this.onLocationTap,
     this.onNotificationsTap,
     this.isLiveLocation = false,
+    this.isTrackingSearch = false,
+    this.searchTrackProgress = 0.0,
   });
 
   /// Returns the Cambodia (ICT, UTC+7) day period for [utcNow].
@@ -95,7 +99,11 @@ class _HomeHeaderState extends State<HomeHeader> {
 
     return Row(
       children: [
-        GreetingAvatarOrb(period: _period),
+        GreetingAvatarOrb(
+          period: _period,
+          isTrackingSearch: widget.isTrackingSearch,
+          searchTrackProgress: widget.searchTrackProgress,
+        ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(

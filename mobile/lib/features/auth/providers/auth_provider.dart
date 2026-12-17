@@ -421,6 +421,34 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  /// Uploads a custom profile background banner photo to PostgreSQL/server.
+  Future<bool> uploadBanner({
+    required String imageBase64,
+    String contentType = 'image/jpeg',
+  }) async {
+    try {
+      _currentProfile = await _authRepository.uploadBanner(
+        imageBase64: imageBase64,
+        contentType: contentType,
+      );
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Removes the custom profile background photo from PostgreSQL/server.
+  Future<bool> removeBanner() async {
+    try {
+      _currentProfile = await _authRepository.removeBanner();
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Fetches system skills taxonomy.
   Future<void> fetchAvailableSkills() async {
     try {

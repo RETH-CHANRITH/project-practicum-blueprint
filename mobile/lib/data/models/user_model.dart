@@ -48,6 +48,11 @@ class ProfileModel {
   final String preferredLocation;
   final double? expectedSalary;
   final String? avatarUrl;
+  final String? dateOfBirth;
+  final String? gender;
+  final String? bio;
+  final String? bannerTemplate;
+  final String? bannerUrl;
   final List<String> skills;
   final String? createdAt;
   final String? updatedAt;
@@ -62,6 +67,11 @@ class ProfileModel {
     this.preferredLocation = 'Phnom Penh',
     this.expectedSalary,
     this.avatarUrl,
+    this.dateOfBirth,
+    this.gender,
+    this.bio,
+    this.bannerTemplate,
+    this.bannerUrl,
     this.skills = const [],
     this.createdAt,
     this.updatedAt,
@@ -78,6 +88,11 @@ class ProfileModel {
       preferredLocation: json['preferred_location'] as String? ?? 'Phnom Penh',
       expectedSalary: (json['expected_salary'] as num?)?.toDouble(),
       avatarUrl: json['avatar_url'] as String?,
+      dateOfBirth: json['date_of_birth']?.toString(),
+      gender: json['gender']?.toString(),
+      bio: json['bio']?.toString(),
+      bannerTemplate: json['banner_template']?.toString(),
+      bannerUrl: json['banner_url']?.toString(),
       skills: (json['skills'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
@@ -95,19 +110,31 @@ class ProfileModel {
         'preferred_location': preferredLocation,
         'expected_salary': expectedSalary,
         if (avatarUrl != null) 'avatar_url': avatarUrl,
+        'date_of_birth': dateOfBirth,
+        'gender': gender,
+        'bio': bio,
+        if (bannerTemplate != null) 'banner_template': bannerTemplate,
+        if (bannerUrl != null) 'banner_url': bannerUrl,
         'skills': skills,
       };
+
+  static const _sentinel = Object();
 
   ProfileModel copyWith({
     int? id,
     int? userId,
     String? fullName,
-    String? education,
+    Object? education = _sentinel,
     String? experienceLevel,
     String? preferredRole,
     String? preferredLocation,
-    double? expectedSalary,
+    Object? expectedSalary = _sentinel,
     String? avatarUrl,
+    Object? dateOfBirth = _sentinel,
+    Object? gender = _sentinel,
+    Object? bio = _sentinel,
+    Object? bannerTemplate = _sentinel,
+    Object? bannerUrl = _sentinel,
     List<String>? skills,
     String? createdAt,
     String? updatedAt,
@@ -116,12 +143,26 @@ class ProfileModel {
       id: id ?? this.id,
       userId: userId ?? this.userId,
       fullName: fullName ?? this.fullName,
-      education: education ?? this.education,
+      education:
+          identical(education, _sentinel) ? this.education : education as String?,
       experienceLevel: experienceLevel ?? this.experienceLevel,
       preferredRole: preferredRole ?? this.preferredRole,
       preferredLocation: preferredLocation ?? this.preferredLocation,
-      expectedSalary: expectedSalary ?? this.expectedSalary,
+      expectedSalary: identical(expectedSalary, _sentinel)
+          ? this.expectedSalary
+          : expectedSalary as double?,
       avatarUrl: avatarUrl ?? this.avatarUrl,
+      dateOfBirth: identical(dateOfBirth, _sentinel)
+          ? this.dateOfBirth
+          : dateOfBirth as String?,
+      gender: identical(gender, _sentinel) ? this.gender : gender as String?,
+      bio: identical(bio, _sentinel) ? this.bio : bio as String?,
+      bannerTemplate: identical(bannerTemplate, _sentinel)
+          ? this.bannerTemplate
+          : bannerTemplate as String?,
+      bannerUrl: identical(bannerUrl, _sentinel)
+          ? this.bannerUrl
+          : bannerUrl as String?,
       skills: skills ?? this.skills,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,

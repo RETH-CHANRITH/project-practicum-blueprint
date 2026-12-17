@@ -6,6 +6,7 @@ import '../../../shared/widgets/press_scale.dart';
 /// Rounded search field with a gradient filter button (active-filter dot).
 class HomeSearchBar extends StatelessWidget {
   final TextEditingController controller;
+  final FocusNode? focusNode;
   final bool hasActiveFilters;
   final String hintText;
   final ValueChanged<String>? onChanged;
@@ -16,6 +17,7 @@ class HomeSearchBar extends StatelessWidget {
   const HomeSearchBar({
     super.key,
     required this.controller,
+    this.focusNode,
     required this.hasActiveFilters,
     this.hintText = 'Search for job or company',
     this.onChanged,
@@ -49,6 +51,7 @@ class HomeSearchBar extends StatelessWidget {
               builder: (context, value, _) {
                 return TextField(
                   controller: controller,
+                  focusNode: focusNode,
                   textInputAction: TextInputAction.search,
                   onChanged: onChanged,
                   onSubmitted: onSubmitted,

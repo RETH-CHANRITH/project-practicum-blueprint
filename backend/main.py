@@ -85,6 +85,7 @@ app.include_router(chat_router, prefix=settings.API_V1_STR)
 
 _UPLOADS_DIR = Path(__file__).resolve().parent / "uploads"
 (_UPLOADS_DIR / "avatars").mkdir(parents=True, exist_ok=True)
+(_UPLOADS_DIR / "banners").mkdir(parents=True, exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=str(_UPLOADS_DIR)), name="uploads")
 
 _ADMIN_UI_DIR = Path(__file__).resolve().parent / "admin_ui"

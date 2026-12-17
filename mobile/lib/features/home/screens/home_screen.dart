@@ -20,6 +20,7 @@ import '../widgets/home_loading_skeleton.dart';
 import '../widgets/home_search_bar.dart';
 import '../widgets/home_section_header.dart';
 import '../widgets/home_source_chips.dart';
+import '../widgets/orb_flashlight_beams.dart';
 import '../widgets/suggested_jobs_deck.dart';
 
 /// SCR-03: Clean, dynamic Home Job Feed with location header, rounded search
@@ -35,8 +36,11 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final _searchController = TextEditingController();
+  final _searchFocusNode = FocusNode();
   final _scrollController = ScrollController();
   Timer? _searchDebounce;
+  bool _isSearchFocused = false;
+  double _typingProgress = 0.0;
 
   static const List<String> _sources = [
     'All',
@@ -51,6 +55,8 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
+    _searchFocusNode.addListener(_onSearchFocusChanged);
+    _searchController.addListener(_onSearchCursorProgress);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final jobsProvider = context.read<JobsProvider>();
@@ -70,9 +76,26 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _searchDebounce?.cancel();
+    _searchFocusNode.removeListener(_onSearchFocusChanged);
+    _searchFocusNode.dispose();
+    _searchController.removeListener(_onSearchCursorProgress);
     _searchController.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _onSearchFocusChanged() {
+    if (!mounted) return;
+    setState(() => _isSearchFocused = _searchFocusNode.hasFocus);
+  }
+
+  void _onSearchCursorProgress() {
+    if (!mounted) return;
+    final len = _searchController.text.length;
+    final next = (len / 24.0).clamp(0.0, 1.0);
+    if ((next - _typingProgress).abs() > 0.01) {
+      setState(() => _typingProgress = next);
+    }
   }
 
   void _onHomeSearchChanged(String value) {
@@ -129,7 +152,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final matchingProvider = _tryReadMatching(listen: false);
     await Future.wait([
       jobsProvider.fetchJobs(refresh: true),
-      if (matchingProvider != null) matchingProvider.fetchRecommendations(),
+      if (matchingProvider != null)
+        matchingProvider.fetchRecommendations(force: true),
     ]);
   }
 
@@ -143,22 +167,18 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _openFilters(BuildContext context) {
     final jobsProvider = context.read<JobsProvider>();
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => FilterBottomSheet(
-        currentLocation: jobsProvider.location,
-        currentCategory: jobsProvider.category,
-        currentLevel: jobsProvider.level,
-        onApply: ({category, level, location}) {
-          jobsProvider.applyFilters(
-            category: category,
-            level: level,
-            location: location,
-          );
-        },
-      ),
+    FilterBottomSheet.show(
+      context,
+      currentLocation: jobsProvider.location,
+      currentCategory: jobsProvider.category,
+      currentLevel: jobsProvider.level,
+      onApply: ({category, level, location}) {
+        jobsProvider.applyFilters(
+          category: category,
+          level: level,
+          location: location,
+        );
+      },
     );
   }
 
@@ -203,6 +223,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final hasSearchQuery = _searchController.text.trim().isNotEmpty;
 
     final p = context.palette;
+    final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+    final showEyeFlashlight = isDarkMode && _isSearchFocused;
     return Scaffold(
       backgroundColor: p.background,
       body: Stack(
@@ -219,55 +241,73 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             slivers: [
               SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Stack(
+                  clipBehavior: Clip.none,
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-                      child: StaggeredEntrance(
-                        index: 0,
-                        child: HomeHeader(
-                          name: displayName,
-                          location: activeLocation,
-                          isLiveLocation: isShowingLiveGps,
-                          onLocationTap: () => _openFilters(context),
-                          onNotificationsTap: () => Navigator.pushNamed(
-                            context,
-                            AppRouter.notifications,
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                          child: StaggeredEntrance(
+                            index: 0,
+                            child: HomeHeader(
+                              name: displayName,
+                              location: activeLocation,
+                              isLiveLocation: isShowingLiveGps,
+                              isTrackingSearch: showEyeFlashlight,
+                              searchTrackProgress: _typingProgress,
+                              onLocationTap: () => _openFilters(context),
+                              onNotificationsTap: () => Navigator.pushNamed(
+                                context,
+                                AppRouter.notifications,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: StaggeredEntrance(
-                        index: 1,
-                        child: HomeSearchBar(
-                          controller: _searchController,
-                          hintText: context.l10n.searchJobsHint,
-                          hasActiveFilters: jobsProvider.hasActiveFilters,
-                          onChanged: _onHomeSearchChanged,
-                          onSubmitted: (val) {
-                            _searchDebounce?.cancel();
-                            jobsProvider.setKeyword(val);
-                          },
-                          onClear: () {
-                            _searchDebounce?.cancel();
-                            _searchController.clear();
-                            jobsProvider.setKeyword(null);
-                          },
-                          onFilterTap: () => _openFilters(context),
+                        const SizedBox(height: 16),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: StaggeredEntrance(
+                            index: 1,
+                            child: HomeSearchBar(
+                              controller: _searchController,
+                              focusNode: _searchFocusNode,
+                              hintText: context.l10n.searchJobsHint,
+                              hasActiveFilters: jobsProvider.hasActiveFilters,
+                              onChanged: _onHomeSearchChanged,
+                              onSubmitted: (val) {
+                                _searchDebounce?.cancel();
+                                jobsProvider.setKeyword(val);
+                              },
+                              onClear: () {
+                                _searchDebounce?.cancel();
+                                _searchController.clear();
+                                jobsProvider.setKeyword(null);
+                              },
+                              onFilterTap: () => _openFilters(context),
+                            ),
+                          ),
                         ),
-                      ),
+                        const SizedBox(height: 16),
+                        StaggeredEntrance(
+                          index: 2,
+                          child: HomeSourceChips(
+                            sources: _sources,
+                            selected: jobsProvider.selectedSource ?? 'All',
+                            onSelected: jobsProvider.setSourceFilter,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 16),
-                    StaggeredEntrance(
-                      index: 2,
-                      child: HomeSourceChips(
-                        sources: _sources,
-                        selected: jobsProvider.selectedSource ?? 'All',
-                        onSelected: jobsProvider.setSourceFilter,
+                    // Dark-mode dual-eye flashlight beams ("ពិល") that ignite
+                    // and smoothly follow the user's typing across the Search bar.
+                    Positioned.fill(
+                      child: OrbFlashlightBeams(
+                        isActive: showEyeFlashlight,
+                        typingProgress: _typingProgress,
+                        accentColor: p.accent,
+                        orbCenter: const Offset(43, 37),
                       ),
                     ),
                   ],
@@ -336,22 +376,6 @@ class _HomeScreenState extends State<HomeScreen> {
                               Navigator.of(context).pushNamed(AppRouter.allJobs);
                             }
                           },
-                        ),
-                        AnimatedOpacity(
-                          opacity: jobsProvider.isLoading ? 1.0 : 0.0,
-                          duration: const Duration(milliseconds: 220),
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                            child: ClipRRect(
-                              borderRadius:
-                                  const BorderRadius.all(Radius.circular(4)),
-                              child: LinearProgressIndicator(
-                                minHeight: 2.5,
-                                color: p.accent,
-                                backgroundColor: p.border,
-                              ),
-                            ),
-                          ),
                         ),
                       ],
                     ),

@@ -2,16 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_text_styles.dart';
+import 'profile_floating_card.dart';
 
 /// Refined iOS-native Help Center sheet with smooth expandable FAQ rows.
 class ProfileHelpSheet extends StatefulWidget {
   const ProfileHelpSheet({super.key});
 
   static Future<void> show(BuildContext context) {
-    return showModalBottomSheet<void>(
+    return showProfileFloatingCard<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      barrierLabel: 'Help Center',
       builder: (_) => const ProfileHelpSheet(),
     );
   }
