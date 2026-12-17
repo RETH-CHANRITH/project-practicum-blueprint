@@ -9,6 +9,7 @@ import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../data/models/user_model.dart';
 import '../../../data/services/secure_storage_service.dart';
+import '../../../shared/models/season_atmosphere_mode.dart';
 import '../../../shared/widgets/empty_state_view.dart';
 import '../../../shared/widgets/staggered_entrance.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -31,6 +32,7 @@ import '../widgets/profile_help_sheet.dart';
 import '../widgets/profile_hero_header.dart';
 import '../widgets/profile_language_sheet.dart';
 import '../widgets/profile_menu_tile.dart';
+import '../widgets/profile_season_sheet.dart';
 import '../widgets/profile_security_sheet.dart';
 import '../widgets/profile_skills_sheet.dart';
 import '../widgets/profile_stats_bar.dart';
@@ -356,6 +358,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     } catch (_) {}
     final notifEnabled = prefs?.jobNotificationsEnabled ?? true;
     final themeMode = prefs?.themeMode ?? ThemeMode.light;
+    final seasonMode = prefs?.seasonMode ?? SeasonAtmosphereMode.off;
     final languageLabel = prefs?.languageLabel ?? 'English';
     final fontSizeLabel = prefs?.fontSizeLabel ?? 'Default';
     final accentOpt = prefs?.accentOption ?? PreferencesProvider.accentOptions.first;
@@ -632,6 +635,70 @@ class _ProfileScreenState extends State<ProfileScreen>
                                   ThemeMode.light => l10n.light,
                                 },
                                 key: ValueKey('${themeMode.name}_${l10n.isKhmer}'),
+                                style: AppTextStyles.caption.copyWith(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: activeAccent,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Container(
+                              width: 30,
+                              height: 30,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: chevronBg,
+                              ),
+                              child: const Icon(
+                                Icons.chevron_right_rounded,
+                                color: AppColors.textSecondary,
+                                size: 19,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    StaggeredEntrance(
+                      index: 4,
+                      step: const Duration(milliseconds: 40),
+                      child: ProfileMenuTile(
+                        icon: switch (seasonMode) {
+                          SeasonAtmosphereMode.auto => Icons.public_rounded,
+                          SeasonAtmosphereMode.rainy =>
+                            Icons.thunderstorm_outlined,
+                          SeasonAtmosphereMode.dry => Icons.wb_sunny_outlined,
+                          SeasonAtmosphereMode.snow => Icons.ac_unit_rounded,
+                          SeasonAtmosphereMode.off => Icons.cloud_off_outlined,
+                        },
+                        title: l10n.t('Season & Weather', 'រដូវកាល និងអាកាសធាតុ'),
+                        subtitle: l10n.t(
+                          'Cambodia Rainy, Dry, or Snow wallpaper',
+                          'ផ្ទៃអាកាសធាតុ រដូវវស្សា ប្រាំង ឬព្រិល',
+                        ),
+                        onTap: () => ProfileSeasonSheet.show(context),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 220),
+                              child: Text(
+                                switch (seasonMode) {
+                                  SeasonAtmosphereMode.auto =>
+                                    l10n.t('Auto', 'ស្វ័យប្រវត្តិ'),
+                                  SeasonAtmosphereMode.rainy =>
+                                    l10n.t('Rainy', 'វស្សា'),
+                                  SeasonAtmosphereMode.dry =>
+                                    l10n.t('Dry', 'ប្រាំង'),
+                                  SeasonAtmosphereMode.snow =>
+                                    l10n.t('Snow', 'ព្រិល'),
+                                  SeasonAtmosphereMode.off =>
+                                    l10n.t('Off', 'បិទ'),
+                                },
+                                key: ValueKey(
+                                  '${seasonMode.key}_${l10n.isKhmer}',
+                                ),
                                 style: AppTextStyles.caption.copyWith(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,

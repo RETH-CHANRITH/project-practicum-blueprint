@@ -11,6 +11,7 @@ import '../../../shared/widgets/empty_state_view.dart';
 import '../../../shared/widgets/job_card.dart';
 import '../../../shared/widgets/press_scale.dart';
 import '../../../shared/widgets/scroll_to_top_button.dart';
+import '../../../shared/widgets/snow_cap_overlay.dart';
 import '../../../shared/widgets/staggered_entrance.dart';
 import '../../bookmarks/providers/bookmarks_provider.dart';
 import '../../home/widgets/filter_bottom_sheet.dart';
@@ -269,7 +270,12 @@ class _SearchScreenState extends State<SearchScreen> {
                       _runSearch(recordHistory: false);
                     },
                     pressedScale: 0.95,
-                    child: AnimatedContainer(
+                    child: SnowCapOverlay(
+                      borderRadius: 19,
+                      thickness: 3.6,
+                      horizontalInset: 10,
+                      seed: 61 + index * 11,
+                      child: AnimatedContainer(
                       duration: const Duration(milliseconds: 200),
                       curve: Curves.easeOutCubic,
                       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -281,12 +287,13 @@ class _SearchScreenState extends State<SearchScreen> {
                           color: selected ? p.accent : p.border,
                         ),
                       ),
-                      child: Text(
-                        displayLoc,
-                        style: AppTextStyles.caption.copyWith(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: selected ? Colors.white : p.textSecondary,
+                        child: Text(
+                          displayLoc,
+                          style: AppTextStyles.caption.copyWith(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: selected ? Colors.white : p.textSecondary,
+                          ),
                         ),
                       ),
                     ),

@@ -8,6 +8,7 @@ import 'company_avatar.dart';
 import 'match_gauge.dart';
 import 'notched_card_surface.dart';
 import 'press_scale.dart';
+import 'snow_cap_overlay.dart';
 import 'source_badge_pill.dart';
 
 /// Reusable job card displayed across Home, Matching, and Bookmarks screens.
@@ -71,7 +72,12 @@ class JobCard extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.only(bottom: 18),
-              child: NotchedCardSurface(
+              child: SnowCapOverlay(
+                borderRadius: 22,
+                thickness: 4.8,
+                horizontalInset: 16,
+                seed: job.id + 5,
+                child: NotchedCardSurface(
                 color: p.surface,
                 borderColor: p.border,
                 cardRadius: 22,
@@ -264,6 +270,7 @@ class JobCard extends StatelessWidget {
                     ],
                   ),
                 ),
+              ),
               ),
             ),
             // Protruding Apply Now ↗ pill centered symmetrically inside the concave notch

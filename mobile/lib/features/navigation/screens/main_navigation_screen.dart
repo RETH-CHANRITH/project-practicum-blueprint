@@ -241,10 +241,14 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
 
   @override
   Widget build(BuildContext context) {
+    final isKeyboardOpen = MediaQuery.of(context).viewInsets.bottom > 40.0;
+    final showNavBar = _isNavBarVisible && !isKeyboardOpen;
+
     return NavBarVisibilityScope(
-      isVisible: _isNavBarVisible,
+      isVisible: showNavBar,
       child: Scaffold(
         extendBody: true,
+        resizeToAvoidBottomInset: false,
         body: Stack(
           fit: StackFit.expand,
           children: [
@@ -272,7 +276,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
               right: 0,
               bottom: 0,
               child: AnimatedNavBarShell(
-                isVisible: _isNavBarVisible,
+                isVisible: showNavBar,
                 currentIndex: _currentIndex,
                 pagePosition: _pagePosition,
                 onSelect: _selectTab,

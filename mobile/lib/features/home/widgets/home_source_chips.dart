@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../shared/widgets/press_scale.dart';
+import '../../../shared/widgets/snow_cap_overlay.dart';
 
 /// Horizontal source filter pills (All Jobs, JobNet, ...) with animated selection.
 class HomeSourceChips extends StatelessWidget {
@@ -34,7 +35,12 @@ class HomeSourceChips extends StatelessWidget {
           return PressScale(
             onTap: () => onSelected(source),
             pressedScale: 0.95,
-            child: AnimatedContainer(
+            child: SnowCapOverlay(
+              borderRadius: 21,
+              thickness: 3.6,
+              horizontalInset: 10,
+              seed: 31 + index * 7,
+              child: AnimatedContainer(
               duration: const Duration(milliseconds: 260),
               curve: Curves.easeOutCubic,
               padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -70,6 +76,7 @@ class HomeSourceChips extends StatelessWidget {
                 ),
                 child: Text(source == 'All' ? 'All Jobs' : source),
               ),
+            ),
             ),
           );
         },

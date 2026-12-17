@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../shared/widgets/press_scale.dart';
+import '../../../shared/widgets/snow_cap_overlay.dart';
 
 /// Rounded search field with a gradient filter button (active-filter dot).
 class HomeSearchBar extends StatelessWidget {
@@ -32,8 +33,13 @@ class HomeSearchBar extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: Container(
-            height: 54,
+          child: SnowCapOverlay(
+            borderRadius: 18,
+            thickness: 5.0,
+            horizontalInset: 12,
+            seed: 11,
+            child: Container(
+              height: 54,
             decoration: BoxDecoration(
               color: p.surface,
               borderRadius: BorderRadius.circular(18),
@@ -93,13 +99,19 @@ class HomeSearchBar extends StatelessWidget {
                 );
               },
             ),
+            ),
           ),
         ),
         const SizedBox(width: 12),
         PressScale(
           onTap: onFilterTap,
           pressedScale: 0.92,
-          child: Stack(
+          child: SnowCapOverlay(
+            borderRadius: 18,
+            thickness: 4.0,
+            horizontalInset: 8,
+            seed: 23,
+            child: Stack(
             clipBehavior: Clip.none,
             children: [
               Container(
@@ -148,6 +160,7 @@ class HomeSearchBar extends StatelessWidget {
                 ),
               ),
             ],
+          ),
           ),
         ),
       ],

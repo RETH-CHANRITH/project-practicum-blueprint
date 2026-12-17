@@ -174,6 +174,7 @@ class _SwipeableLeftToRightCardState extends State<_SwipeableLeftToRightCard>
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final outerMq = MediaQuery.of(context);
     final dragRatio = (_dragOffsetX.abs() / 280.0).clamp(0.0, 1.0);
     final dragScale = 1.0 - (dragRatio * 0.05);
 
@@ -208,14 +209,13 @@ class _SwipeableLeftToRightCardState extends State<_SwipeableLeftToRightCard>
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(26),
-                  child: MediaQuery.removeViewInsets(
-                    context: context,
-                    removeBottom: true,
-                    child: MediaQuery.removePadding(
-                      context: context,
-                      removeBottom: true,
-                      child: widget.child,
+                  child: MediaQuery(
+                    data: outerMq.copyWith(
+                      padding: outerMq.padding.copyWith(bottom: 0),
+                      viewPadding: outerMq.viewPadding.copyWith(bottom: 0),
+                      viewInsets: outerMq.viewInsets.copyWith(bottom: 0),
                     ),
+                    child: widget.child,
                   ),
                 ),
               ),

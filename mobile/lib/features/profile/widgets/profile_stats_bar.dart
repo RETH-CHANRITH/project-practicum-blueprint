@@ -4,6 +4,7 @@ import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../shared/widgets/press_scale.dart';
+import '../../../shared/widgets/snow_cap_overlay.dart';
 
 /// Three refined, executive-grade stat cards below the Profile hero header:
 /// Skills, AI Matches, and Saved Jobs — strictly aligned to the user's active
@@ -141,8 +142,13 @@ class _StatCard extends StatelessWidget {
               onTap!();
             },
       pressedScale: 0.95,
-      child: Container(
-        decoration: BoxDecoration(
+      child: SnowCapOverlay(
+        borderRadius: 20,
+        thickness: 4.2,
+        horizontalInset: 12,
+        seed: 17 + staggerMs,
+        child: Container(
+          decoration: BoxDecoration(
           gradient: cardGradient,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: borderColor, width: 1.0),
@@ -290,6 +296,7 @@ class _StatCard extends StatelessWidget {
             ],
           ),
         ),
+      ),
       ),
     );
   }

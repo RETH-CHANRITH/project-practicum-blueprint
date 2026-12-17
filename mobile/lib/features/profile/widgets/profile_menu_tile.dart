@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../shared/widgets/press_scale.dart';
+import '../../../shared/widgets/snow_cap_overlay.dart';
 
 /// Rounded pill-card menu row for ProfileScreen matching the clean stacked
 /// icon + title + circular chevron pattern from the reference design.
@@ -55,9 +56,15 @@ class ProfileMenuTile extends StatelessWidget {
               onTap!();
             },
       pressedScale: 0.975,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: SnowCapOverlay(
+          borderRadius: 20,
+          thickness: 4.4,
+          horizontalInset: 14,
+          seed: title.hashCode & 0x7FFF,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
         decoration: BoxDecoration(
           color: surfaceColor,
           borderRadius: BorderRadius.circular(20),
@@ -174,6 +181,8 @@ class ProfileMenuTile extends StatelessWidget {
                   ),
                 ),
           ],
+        ),
+      ),
         ),
       ),
     );

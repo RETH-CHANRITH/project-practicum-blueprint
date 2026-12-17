@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../../../shared/models/season_atmosphere_mode.dart';
 
 /// Preset accent color option for JobMatch appearance customization.
 class AccentColorOption {
@@ -35,6 +36,7 @@ class PreferencesProvider extends ChangeNotifier {
   static const _bannerKey = 'pref_profile_banner';
   static const _bannerCustomKey = 'pref_profile_banner_custom_b64';
   static const _scaleKey = 'pref_text_scale';
+  static const _seasonKey = 'pref_season_atmosphere';
 
   static const List<AccentColorOption> accentOptions = [
     AccentColorOption(
@@ -126,6 +128,8 @@ class PreferencesProvider extends ChangeNotifier {
   Uint8List? _customBannerBytes;
   int? _activeBannerUserId;
   double _textScale = 1.00;
+  SeasonAtmosphereMode _seasonMode = SeasonAtmosphereMode.off;
+  SeasonAtmosphereMode? _previewSeasonMode;
   bool _loaded = false;
   Timer? _autoThemeTimer;
   bool _lastAutoNight = isCambodiaNight();
@@ -188,6 +192,17 @@ class PreferencesProvider extends ChangeNotifier {
   bool get hasCustomBanner =>
       _profileBannerKey == 'custom' && _customBannerBytes != null;
   double get textScale => _textScale;
+  SeasonAtmosphereMode get seasonMode => _seasonMode;
+  SeasonAtmosphereMode get effectiveSeasonMode =>
+      (_previewSeasonMode ?? _seasonMode).resolveEffective();
+
+  String get seasonModeLabel => switch (_seasonMode) {
+        SeasonAtmosphereMode.auto => 'Auto',
+        SeasonAtmosphereMode.rainy => 'Rainy',
+        SeasonAtmosphereMode.dry => 'Dry',
+        SeasonAtmosphereMode.snow => 'Snow',
+        SeasonAtmosphereMode.off => 'Off',
+      };
 
   String get fontSizeLabel {
     for (final opt in fontSizeOptions) {
@@ -234,6 +249,11 @@ class PreferencesProvider extends ChangeNotifier {
       final parsedScale = double.tryParse(scaleRaw ?? '');
       if (parsedScale != null && parsedScale >= 0.85 && parsedScale <= 1.30) {
         _textScale = parsedScale;
+      }
+
+      final seasonRaw = await _storage.read(key: _seasonKey);
+      if (seasonRaw != null) {
+        _seasonMode = SeasonAtmosphereMode.fromKey(seasonRaw);
       }
       notifyListeners();
     } catch (_) {
@@ -295,6 +315,9 @@ class PreferencesProvider extends ChangeNotifier {
       ? '${_bannerCustomKey}_user_$userId'
       : _bannerCustomKey;
 
+  String _seasonKeyFor(int? userId) =>
+      userId != null && userId > 0 ? '${_seasonKey}_user_$userId' : _seasonKey;
+
   /// Loads the Profile Background (template + optional custom photo) strictly
   /// for [userId], preventing any banner bleed across different accounts.
   Future<void> loadBannerForUser(int userId) async {
@@ -307,7 +330,12 @@ class PreferencesProvider extends ChangeNotifier {
     try {
       final bannerRaw = await _storage.read(key: _bannerKeyFor(userId));
       final customB64 = await _storage.read(key: _customBannerKeyFor(userId));
+      final userSeasonRaw = await _storage.read(key: _seasonKeyFor(userId));
       if (_activeBannerUserId != userId) return;
+
+      if (userSeasonRaw != null && userSeasonRaw.isNotEmpty) {
+        _seasonMode = SeasonAtmosphereMode.fromKey(userSeasonRaw);
+      }
 
       _profileBannerKey =
           (bannerRaw != null && bannerRaw.isNotEmpty) ? bannerRaw : 'aurora';
@@ -396,6 +424,33 @@ class PreferencesProvider extends ChangeNotifier {
     if (changed) notifyListeners();
     try {
       await _storage.write(key: _scaleKey, value: clamped.toStringAsFixed(2));
+    } catch (_) {}
+  }
+
+  /// Temporarily previews a season live across the app while the Season picker
+  /// sheet is open, before the user taps Apply.
+  void previewSeasonMode(SeasonAtmosphereMode? mode) {
+    if (_previewSeasonMode == mode) return;
+    _previewSeasonMode = mode;
+    notifyListeners();
+  }
+
+  Future<void> setSeasonMode(SeasonAtmosphereMode mode) async {
+    _previewSeasonMode = null;
+    if (_seasonMode == mode) {
+      notifyListeners();
+      return;
+    }
+    _seasonMode = mode;
+    notifyListeners();
+    try {
+      await Future.wait([
+        _storage.write(
+          key: _seasonKeyFor(_activeBannerUserId),
+          value: mode.key,
+        ),
+        _storage.write(key: _seasonKey, value: mode.key),
+      ]);
     } catch (_) {}
   }
 }

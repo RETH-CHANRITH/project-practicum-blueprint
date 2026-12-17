@@ -6,6 +6,7 @@ import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../shared/widgets/press_scale.dart';
+import '../../../shared/widgets/snow_cap_overlay.dart';
 
 /// Fluid iPhone-style floating navigation dock:
 /// Left 4-tab capsule (`Home`, `Search`, `Matches`, `Saved`) with a 60/120fps
@@ -177,8 +178,13 @@ class _FloatingNavBarState extends State<FloatingNavBar>
                 children: [
                   // Left 4-tab floating capsule: Home, Search, Matches, Saved
                   Expanded(
-                    child: Container(
-                      height: 66,
+                    child: SnowCapOverlay(
+                      borderRadius: 34,
+                      thickness: 4.2,
+                      horizontalInset: 24,
+                      seed: 97,
+                      child: Container(
+                        height: 66,
                       decoration: BoxDecoration(
                         color: p.surface,
                         borderRadius: BorderRadius.circular(34),
@@ -243,6 +249,7 @@ class _FloatingNavBarState extends State<FloatingNavBar>
                         ),
                       ),
                     ),
+                    ),
                   ),
                   const SizedBox(width: 10),
                   // Detached circular Profile button on the right (original layout)
@@ -271,9 +278,14 @@ class _FloatingNavBarState extends State<FloatingNavBar>
                           )!;
                           return Transform.scale(
                             scale: 1.0 + (t * 0.05),
-                            child: Container(
-                              width: 66,
-                              height: 66,
+                            child: SnowCapOverlay(
+                              borderRadius: 33,
+                              thickness: 3.4,
+                              horizontalInset: 18,
+                              seed: 109,
+                              child: Container(
+                                width: 66,
+                                height: 66,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 color: p.surface,
@@ -338,6 +350,7 @@ class _FloatingNavBarState extends State<FloatingNavBar>
                                   ],
                                 ),
                               ),
+                            ),
                             ),
                           );
                         },

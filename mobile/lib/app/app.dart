@@ -12,6 +12,7 @@ import '../features/notifications/providers/notifications_provider.dart';
 import '../features/notifications/widgets/realtime_notification_banner.dart';
 import '../features/profile/providers/apply_history_provider.dart';
 import '../features/profile/providers/preferences_provider.dart';
+import '../shared/widgets/season_atmosphere_overlay.dart';
 import '../shared/widgets/theme_reveal_overlay.dart';
 import 'app_router.dart';
 
@@ -81,9 +82,11 @@ class JobMatchApp extends StatelessWidget {
                 );
               },
               child: ThemeRevealOverlay(
-                child: RealtimeNotificationBanner(
-                  navigatorKey: navigatorKey,
-                  child: child ?? const SizedBox.shrink(),
+                child: SeasonAtmosphereOverlay(
+                  child: RealtimeNotificationBanner(
+                    navigatorKey: navigatorKey,
+                    child: child ?? const SizedBox.shrink(),
+                  ),
                 ),
               ),
             );
