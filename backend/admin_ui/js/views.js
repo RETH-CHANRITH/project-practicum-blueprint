@@ -745,17 +745,17 @@ export function renderRawQueueView(
 }
 
 const TELEGRAM_CHANNEL_LABELS = {
-  "@internshipscambodia": "Internship Hub (Cambodia)",
-  "@cbjobopportunity": "CamboJob Careers (TG)",
-  "@jobifyworks": "Jobify IT Jobs (TG)",
-  "@jobnetcambodia": "JobNet.com.kh (TG)",
-  "@opportunityforcambodia": "Opportunity For Cambodia",
-  "@chanelnha": "Chanelnha Public Jobs (TG)",
-  "@cmsmcareers": "Chip Mong Supermarket (TG)",
-  "@lolccareers": "LOLC Careers (TG)",
-  "@ababankcareer": "ABA Bank Careers (TG)",
-  "@camhrjobs": "CamHR Jobs (TG)",
-  "@bongthomcom": "BongThom.com (TG)",
+  "@internshipscambodia": "Internship Hub",
+  "@cbjobopportunity": "CamboJob (TG)",
+  "@jobifyworks": "Jobify IT (TG)",
+  "@jobnetcambodia": "JobNet (TG)",
+  "@opportunityforcambodia": "Opportunity KH",
+  "@chanelnha": "Chanelnha (TG)",
+  "@cmsmcareers": "Chip Mong (TG)",
+  "@lolccareers": "LOLC Careers",
+  "@ababankcareer": "ABA Bank (TG)",
+  "@camhrjobs": "CamHR (TG)",
+  "@bongthomcom": "BongThom (TG)",
 };
 
 function extractTelegramHandle(rawName, rawUrl = "") {
@@ -907,21 +907,21 @@ export function renderSourcesView(container, stats, sources, onScrapeSource, sta
       const isLive = count > 0;
       const isImportOnly = !isLive && entry.mode === "import";
       const badgeText = isLive ? "● Live" : isImportOnly ? "Import Only" : "Standby";
-      const subDomain = entry.tgHandle ? `${entry.tgHandle} · ${brand.domain}` : brand.domain;
+      const subDomain = entry.tgHandle ? `t.me/${entry.tgHandle.replace(/^@/, "")}` : brand.domain;
       const logoInner = brand.logoUrl
         ? `<img src="${escapeHtml(brand.logoUrl)}" alt="${escapeHtml(entry.label)}" class="source-logo-img" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex';" /><span class="source-logo-fallback" style="display:none;background:${brand.color};">${escapeHtml(brand.abbr)}</span>`
         : `<span class="source-logo-fallback" style="background:${brand.color};">${escapeHtml(brand.abbr)}</span>`;
       return `
         <div class="source-card" style="--src-color:${brand.color};animation-delay:${Math.min(idx * 25, 220)}ms;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
-            <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+            <div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1;">
               <span class="source-logo-box">${logoInner}</span>
-              <div style="min-width:0;">
+              <div style="min-width:0;flex:1;">
                 <div class="source-card-title" title="${escapeHtml(entry.label)}">${escapeHtml(entry.label)}</div>
-                <div class="source-card-domain">${escapeHtml(subDomain)}</div>
+                <div class="source-card-domain" title="${escapeHtml(subDomain)}">${escapeHtml(subDomain)}</div>
               </div>
             </div>
-            <span class="status-badge ${isLive ? "active" : "standby"}">${escapeHtml(badgeText)}</span>
+            <span class="status-badge ${isLive ? "active" : "standby"}" style="white-space:nowrap;flex-shrink:0;">${escapeHtml(badgeText)}</span>
           </div>
           <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:2px;">
             <span style="font-size:28px;font-weight:800;letter-spacing:-0.03em;font-variant-numeric:tabular-nums;">${count.toLocaleString()}</span>
