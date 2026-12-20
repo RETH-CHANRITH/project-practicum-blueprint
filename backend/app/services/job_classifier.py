@@ -1,25 +1,30 @@
 """
 backend/app/services/job_classifier.py
 ======================================
-Hybrid 3-Tier Job Classification Engine (Jev Optional API -> Bilingual Rules -> Local MiniLM Fallback).
+Smart 4-Tier Hybrid Job Classification Engine
+(Bilingual Rules -> Local MiniLM -> Qwen 27B Primary AI -> Gemini Flash Backup).
 
 Pipeline (in order):
 1. Receives normalized job data (title, company, description).
-2. Tier 1 (Optional external API): TypeSafe AI's Jev "System One" decision engine when JEV_API_KEY is set.
-   - Falls back automatically when JEV_API_KEY is unset, API errors, or confidence < threshold.
-   - Returns classification_source = 'jev'
-3. Tier 2 (Deterministic local bilingual engine): Python rule-based classifier (English + Khmer).
+2. Tier 1 (Deterministic local bilingual engine): Python rule-based classifier (English + Khmer).
    - High-precision title-first regex rules across 14 domains (returns classification_source = 'rule').
-4. Tier 3 (Local free AI semantic fallback): paraphrase-multilingual-MiniLM-L12-v2 zero-shot.
+   - Instant (<1 ms), $0 cost, works 100% offline.
+3. Tier 2 (Local free AI semantic engine): paraphrase-multilingual-MiniLM-L12-v2 zero-shot.
    - Activated only when rules return 'Unknown' on a specific (non-generic) title and cosine + margin pass thresholds.
    - Cached singleton model (100% local, offline, $0 cost); returns classification_source = 'minilm'.
-5. Returns a typed dictionary with:
+4. Tier 3 (Primary Smart LLM Rescue): Qwen 3.8 27B (`qwen/qwen3.8-27b`) via Groq / OpenAI-compatible API.
+   - Activated only when Rules + MiniLM still return 'Unknown' on non-empty postings.
+   - Strictly validates category/subcategory/level/work_arrangement against taxonomy & confidence threshold.
+   - Returns classification_source = 'qwen'.
+5. Tier 4 (Automatic LLM Backup): Gemini Flash API when Qwen is unconfigured/unavailable.
+   - Returns classification_source = 'gemini'.
+6. Returns a typed dictionary with:
    - job_category
    - job_subcategory
    - job_level
    - work_arrangement (inferred if missing)
    - classification_confidence
-   - classification_source ('jev' | 'rule' | 'minilm')
+   - classification_source ('rule' | 'minilm' | 'qwen' | 'gemini')
 """
 
 import os
@@ -28,18 +33,15 @@ import logging
 from typing import Dict, Any, Optional, Tuple
 
 import numpy as np
-import requests
 
 logger = logging.getLogger(__name__)
 
-JEV_API_URL = os.getenv("JEV_API_URL", "https://api.typesafe.ai/v1/systemone")
-JEV_API_KEY = os.getenv("JEV_API_KEY", "").strip()
-CONFIDENCE_THRESHOLD = float(os.getenv("JEV_CONFIDENCE_THRESHOLD", "0.65"))
+CONFIDENCE_THRESHOLD = float(os.getenv("AI_CLASSIFIER_CONFIDENCE_THRESHOLD", "0.65"))
 MINILM_MIN_COSINE = 0.40
 MINILM_MIN_MARGIN = 0.035
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 1. Classification Taxonomies & Criteria for Jev
+# 1. Classification Taxonomies & Criteria
 # ─────────────────────────────────────────────────────────────────────────────
 
 JOB_CATEGORY_CRITERIA = {
@@ -478,78 +480,109 @@ def _minilm_classify_unknown(clean_title: str, clean_desc: str) -> Optional[Tupl
         return None
 
 
-def _try_jev_classify(
+def _build_ai_classification_prompt(
+    clean_title: str,
+    clean_company: str,
+    body_clean: str,
+) -> str:
+    """Build a strict bilingual (Khmer + English) taxonomy prompt for Qwen 27B / Gemini."""
+    categories_list = ", ".join(JOB_CATEGORY_CRITERIA.keys())
+    levels_list = ", ".join(JOB_LEVEL_CRITERIA.keys())
+    subcats_list = ", ".join(IT_SUBCATEGORY_CRITERIA.keys())
+    arrangements_list = ", ".join(WORK_ARRANGEMENT_CRITERIA.keys())
+    return (
+        "You are a strict bilingual (Khmer + English) job classifier for JobMatch Cambodia.\n"
+        "Classify this Cambodian job vacancy into ONE valid JSON object (no markdown, no explanation).\n"
+        "Use exact allowed labels only:\n"
+        f"- job_category (one of): [{categories_list}]\n"
+        f"- job_subcategory (ONLY if job_category is 'Information Technology', else 'Unknown'; one of): [{subcats_list}]\n"
+        f"- job_level (one of): [{levels_list}]\n"
+        f"- work_arrangement (one of): [{arrangements_list}]\n"
+        "- confidence: float between 0.0 and 0.99 (use < 0.65 if the posting is too vague).\n\n"
+        "Rules:\n"
+        "1. Prioritize the job title and actual duties over the company's industry name (e.g., an Accountant at a Tech company is 'Finance & Accounting', and a Translator at a Software company is 'Administration').\n"
+        "2. Do not confuse Khmer hiring headers ('ជ្រើសរើសបុគ្គលិក') or HR contact emails ('hr@...') with Human Resources jobs unless the role itself is HR/Recruitment.\n"
+        "3. Never invent work_arrangement or job_level if unstated; return 'Unknown'.\n\n"
+        f"Title: {clean_title}\n"
+        f"Company: {clean_company or 'Unknown'}\n"
+        f"Description:\n{body_clean[:1600]}"
+    )
+
+
+def _validate_ai_classification(
+    parsed: Optional[Dict[str, Any]],
+    source: str,
+) -> Optional[Dict[str, Any]]:
+    """Validate an LLM classification JSON payload against strict taxonomies and confidence floor."""
+    if not isinstance(parsed, dict):
+        return None
+
+    cat = parsed.get("job_category")
+    if cat not in JOB_CATEGORY_CRITERIA:
+        return None
+
+    try:
+        conf = float(parsed.get("confidence", 0.0))
+    except (TypeError, ValueError):
+        return None
+
+    if conf < CONFIDENCE_THRESHOLD:
+        logger.info(
+            "%s classification confidence below threshold (%.2f < %.2f); ignoring.",
+            source,
+            conf,
+            CONFIDENCE_THRESHOLD,
+        )
+        return None
+
+    subcat = parsed.get("job_subcategory") if cat == "Information Technology" else "Unknown"
+    if subcat not in IT_SUBCATEGORY_CRITERIA:
+        subcat = "Unknown"
+
+    level = parsed.get("job_level")
+    if level not in JOB_LEVEL_CRITERIA:
+        level = "Unknown"
+
+    arrangement = parsed.get("work_arrangement")
+    if arrangement not in WORK_ARRANGEMENT_CRITERIA:
+        arrangement = "Unknown"
+
+    return {
+        "job_category": cat,
+        "job_subcategory": subcat,
+        "job_level": level,
+        "work_arrangement": arrangement,
+        "classification_confidence": round(max(0.50, min(0.99, conf)), 3),
+        "classification_source": source,
+    }
+
+
+def _qwen_classify_unknown(
     clean_title: str,
     clean_desc: str,
     clean_company: str,
-    existing_work_arrangement: Optional[str],
 ) -> Optional[Dict[str, Any]]:
-    """Optional TypeSafe AI Jev API call when JEV_API_KEY is configured."""
-    if not JEV_API_KEY:
+    """
+    Tier 3 primary AI rescue via Qwen 3.8 27B (`qwen/qwen3.8-27b`) ONLY when
+    Rules + MiniLM still return 'Unknown' on a non-placeholder posting.
+    Returns None cleanly when unconfigured, offline, low-confidence, or invalid.
+    """
+    from app.services.rag_llm_client import (
+        generate_qwen_json,
+        is_openai_compatible_configured,
+    )
+
+    if not is_openai_compatible_configured():
         return None
 
-    state_text = f"Title: {clean_title}\nCompany: {clean_company}\nDescription:\n{clean_desc[:2500]}"
-    questions = {
-        "job_category": {
-            "type": "choice",
-            "instructions": "Classify the primary professional industry or domain of this job vacancy.",
-            "criteria": JOB_CATEGORY_CRITERIA,
-        },
-        "job_level": {
-            "type": "choice",
-            "instructions": "Determine the required career seniority level for this role based on the title and duties.",
-            "criteria": JOB_LEVEL_CRITERIA,
-        },
-        "job_subcategory": {
-            "type": "choice",
-            "instructions": "If this is an Information Technology position, identify the specific subcategory. Otherwise select 'Other'.",
-            "criteria": IT_SUBCATEGORY_CRITERIA,
-        },
-    }
-    if not existing_work_arrangement or existing_work_arrangement.lower() == "unknown":
-        questions["work_arrangement"] = {
-            "type": "choice",
-            "instructions": "Determine if this vacancy is On-site, Remote, Hybrid, or Unknown.",
-            "criteria": WORK_ARRANGEMENT_CRITERIA,
-        }
+    title_stripped = _strip_boilerplate(clean_title).strip()
+    body_clean = _strip_boilerplate(clean_desc).strip()
+    if (not title_stripped or _GENERIC_TITLES_RE.match(title_stripped)) and len(body_clean) < 60:
+        return None
 
-    try:
-        response = requests.post(
-            JEV_API_URL,
-            headers={"Authorization": f"Bearer {JEV_API_KEY}", "Content-Type": "application/json"},
-            json={"model": "jev-latest", "state": state_text, "questions": questions},
-            timeout=4.0,
-        )
-        if response.status_code != 200:
-            logger.warning("Jev API returned status %s: %s", response.status_code, response.text[:200])
-            return None
-
-        answers = response.json().get("answers", {})
-        cat_ans = answers.get("job_category", {})
-        lvl_ans = answers.get("job_level", {})
-        sub_ans = answers.get("job_subcategory", {})
-
-        cat_choice = cat_ans.get("choice", "Unknown")
-        cat_conf = float(cat_ans.get("confidence", 0.0))
-        lvl_choice = lvl_ans.get("choice", "Unknown")
-        lvl_conf = float(lvl_ans.get("confidence", 0.0))
-        sub_choice = sub_ans.get("choice", "Unknown")
-        arr_choice = answers.get("work_arrangement", {}).get("choice", existing_work_arrangement or "Unknown")
-
-        avg_conf = (cat_conf + lvl_conf) / 2.0
-        if avg_conf >= CONFIDENCE_THRESHOLD and cat_choice in JOB_CATEGORY_CRITERIA:
-            return {
-                "job_category": cat_choice,
-                "job_subcategory": sub_choice if sub_choice in IT_SUBCATEGORY_CRITERIA else "Unknown",
-                "job_level": lvl_choice if lvl_choice in JOB_LEVEL_CRITERIA else "Unknown",
-                "work_arrangement": arr_choice,
-                "classification_confidence": round(avg_conf, 3),
-                "classification_source": "jev",
-            }
-        logger.info("Jev confidence below threshold (%.2f < %.2f); falling back locally.", avg_conf, CONFIDENCE_THRESHOLD)
-    except Exception as exc:
-        logger.warning("Jev API call failed (%s); engaging local classifier.", exc)
-    return None
+    prompt = _build_ai_classification_prompt(clean_title, clean_company, body_clean)
+    parsed = generate_qwen_json(prompt, timeout=12, max_tokens=1024)
+    return _validate_ai_classification(parsed, source="qwen")
 
 
 def _gemini_classify_unknown(
@@ -558,9 +591,9 @@ def _gemini_classify_unknown(
     clean_company: str,
 ) -> Optional[Dict[str, Any]]:
     """
-    Tier 4 rescue via Gemini API ONLY when Rules + MiniLM still return 'Unknown'
-    and the posting has enough content (skips empty placeholders like 'General Vacancy').
-    Returns None cleanly when offline, disabled, or on invalid output.
+    Tier 4 automatic backup via Gemini Flash API ONLY when Rules + MiniLM + Qwen 27B
+    still return 'Unknown' (or Qwen is unconfigured/unreachable) and the posting has
+    enough content. Returns None cleanly when offline, disabled, or invalid.
     """
     from app.services.gemini_client import generate_json, is_gemini_configured
 
@@ -572,47 +605,24 @@ def _gemini_classify_unknown(
     if (not title_stripped or _GENERIC_TITLES_RE.match(title_stripped)) and len(body_clean) < 60:
         return None
 
-    categories_list = ", ".join(JOB_CATEGORY_CRITERIA.keys())
-    levels_list = ", ".join(JOB_LEVEL_CRITERIA.keys())
-    subcats_list = ", ".join(IT_SUBCATEGORY_CRITERIA.keys())
-    prompt = (
-        "Classify this Cambodian job vacancy cleanly into JSON ONLY (no markdown). "
-        f"Allowed job_category: [{categories_list}]. "
-        f"Allowed job_level: [{levels_list}]. "
-        f"Allowed job_subcategory (only if Information Technology, else 'Unknown'): [{subcats_list}]. "
-        "Include numeric confidence between 0.5 and 0.99.\n\n"
-        f"Title: {clean_title}\nCompany: {clean_company}\nDescription:\n{body_clean[:1200]}"
-    )
-
+    prompt = _build_ai_classification_prompt(clean_title, clean_company, body_clean)
     parsed = generate_json(prompt, timeout=6.0)
-    if not parsed:
-        return None
+    return _validate_ai_classification(parsed, source="gemini")
 
-    cat = parsed.get("job_category")
-    if cat not in JOB_CATEGORY_CRITERIA:
-        return None
 
-    subcat = parsed.get("job_subcategory") if cat == "Information Technology" else "Unknown"
-    if subcat not in IT_SUBCATEGORY_CRITERIA:
-        subcat = "Unknown"
-
-    level = parsed.get("job_level")
-    if level not in JOB_LEVEL_CRITERIA:
-        level = "Unknown"
-
-    try:
-        conf = float(parsed.get("confidence", 0.85))
-    except (TypeError, ValueError):
-        conf = 0.85
-    conf = round(max(0.50, min(0.99, conf)), 3)
-
-    return {
-        "job_category": cat,
-        "job_subcategory": subcat,
-        "job_level": level,
-        "classification_confidence": conf,
-        "classification_source": "gemini",
-    }
+def _apply_ai_rescue(result: Dict[str, Any], ai_hit: Dict[str, Any]) -> None:
+    """Merge a validated Tier 3 (Qwen 27B) or Tier 4 (Gemini) rescue hit into `result`."""
+    result["job_category"] = ai_hit["job_category"]
+    result["job_subcategory"] = ai_hit["job_subcategory"]
+    if result["job_level"] == "Unknown" and ai_hit["job_level"] != "Unknown":
+        result["job_level"] = ai_hit["job_level"]
+    if (
+        result.get("work_arrangement", "Unknown") in ("Unknown", "", None)
+        and ai_hit.get("work_arrangement", "Unknown") != "Unknown"
+    ):
+        result["work_arrangement"] = ai_hit["work_arrangement"]
+    result["classification_confidence"] = ai_hit["classification_confidence"]
+    result["classification_source"] = ai_hit["classification_source"]
 
 
 def classify_job(
@@ -622,20 +632,16 @@ def classify_job(
     existing_work_arrangement: Optional[str] = None
 ) -> Dict[str, Any]:
     """
-    Classify a job posting using a 4-tier hybrid pipeline:
-      1. Optional TypeSafe AI Jev API (if JEV_API_KEY is configured)
-      2. Deterministic bilingual rule-based classifier (English + Khmer)
-      3. Local MiniLM zero-shot fallback when rules return 'Unknown' on specific titles
-      4. Optional Gemini API rescue when online & Rules + MiniLM still return 'Unknown'
+    Classify a job posting using a smart 4-tier hybrid pipeline:
+      1. Deterministic bilingual rule-based classifier (English + Khmer) -> 'rule'
+      2. Local MiniLM zero-shot fallback when rules return 'Unknown' on specific titles -> 'minilm'
+      3. Qwen 3.8 27B (`qwen/qwen3.8-27b`) primary AI rescue when online -> 'qwen'
+      4. Gemini Flash automatic backup if Qwen is unconfigured or unavailable -> 'gemini'
     Preserves existing work_arrangement if already specified.
     """
     clean_title = (title or "").strip()
     clean_desc = (description or "").strip()
     clean_company = (company or "").strip()
-
-    jev_result = _try_jev_classify(clean_title, clean_desc, clean_company, existing_work_arrangement)
-    if jev_result is not None:
-        return jev_result
 
     result = rule_based_classify(clean_title, clean_desc, clean_company)
     if result["job_category"] == "Unknown":
@@ -644,14 +650,13 @@ def classify_job(
             result["job_category"], result["job_subcategory"], result["classification_confidence"] = ml_hit
             result["classification_source"] = "minilm"
         else:
-            gem_hit = _gemini_classify_unknown(clean_title, clean_desc, clean_company)
-            if gem_hit is not None:
-                result["job_category"] = gem_hit["job_category"]
-                result["job_subcategory"] = gem_hit["job_subcategory"]
-                if result["job_level"] == "Unknown" and gem_hit["job_level"] != "Unknown":
-                    result["job_level"] = gem_hit["job_level"]
-                result["classification_confidence"] = gem_hit["classification_confidence"]
-                result["classification_source"] = "gemini"
+            qwen_hit = _qwen_classify_unknown(clean_title, clean_desc, clean_company)
+            if qwen_hit is not None:
+                _apply_ai_rescue(result, qwen_hit)
+            else:
+                gem_hit = _gemini_classify_unknown(clean_title, clean_desc, clean_company)
+                if gem_hit is not None:
+                    _apply_ai_rescue(result, gem_hit)
 
     if existing_work_arrangement and existing_work_arrangement.lower() not in ("unknown", ""):
         result["work_arrangement"] = existing_work_arrangement

@@ -45,99 +45,116 @@ def test_rule_based_classify_unknown_fallback():
     assert res["job_category"] == "Unknown"
     assert res["job_level"] == "Unknown"
 
-def test_classify_job_without_api_key_uses_fallback():
-    """Verify classify_job runs rule-based fallback when JEV_API_KEY is unset"""
-    with patch("app.services.job_classifier.JEV_API_KEY", ""):
+def test_classify_job_rules_run_first_without_external_ai():
+    """Verify classify_job resolves clear roles via Tier 1 local bilingual rules without calling external AI."""
+    res = classify_job(
+        title="Frontend React Developer",
+        description="Looking for mid-level engineer skilled in React and TypeScript."
+    )
+    assert res["classification_source"] == "rule"
+    assert res["job_category"] == "Information Technology"
+    assert res["job_subcategory"] == "Frontend Development"
+
+
+def test_classify_job_with_mocked_qwen_27b_success():
+    """Verify Tier 3 Qwen 27B rescues Unknown roles cleanly and infers level + work_arrangement."""
+    with patch("app.services.job_classifier._minilm_classify_unknown", return_value=None), patch(
+        "app.services.rag_llm_client.is_openai_compatible_configured", return_value=True
+    ), patch(
+        "app.services.rag_llm_client.generate_qwen_json",
+        return_value={
+            "job_category": "Information Technology",
+            "job_subcategory": "Data Science",
+            "job_level": "Mid-level",
+            "work_arrangement": "Hybrid",
+            "confidence": 0.93,
+        },
+    ):
         res = classify_job(
-            title="Frontend React Developer",
-            description="Looking for mid-level engineer skilled in React and TypeScript."
+            title="General Staff",
+            description="Build bilingual Khmer-English speech datasets and evaluate neural models in Phnom Penh.",
+            company="Cambodia AI Lab",
         )
-        assert res["classification_source"] == "rule"
+        assert res["classification_source"] == "qwen"
         assert res["job_category"] == "Information Technology"
-        assert res["job_subcategory"] == "Frontend Development"
+        assert res["job_subcategory"] == "Data Science"
+        assert res["job_level"] == "Mid-level"
+        assert res["work_arrangement"] == "Hybrid"
+        assert res["classification_confidence"] == 0.93
 
-def test_classify_job_with_mocked_jev_success():
-    """Verify classify_job parses Jev Choice responses with confidence >= threshold"""
-    mock_response = MagicMock()
-    mock_response.status_code = 200
-    mock_response.json.return_value = {
-        "model": "jev-latest",
-        "answers": {
-            "job_category": {
-                "type": "choice",
-                "choice": "Information Technology",
-                "confidence": 0.95
-            },
-            "job_level": {
-                "type": "choice",
-                "choice": "Junior",
-                "confidence": 0.90
-            },
-            "job_subcategory": {
-                "type": "choice",
-                "choice": "Mobile Development",
-                "confidence": 0.88
-            },
-            "work_arrangement": {
-                "type": "choice",
-                "choice": "On-site",
-                "confidence": 0.92
-            }
-        }
-    }
 
-    with patch("app.services.job_classifier.JEV_API_KEY", "mock-jev-key-123"):
-        with patch("requests.post", return_value=mock_response):
-            res = classify_job(
-                title="Junior Flutter Developer",
-                description="Flutter app developer needed."
+def test_classify_job_qwen_low_confidence_and_invalid_category_rejected():
+    """Verify Qwen 27B results below confidence threshold or outside taxonomy are safely rejected."""
+    with patch("app.services.job_classifier._minilm_classify_unknown", return_value=None), patch(
+        "app.services.rag_llm_client.is_openai_compatible_configured", return_value=True
+    ), patch(
+        "app.services.gemini_client.is_gemini_configured", return_value=False
+    ):
+        # 1. Low confidence (< 0.65) -> ignored, falls back to safe rule result
+        with patch(
+            "app.services.rag_llm_client.generate_qwen_json",
+            return_value={
+                "job_category": "Finance & Accounting",
+                "job_subcategory": "Unknown",
+                "job_level": "Entry-level",
+                "work_arrangement": "On-site",
+                "confidence": 0.42,
+            },
+        ):
+            low_res = classify_job(
+                title="General Staff",
+                description="Support daily operational coordination and special projects for our Cambodia branch.",
+                company="Local Group",
             )
-            assert res["classification_source"] == "jev"
-            assert res["job_category"] == "Information Technology"
-            assert res["job_subcategory"] == "Mobile Development"
-            assert res["job_level"] == "Junior"
-            assert res["classification_confidence"] >= 0.65
+            assert low_res["classification_source"] == "rule"
+            assert low_res["job_category"] == "Unknown"
 
-def test_classify_job_with_mocked_jev_low_confidence_fallback():
-    """Verify low confidence results trigger rule-based fallback"""
-    mock_response = MagicMock()
-    mock_response.status_code = 200
-    mock_response.json.return_value = {
-        "model": "jev-latest",
-        "answers": {
-            "job_category": {
-                "type": "choice",
-                "choice": "Information Technology",
-                "confidence": 0.30  # Low confidence
+        # 2. Hallucinated category outside JOB_CATEGORY_CRITERIA -> ignored
+        with patch(
+            "app.services.rag_llm_client.generate_qwen_json",
+            return_value={
+                "job_category": "Space Exploration",
+                "job_subcategory": "Unknown",
+                "job_level": "Senior",
+                "confidence": 0.95,
             },
-            "job_level": {
-                "type": "choice",
-                "choice": "Unknown",
-                "confidence": 0.20
-            }
-        }
-    }
-
-    with patch("app.services.job_classifier.JEV_API_KEY", "mock-jev-key-123"):
-        with patch("requests.post", return_value=mock_response):
-            res = classify_job(
-                title="Junior Flutter Developer",
-                description="Flutter mobile work."
+        ):
+            bad_res = classify_job(
+                title="General Staff",
+                description="Support daily operational coordination and special projects for our Cambodia branch.",
+                company="Local Group",
             )
-            # Should fall back to rule
-            assert res["classification_source"] == "rule"
-            assert res["job_category"] == "Information Technology"
+            assert bad_res["classification_source"] == "rule"
+            assert bad_res["job_category"] == "Unknown"
 
-def test_classify_job_api_error_fallback():
-    """Verify network or HTTP failure falls back to rule without crashing"""
-    with patch("app.services.job_classifier.JEV_API_KEY", "mock-jev-key-123"):
-        with patch("requests.post", side_effect=Exception("API Connection Refused")):
-            res = classify_job(
-                title="Marketing Specialist",
-                description="Social media campaigns and digital marketing."
-            )
-            assert res["classification_source"] == "rule"
-            assert res["job_category"] == "Marketing"
+
+def test_classify_job_qwen_error_falls_back_to_gemini_then_rule():
+    """Verify Qwen 27B failure triggers Gemini Tier 4 backup cleanly without crashing."""
+    with patch("app.services.job_classifier._minilm_classify_unknown", return_value=None), patch(
+        "app.services.rag_llm_client.is_openai_compatible_configured", return_value=True
+    ), patch(
+        "app.services.rag_llm_client.generate_qwen_json", return_value=None
+    ), patch(
+        "app.services.gemini_client.is_gemini_configured", return_value=True
+    ), patch(
+        "app.services.gemini_client.generate_json",
+        return_value={
+            "job_category": "Finance & Accounting",
+            "job_subcategory": "Unknown",
+            "job_level": "Entry-level",
+            "work_arrangement": "On-site",
+            "confidence": 0.88,
+        },
+    ):
+        res = classify_job(
+            title="General Staff",
+            description="Assist with stock exchange listings, equity reporting, and investor filings in Phnom Penh.",
+            company="Cambodia Securities Exchange",
+        )
+        assert res["classification_source"] == "gemini"
+        assert res["job_category"] == "Finance & Accounting"
+        assert res["job_level"] == "Entry-level"
+        assert res["work_arrangement"] == "On-site"
 
 def test_api_jobs_includes_classification_fields():
     """Verify GET /api/v1/jobs returns classification attributes"""
@@ -206,43 +223,42 @@ def test_rule_based_classifier_real_world_regression_guards():
 
 def test_classify_job_minilm_fallback_and_generic_guard():
     """Unseen specific roles fall back to local MiniLM, while generic placeholders stay Unknown."""
-    with patch("app.services.job_classifier.JEV_API_KEY", ""):
-        # Unseen specific NGO/development role (rule returns Unknown) -> MiniLM fills Administration
-        ngo_res = classify_job(
+    # Unseen specific NGO/development role (rule returns Unknown) -> MiniLM fills Administration
+    ngo_res = classify_job(
+        title="Human Rights Intern",
+        description="Looking to gain practical experience in human rights, international development, and UN policy work.",
+        company="United Nations Human Rights",
+    )
+    assert ngo_res["classification_source"] == "minilm"
+    assert ngo_res["job_category"] == "Administration"
+    assert ngo_res["classification_confidence"] >= 0.70
+
+    # Generic placeholder without clear domain signal stays Unknown
+    generic_res = classify_job(
+        title="General Vacancy",
+        description="Please contact office for details.",
+        company="Local Shop",
+    )
+    assert generic_res["job_category"] == "Unknown"
+    assert generic_res["classification_source"] == "rule"
+
+    # Graceful degradation if MiniLM, Qwen, and Gemini are all unavailable
+    with patch("app.services.job_classifier._get_minilm_model", return_value=None), patch(
+        "app.services.rag_llm_client.is_openai_compatible_configured", return_value=False
+    ), patch("app.services.gemini_client.is_gemini_configured", return_value=False):
+        no_ml_res = classify_job(
             title="Human Rights Intern",
             description="Looking to gain practical experience in human rights, international development, and UN policy work.",
             company="United Nations Human Rights",
         )
-        assert ngo_res["classification_source"] == "minilm"
-        assert ngo_res["job_category"] == "Administration"
-        assert ngo_res["classification_confidence"] >= 0.70
-
-        # Generic placeholder without clear domain signal stays Unknown
-        generic_res = classify_job(
-            title="General Vacancy",
-            description="Please contact office for details.",
-            company="Local Shop",
-        )
-        assert generic_res["job_category"] == "Unknown"
-        assert generic_res["classification_source"] == "rule"
-
-        # Graceful degradation if both MiniLM and Gemini are unavailable
-        with patch("app.services.job_classifier._get_minilm_model", return_value=None), patch(
-            "app.services.gemini_client.is_gemini_configured", return_value=False
-        ):
-            no_ml_res = classify_job(
-                title="Human Rights Intern",
-                description="Looking to gain practical experience in human rights, international development, and UN policy work.",
-                company="United Nations Human Rights",
-            )
-            assert no_ml_res["job_category"] == "Unknown"
-            assert no_ml_res["classification_source"] == "rule"
+        assert no_ml_res["job_category"] == "Unknown"
+        assert no_ml_res["classification_source"] == "rule"
 
 
 def test_classify_job_gemini_rescue_and_offline_safety():
-    """Gemini rescues Unknown roles when online, rejects invalid labels, and degrades cleanly offline."""
-    with patch("app.services.job_classifier.JEV_API_KEY", ""), patch(
-        "app.services.job_classifier._minilm_classify_unknown", return_value=None
+    """Gemini Tier 4 rescues Unknown roles when Qwen is unconfigured, rejects invalid labels, and degrades cleanly offline."""
+    with patch("app.services.job_classifier._minilm_classify_unknown", return_value=None), patch(
+        "app.services.rag_llm_client.is_openai_compatible_configured", return_value=False
     ):
         with patch("app.services.gemini_client.is_gemini_configured", return_value=True), patch(
             "app.services.gemini_client.generate_json",

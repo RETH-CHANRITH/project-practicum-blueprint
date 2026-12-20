@@ -15,11 +15,18 @@ from typing import List, Optional
 
 
 class NotAJob(Exception):
-    """Raised by a source parser when a raw post is not a real job vacancy."""
+    """Raised by a source parser or quality gate when a raw post is not a valid job vacancy."""
 
-    def __init__(self, reason: str) -> None:
+    def __init__(self, reason: str, detail: Optional[str] = None) -> None:
         self.reason = (reason or "non_job_post").strip()
-        super().__init__(self.reason)
+        self.detail = (detail or "").strip() or None
+        super().__init__(self.full_reason)
+
+    @property
+    def full_reason(self) -> str:
+        if self.detail:
+            return f"{self.reason} | {self.detail}"
+        return self.reason
 
 
 @dataclass

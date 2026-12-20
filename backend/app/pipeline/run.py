@@ -257,7 +257,7 @@ def process_pending(
             parsed = parser(raw_row)
         except NotAJob as rej:
             raw_row.processing_status = "rejected"
-            raw_row.rejection_reason = rej.reason[:500]
+            raw_row.rejection_reason = rej.full_reason[:500]
             raw_row.processed_at = datetime.now(timezone.utc)
             db.commit()
             summary["rejected"] += 1
@@ -293,7 +293,7 @@ def process_pending(
         except NotAJob as rej:
             db.rollback()
             raw_row.processing_status = "rejected"
-            raw_row.rejection_reason = rej.reason[:500]
+            raw_row.rejection_reason = rej.full_reason[:500]
             raw_row.processed_at = datetime.now(timezone.utc)
             db.commit()
             summary["rejected"] += 1

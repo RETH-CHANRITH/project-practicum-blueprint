@@ -18,12 +18,41 @@ Guarantees:
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import hashlib
 import re
 from typing import Any, Dict, Iterable, Optional, Tuple
 from sqlalchemy.orm import Session
 
 from app.models.models import Company, JobListing, JobSkill, RawScrapedJob
 from app.services.dedup_manager import merge_into_main_job, normalize_company_name
+
+
+def _fit(val: Any, max_len: int) -> Optional[str]:
+    """Safely truncate optional text to a bounded PostgreSQL VARCHAR(N) column width."""
+    if val is None:
+        return None
+    s = str(val).strip()
+    if not s:
+        return None
+    return s[:max_len]
+
+
+def _fit_required(val: Any, max_len: int, default: str = "") -> str:
+    s = str(val or "").strip() or default
+    return s[:max_len]
+
+
+def _fit_post_id(val: Any, max_len: int = 100) -> Optional[str]:
+    """Fit `source_post_id` into VARCHAR(100) without losing uniqueness on long URLs/IDs."""
+    if val is None:
+        return None
+    s = str(val).strip()
+    if not s:
+        return None
+    if len(s) <= max_len:
+        return s
+    digest = hashlib.sha256(s.encode("utf-8")).hexdigest()[:48]
+    return f"sha256:{digest}"[:max_len]
 
 
 def _ensure_company_in_tx(db: Session, values: Dict[str, Any]) -> Optional[int]:
@@ -47,8 +76,8 @@ def _ensure_company_in_tx(db: Session, values: Dict[str, Any]) -> Optional[int]:
         idx += 1
 
     comp = Company(
-        name=company_name,
-        normalized_name=norm_key,
+        name=company_name[:255],
+        normalized_name=norm_key[:255],
         slug=slug[:220],
         website_url=values.get("company_url"),
         logo_url=values.get("company_logo_url"),
@@ -83,13 +112,13 @@ def _sync_raw_row(
     raw_row.raw_title = values.get("raw_title") or values.get("title")
     raw_row.raw_company = values.get("company")
     raw_row.raw_location = values.get("normalized_location") or values.get("location") or None
-    raw_row.raw_job_type = values.get("job_type")
-    raw_row.raw_work_arrangement = values.get("work_arrangement")
-    raw_row.raw_experience_level = values.get("experience_level")
+    raw_row.raw_job_type = _fit(values.get("job_type"), 80)
+    raw_row.raw_work_arrangement = _fit(values.get("work_arrangement"), 80)
+    raw_row.raw_experience_level = _fit(values.get("experience_level"), 80)
     raw_row.raw_application_url = values.get("application_url")
-    raw_row.raw_email = values.get("apply_email")
-    raw_row.raw_phone = values.get("apply_phone")
-    raw_row.raw_telegram = values.get("apply_telegram")
+    raw_row.raw_email = _fit(values.get("apply_email"), 255)
+    raw_row.raw_phone = _fit(values.get("apply_phone"), 100)
+    raw_row.raw_telegram = _fit(values.get("apply_telegram"), 100)
     raw_row.processing_status = status
     raw_row.processed_job_id = job_id
     raw_row.match_reason = match_reason[:100]
@@ -124,34 +153,34 @@ def save_in_transaction(
             if is_same_source_edit_or_rerun:
                 # Edited post (new immutable raw row for same URL/post ID) or improved-rules re-run:
                 # refresh canonical fields directly so edits (e.g. new salary/title/description) apply.
-                existing_job.title = values["title"]
-                existing_job.raw_title = values.get("raw_title")
-                existing_job.company = values["company"]
-                existing_job.location = values.get("location") or ""
-                existing_job.normalized_location = values.get("normalized_location")
-                existing_job.experience_level = values.get("experience_level") or existing_job.experience_level
-                existing_job.job_type = values.get("job_type") or existing_job.job_type
-                existing_job.work_arrangement = values.get("work_arrangement") or existing_job.work_arrangement
+                existing_job.title = _fit_required(values["title"], 200, existing_job.title)
+                existing_job.raw_title = _fit(values.get("raw_title"), 255)
+                existing_job.company = _fit_required(values["company"], 255, existing_job.company)
+                existing_job.location = _fit_required(values.get("location"), 255, "")
+                existing_job.normalized_location = _fit(values.get("normalized_location"), 255)
+                existing_job.experience_level = _fit_required(values.get("experience_level"), 50, existing_job.experience_level)
+                existing_job.job_type = _fit_required(values.get("job_type"), 50, existing_job.job_type)
+                existing_job.work_arrangement = _fit(values.get("work_arrangement") or existing_job.work_arrangement, 50)
                 existing_job.salary_min = values.get("salary_min")
                 existing_job.salary_max = values.get("salary_max")
-                existing_job.salary_currency = values.get("salary_currency") or existing_job.salary_currency
-                existing_job.salary_period = values.get("salary_period") or existing_job.salary_period
+                existing_job.salary_currency = _fit_required(values.get("salary_currency"), 10, existing_job.salary_currency)
+                existing_job.salary_period = _fit(values.get("salary_period") or existing_job.salary_period, 20)
                 existing_job.is_negotiable = bool(values.get("is_negotiable", False))
                 existing_job.openings = int(values.get("openings") or 1)
                 existing_job.description = values.get("description") or existing_job.description
                 existing_job.application_url = values.get("application_url") or existing_job.application_url
-                existing_job.apply_email = values.get("apply_email")
-                existing_job.apply_phone = values.get("apply_phone")
-                existing_job.apply_telegram = values.get("apply_telegram")
+                existing_job.apply_email = _fit(values.get("apply_email"), 255)
+                existing_job.apply_phone = _fit(values.get("apply_phone"), 100)
+                existing_job.apply_telegram = _fit(values.get("apply_telegram"), 100)
                 existing_job.company_url = values.get("company_url") or existing_job.company_url
                 existing_job.company_logo_url = values.get("company_logo_url") or existing_job.company_logo_url
                 existing_job.deadline = values.get("deadline")
-                existing_job.dedup_hash = values.get("dedup_hash") or existing_job.dedup_hash
-                existing_job.job_category = values.get("job_category") or existing_job.job_category
-                existing_job.job_subcategory = values.get("job_subcategory") or existing_job.job_subcategory
-                existing_job.job_level = values.get("job_level") or existing_job.job_level
+                existing_job.dedup_hash = _fit(values.get("dedup_hash") or existing_job.dedup_hash, 64)
+                existing_job.job_category = _fit_required(values.get("job_category"), 100, existing_job.job_category)
+                existing_job.job_subcategory = _fit_required(values.get("job_subcategory"), 100, existing_job.job_subcategory)
+                existing_job.job_level = _fit_required(values.get("job_level"), 50, existing_job.job_level)
                 existing_job.classification_confidence = values.get("classification_confidence")
-                existing_job.classification_source = values.get("classification_source") or existing_job.classification_source
+                existing_job.classification_source = _fit_required(values.get("classification_source"), 20, existing_job.classification_source)
             else:
                 # Cross-source duplicate: fill missing gaps only on the canonical vacancy.
                 merge_into_main_job(
@@ -161,22 +190,22 @@ def save_in_transaction(
                         "description": values.get("description"),
                         "salary_min": values.get("salary_min"),
                         "salary_max": values.get("salary_max"),
-                        "salary_currency": values.get("salary_currency"),
-                        "salary_period": values.get("salary_period"),
+                        "salary_currency": _fit(values.get("salary_currency"), 10),
+                        "salary_period": _fit(values.get("salary_period"), 20),
                         "is_negotiable": values.get("is_negotiable"),
                         "deadline": values.get("deadline"),
-                        "apply_email": values.get("apply_email"),
-                        "apply_phone": values.get("apply_phone"),
-                        "apply_telegram": values.get("apply_telegram"),
+                        "apply_email": _fit(values.get("apply_email"), 255),
+                        "apply_phone": _fit(values.get("apply_phone"), 100),
+                        "apply_telegram": _fit(values.get("apply_telegram"), 100),
                         "application_url": values.get("application_url"),
                         "company_url": values.get("company_url"),
                         "company_logo_url": values.get("company_logo_url"),
-                        "work_arrangement": values.get("work_arrangement"),
-                        "job_category": values.get("job_category"),
-                        "job_subcategory": values.get("job_subcategory"),
-                        "job_level": values.get("job_level"),
+                        "work_arrangement": _fit(values.get("work_arrangement"), 50),
+                        "job_category": _fit(values.get("job_category"), 100),
+                        "job_subcategory": _fit(values.get("job_subcategory"), 100),
+                        "job_level": _fit(values.get("job_level"), 50),
                         "classification_confidence": values.get("classification_confidence"),
-                        "classification_source": values.get("classification_source"),
+                        "classification_source": _fit(values.get("classification_source"), 20),
                     },
                 )
             incoming_posted = values.get("posted_at")
@@ -211,36 +240,36 @@ def save_in_transaction(
             new_job = JobListing(
                 source_id=values.get("source_id"),
                 company_id=company_id,
-                title=values["title"],
-                raw_title=values.get("raw_title"),
-                company=values["company"],
+                title=_fit_required(values["title"], 200, "Untitled Vacancy"),
+                raw_title=_fit(values.get("raw_title"), 255),
+                company=_fit_required(values["company"], 255, "Unknown Company"),
                 company_url=values.get("company_url"),
                 company_logo_url=values.get("company_logo_url"),
-                location=values.get("location") or "",
-                normalized_location=values.get("normalized_location"),
-                experience_level=values.get("experience_level") or "entry",
-                job_type=values.get("job_type") or "full_time",
-                work_arrangement=values.get("work_arrangement") or "on-site",
+                location=_fit_required(values.get("location"), 255, ""),
+                normalized_location=_fit(values.get("normalized_location"), 255),
+                experience_level=_fit_required(values.get("experience_level"), 50, "entry"),
+                job_type=_fit_required(values.get("job_type"), 50, "full_time"),
+                work_arrangement=_fit(values.get("work_arrangement") or "on-site", 50),
                 salary_min=values.get("salary_min"),
                 salary_max=values.get("salary_max"),
-                salary_currency=values.get("salary_currency") or "USD",
-                salary_period=values.get("salary_period") or "monthly",
+                salary_currency=_fit_required(values.get("salary_currency"), 10, "USD"),
+                salary_period=_fit(values.get("salary_period") or "monthly", 20),
                 is_negotiable=bool(values.get("is_negotiable", False)),
                 openings=int(values.get("openings") or 1),
                 description=values.get("description") or "",
-                source=source_label,
+                source=_fit_required(source_label, 50, "unknown"),
                 source_url=values.get("source_url") or raw_row.source_url or fallback_url,
-                source_post_id=values.get("source_post_id"),
+                source_post_id=_fit_post_id(values.get("source_post_id"), 100),
                 application_url=values.get("application_url"),
-                apply_email=values.get("apply_email"),
-                apply_phone=values.get("apply_phone"),
-                apply_telegram=values.get("apply_telegram"),
-                dedup_hash=values.get("dedup_hash"),
-                job_category=values.get("job_category") or "Unknown",
-                job_subcategory=values.get("job_subcategory") or "Unknown",
-                job_level=values.get("job_level") or "Unknown",
+                apply_email=_fit(values.get("apply_email"), 255),
+                apply_phone=_fit(values.get("apply_phone"), 100),
+                apply_telegram=_fit(values.get("apply_telegram"), 100),
+                dedup_hash=_fit(values.get("dedup_hash"), 64),
+                job_category=_fit_required(values.get("job_category"), 100, "Unknown"),
+                job_subcategory=_fit_required(values.get("job_subcategory"), 100, "Unknown"),
+                job_level=_fit_required(values.get("job_level"), 50, "Unknown"),
                 classification_confidence=values.get("classification_confidence"),
-                classification_source=values.get("classification_source") or "rule",
+                classification_source=_fit_required(values.get("classification_source"), 20, "rule"),
                 posted_at=values.get("posted_at"),  # Unknown stays None!
                 deadline=values.get("deadline"),
                 is_active=True,

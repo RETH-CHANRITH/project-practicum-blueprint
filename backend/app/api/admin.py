@@ -54,21 +54,31 @@ def get_admin_stats(
     total_skills = db.query(Skill).count()
 
     import re
+    from app.pipeline.sources.telegram.fetch import DEFAULT_CHANNELS as TG_DEFAULT_CHANNELS
+
     sources = [s[0] for s in db.query(JobListing.source).distinct().all()]
 
-    # Count jobs per source (JobNet, BongThom, Khmer24, Telegram, etc.)
-    jobs_by_source = {}
-    for s in sources:
-        jobs_by_source[s] = db.query(JobListing).filter(JobListing.source == s).count()
+    # Count jobs per source (web portals + individual Telegram @channels)
+    jobs_by_source: dict[str, int] = {}
+    telegram_channels = {f"@{ch}" for ch in TG_DEFAULT_CHANNELS}
 
-    # Extract distinct Telegram channel names from stored source_urls
-    tg_jobs = db.query(JobListing.source_url).filter(JobListing.source == "Telegram").all()
-    telegram_channels = set()
-    for row in tg_jobs:
-        url = row[0] or ""
-        match = re.search(r't\.me/(?:s/)?([^/]+)', url)
-        if match:
-            telegram_channels.add(f"@{match.group(1)}")
+    for s in sources:
+        if not s:
+            continue
+        if s.strip().lower() == "telegram":
+            # Attribute legacy generic "Telegram" rows to their exact @channel handle
+            legacy_rows = db.query(JobListing.source_url).filter(JobListing.source == s).all()
+            for (url,) in legacy_rows:
+                m = re.search(r"t\.me/(?:s/)?([A-Za-z0-9_]+)", url or "")
+                ch_key = f"@{m.group(1)}" if m else "Telegram"
+                jobs_by_source[ch_key] = jobs_by_source.get(ch_key, 0) + 1
+                if ch_key.startswith("@"):
+                    telegram_channels.add(ch_key)
+        else:
+            cnt = db.query(JobListing).filter(JobListing.source == s).count()
+            jobs_by_source[s] = jobs_by_source.get(s, 0) + cnt
+            if s.startswith("@"):
+                telegram_channels.add(s)
 
     sched = pipeline_status(db)
 

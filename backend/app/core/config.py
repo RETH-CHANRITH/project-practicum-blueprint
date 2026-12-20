@@ -31,6 +31,11 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-3-flash-preview"
 
+    # Telegram AI Extraction Mode: "rule" (regex only) | "hybrid" (rules first, Gemini Flash Vision
+    # only on uncertain/poster Telegram posts when GEMINI_ENABLED+GEMINI_API_KEY are set) | "ai_full"
+    TELEGRAM_AI_MODE: str = "hybrid"
+    TELEGRAM_VISION_TIMEOUT_SECONDS: int = 12
+
     # Email & OTP Settings
     SMTP_HOST: str = "smtp.gmail.com"
     SMTP_PORT: int = 587
@@ -75,6 +80,24 @@ class Settings(BaseSettings):
     LINKEDIN_AUTHORIZED_FEED_URL: str = ""
     LINKEDIN_API_TIMEOUT_SECONDS: int = 15
 
+    # Optional Monid Gateway API (crawl4ai /linkedin/jobs — public Cambodia job listings only)
+    MONID_ENABLED: bool = False
+    MONID_API_KEY: str = ""
+    MONID_API_BASE_URL: str = "https://api.monid.ai/v1"
+    MONID_LINKEDIN_QUERIES: str = (
+        "software engineer,developer,IT,data,devops OR cloud,QA OR tester,"
+        "mobile developer OR flutter,frontend OR backend OR web developer,"
+        "network engineer,cybersecurity,product manager OR UX OR UI designer,"
+        "AI OR machine learning,accountant OR finance,marketing OR sales"
+    )
+    MONID_LINKEDIN_LOCATION: str = "Cambodia"
+    MONID_LINKEDIN_PAGE_SIZE: int = 60
+    MONID_LINKEDIN_MAX_PAGES: int = 2
+    MONID_LINKEDIN_WITH_DESCRIPTION: bool = True
+    MONID_LINKEDIN_MAX_COST_PER_CALL: float = 0.01
+    MONID_LINKEDIN_TIMEOUT_SECONDS: int = 120
+    MONID_LINKEDIN_MIN_INTERVAL_HOURS: float = 4.0
+
     # Stage 3c: Strict Job Quality & Completeness Gate (dynamic env-configurable)
     JOB_QUALITY_GATE_ENABLED: bool = True
     JOB_MIN_DESCRIPTION_CHARS: int = 50
@@ -92,11 +115,11 @@ class Settings(BaseSettings):
     QDRANT_URL: str = ""
     QDRANT_API_KEY: str = ""
     QDRANT_COLLECTION: str = "jobmatch_jobs"
-    RAG_LLM_PROVIDER: str = "auto"  # "auto" | "openai_compatible" (Qwen 3 4B/8B) | "gemini"
-    RAG_LLM_API_URL: str = ""       # e.g. https://openrouter.ai/api/v1/chat/completions or http://localhost:11434/v1/chat/completions
+    RAG_LLM_PROVIDER: str = "auto"  # "auto" | "openai_compatible" (Groq Qwen 3.8 27B) | "gemini"
+    RAG_LLM_API_URL: str = ""       # e.g. https://api.groq.com/openai/v1/chat/completions
     RAG_LLM_API_KEY: str = ""
-    RAG_LLM_MODEL: str = "qwen/qwen3-8b"
-    RAG_LLM_TIMEOUT_SECONDS: int = 12
+    RAG_LLM_MODEL: str = "qwen/qwen3.8-27b"  # Free Groq Qwen 3.8 27B (Reasoning + Tool Use + Vision)
+    RAG_LLM_TIMEOUT_SECONDS: int = 16
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

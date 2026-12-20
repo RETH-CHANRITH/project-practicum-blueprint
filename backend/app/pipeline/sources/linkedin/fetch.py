@@ -24,6 +24,7 @@ from app.models.models import RawScrapedJob
 from app.pipeline.tools.raw_hash import compute_raw_content_hash
 from app.pipeline.tools.text_rules import detect_language
 from app.services.linkedin_client import fetch_authorized_linkedin_jobs, is_authorized_linkedin_configured
+from app.services.monid_linkedin_client import fetch_monid_linkedin_jobs, is_monid_linkedin_configured
 
 logger = logging.getLogger(__name__)
 
@@ -40,14 +41,23 @@ def fetch(
     limit: int = 25,
     known_ids: Optional[Set[str]] = None,
 ) -> Iterator[RawScrapedJob]:
-    """Yield one new, unsaved `RawScrapedJob` per authorized LinkedIn job record."""
-    if not is_authorized_linkedin_configured():
-        logger.info("LinkedIn source skipped: authorized partner API / feed not configured.")
+    """Yield one new, unsaved `RawScrapedJob` per LinkedIn job record
+    (via Monid `crawl4ai /linkedin/jobs` when enabled, else authorized Partner API/feed)."""
+    if is_monid_linkedin_configured():
+        # Respect the configured cooldown (default 4h) on scheduled runs; manual keyword triggers run immediately
+        result = fetch_monid_linkedin_jobs(
+            keywords=keywords,
+            location=location,
+            respect_cooldown=not bool(keywords),
+        )
+    elif is_authorized_linkedin_configured():
+        result = fetch_authorized_linkedin_jobs(keywords=keywords, location=location, limit=limit)
+    else:
+        logger.info("LinkedIn source skipped: neither Monid API nor authorized partner feed is configured.")
         return
 
-    result = fetch_authorized_linkedin_jobs(keywords=keywords, location=location, limit=limit)
     if not result.ok:
-        logger.warning("LinkedIn authorized fetch stopped safely: %s (%s)", result.status, result.error)
+        logger.warning("LinkedIn fetch stopped safely: %s (%s)", result.status, result.error)
         return
 
     seen = set(known_ids or ())

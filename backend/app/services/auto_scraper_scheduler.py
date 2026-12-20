@@ -45,7 +45,7 @@ AVAILABLE_SOURCE_CATALOG: List[Dict[str, Any]] = [
 ]
 
 _VALID_SOURCE_KEYS = {item["key"] for item in AVAILABLE_SOURCE_CATALOG}
-_DEFAULT_SELECTED_SOURCES = ["telegram", "bongthom", "camhr", "jobnet", "jobify", "reliefweb"]
+_DEFAULT_SELECTED_SOURCES = ["telegram", "bongthom", "camhr", "jobnet", "jobify", "reliefweb", "linkedin"]
 
 
 def cron_from_interval(interval_minutes: int) -> str:

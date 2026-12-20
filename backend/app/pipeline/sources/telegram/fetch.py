@@ -35,6 +35,8 @@ DEFAULT_CHANNELS = (
     "Chanelnha",
     "cmsmcareers",
     "lolccareers",
+    "ababankcareer",
+    "camhrjobs",
 )
 
 client = HttpClient(delay=3.0, proxy=False)
@@ -48,6 +50,28 @@ def _resolve_client(http_client: Optional[HttpClient]) -> HttpClient:
     return client
 
 _IMAGE_WRAP_RE = re.compile(r"tgme_widget_message_(?:photo|document|media)")
+_BG_IMAGE_URL_RE = re.compile(r"background-image\s*:\s*url\(['\"]?(https?://[^'\")\s]+)['\"]?\)", re.IGNORECASE)
+
+
+def _extract_poster_image_url(wrap) -> Optional[str]:
+    """Extract the public Telegram poster image URL from a message wrap, if present."""
+    photo_wrap = wrap.find(class_=re.compile(r"tgme_widget_message_photo_wrap"))
+    if photo_wrap is not None:
+        style = photo_wrap.get("style") or ""
+        m = _BG_IMAGE_URL_RE.search(style)
+        if m:
+            return m.group(1).strip()
+    for el in wrap.find_all(class_=_IMAGE_WRAP_RE):
+        style = el.get("style") or ""
+        m = _BG_IMAGE_URL_RE.search(style)
+        if m:
+            return m.group(1).strip()
+    img = wrap.find("img")
+    if img is not None:
+        src = (img.get("src") or "").strip()
+        if src.startswith(("http://", "https://")):
+            return src
+    return None
 
 
 def _clean_handle(channel: str) -> str:
@@ -111,7 +135,8 @@ def fetch(
 
             text_el = wrap.find("div", class_="tgme_widget_message_text")
             raw_text = text_el.get_text(separator="\n", strip=True) if text_el else ""
-            has_image = bool(wrap.find(class_=_IMAGE_WRAP_RE) or wrap.find("img"))
+            poster_image_url = _extract_poster_image_url(wrap)
+            has_image = bool(poster_image_url or wrap.find(class_=_IMAGE_WRAP_RE) or wrap.find("img"))
 
             if not raw_text or len(raw_text.strip()) < 15:
                 if has_image:
@@ -153,6 +178,8 @@ def fetch(
             }
             if has_image:
                 payload["has_image"] = True
+            if poster_image_url:
+                payload["image_url"] = poster_image_url
 
             yield RawScrapedJob(
                 source_platform="telegram",

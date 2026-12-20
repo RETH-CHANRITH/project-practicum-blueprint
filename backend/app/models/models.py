@@ -176,7 +176,7 @@ class JobListing(Base):
     job_subcategory = Column(String(100), default="Unknown", nullable=False)
     job_level = Column(String(50), default="Unknown", nullable=False, index=True)
     classification_confidence = Column(Float, nullable=True)
-    classification_source = Column(String(20), default="rule", nullable=False)     # jev | rule
+    classification_source = Column(String(20), default="rule", nullable=False)     # rule | minilm | qwen | gemini
     scraped_at = Column(DateTime(timezone=True), nullable=True)     # when the scraper last collected this
     last_seen_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     status = Column(String(20), default="active", nullable=False)   # active | expired | closed

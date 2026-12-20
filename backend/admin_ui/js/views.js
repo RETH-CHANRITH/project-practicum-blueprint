@@ -339,41 +339,101 @@ function describeRawOutcome(row) {
   }
 
   if (st === "rejected") {
-    const code = rawReason || "quality_gate_rejected";
-    let detail = rawReason
-      ? `Filtered out by Stage 2/3c quality gate (${rawReason}).`
+    const parts = rawReason.split(" | ");
+    const baseCode = (parts[0] || "quality_gate_rejected").trim();
+    const diagDetail = parts.slice(1).join(" | ").trim();
+    const baseLow = baseCode.toLowerCase();
+
+    let summary = baseCode
+      ? `Filtered out by Stage 2/3c strict quality gate (${baseCode}).`
       : "Filtered out by Stage 3c quality & completeness gate because it did not meet minimum job listing criteria.";
-    if (low.includes("no_hiring_signal")) {
-      detail = "Rejected by Stage 3c Quality Gate: the scraped text had no clear hiring signals (e.g. link-only Telegram post, promo notice, or missing role/requirements).";
-    } else if (low.includes("text_too_short") || low.includes("too_short")) {
-      detail = "Rejected by Stage 3c Quality Gate: description text was below the minimum length/word threshold required for a valid job vacancy.";
-    } else if (low.includes("missing_job_title") || low.includes("title")) {
-      detail = "Rejected by Stage 2 Parser: no valid job title could be extracted from the post.";
-    } else if (low.includes("404") || low.includes("missing_page") || low.includes("expired")) {
-      detail = "Rejected by Stage 2 Parser: source page returned 404, expired, or was no longer available.";
-    } else if (low.includes("not_a_job")) {
-      detail = "Rejected by Stage 2 Parser: content was identified as non-job chatter, news, or an advertisement.";
+    if (baseLow.includes("scholarship_not_a_job")) {
+      summary = "Rejected by Stage 2 Strict Filter: academic scholarship or tuition grant (not a paid job vacancy).";
+    } else if (baseLow.includes("non_job_opportunity")) {
+      summary = "Rejected by Stage 2 Strict Filter: exchange program, academic fellowship, competition, or free workshop (not a job).";
+    } else if (baseLow.includes("volunteering_not_a_job")) {
+      summary = "Rejected by Stage 2 Strict Filter: unpaid volunteering notice without a paid role or internship.";
+    } else if (baseLow.includes("missing_job_details")) {
+      summary = "Rejected by Stage 3c Quality Gate: missing required job details (responsibilities, requirements, skills, compensation, or schedule).";
+    } else if (baseLow.includes("insufficient_metadata")) {
+      summary = "Rejected by Stage 3c Quality Gate: missing structured metadata (skills, location, company, salary, or category).";
+    } else if (baseLow.includes("no_apply_channel")) {
+      summary = "Rejected by Stage 3c Quality Gate: no actionable apply link, email, phone, or chat handle found.";
+    } else if (baseLow.includes("no_hiring_signal")) {
+      summary = "Rejected by Stage 2 Parser: no hiring keywords or vacancy signals detected in the post.";
+    } else if (baseLow.includes("text_too_short") || baseLow.includes("too_short")) {
+      summary = "Rejected by Stage 3c Quality Gate: description text is below the minimum character/word threshold.";
+    } else if (baseLow.includes("invalid_title") || baseLow.includes("missing_job_title") || baseLow.includes("title")) {
+      summary = "Rejected by Stage 2/3c Quality Gate: generic banner or missing specific job role title.";
+    } else if (baseLow.includes("image only")) {
+      summary = "Rejected by Stage 2 Parser: poster image with no caption text (enable Hybrid Vision AI to read poster flyers).";
+    } else if (baseLow.includes("404") || baseLow.includes("missing_page") || baseLow.includes("expired")) {
+      summary = "Rejected by Stage 2 Parser: source page returned 404, expired, or was no longer available.";
+    } else if (baseLow.includes("not_a_job") || baseLow.includes("non_job_announcement")) {
+      summary = "Rejected by Stage 2 Strict Filter: non-job chatter, holiday greeting, or channel promotion.";
     }
+
+    const points = [summary];
+    if (diagDetail) {
+      for (const seg of diagDetail.split("; ")) {
+        const cleanedSeg = seg.trim();
+        if (cleanedSeg) points.push(cleanedSeg);
+      }
+    }
+    const detail = diagDetail ? `${summary} Exact check: ${diagDetail}.` : summary;
     return {
       tone: "rejected",
       title: "Rejected by Quality Gate",
-      code,
-      shortBadge: rawReason || "quality_gate_rejected",
+      code: baseCode,
+      shortBadge: baseCode,
       detail,
+      points,
     };
   }
 
   if (st === "failed") {
-    const code = rawReason ? rawReason.slice(0, 48) : "pipeline_error";
-    const detail = rawReason
-      ? `Processing failed with error: ${rawReason}`
-      : "An unexpected parsing or database error occurred while normalizing this raw post. Click 'Process Pending' after fixing the parser or inspect the raw payload below.";
+    const cleanErr = rawReason.replace(/\s*\[SQL:[\s\S]*$/i, "").trim();
+    const tableMatch = rawReason.match(/(?:INSERT\s+INTO|UPDATE)\s+([a-z0-9_]+)/i);
+    const varcharMatch = rawReason.match(/character varying\((\d+)\)/i);
+    const targetTable = tableMatch ? tableMatch[1] : "";
+
+    let code = "pipeline_error";
+    const points = [];
+    if (low.includes("stringdatarighttruncation") || low.includes("value too long")) {
+      code = varcharMatch ? `db_varchar_${varcharMatch[1]}_overflow` : "db_value_too_long";
+      points.push(
+        `Cause: Field value exceeded PostgreSQL VARCHAR(${varcharMatch ? varcharMatch[1] : "limit"}) length${targetTable ? ` on table '${targetTable}'` : ""}.`
+      );
+      points.push("Likely fields: source_post_id, apply_phone, apply_telegram, or long job_category.");
+      points.push("Fix: Click 'Retry ETL' — Stage 4b now safely fits & hashes oversized values.");
+    } else if (low.includes("uniqueviolation") || low.includes("duplicate key")) {
+      code = "db_unique_conflict";
+      points.push(`Cause: Duplicate unique key conflict${targetTable ? ` on table '${targetTable}'` : ""}.`);
+      points.push("Fix: Click 'Retry ETL' so Stage 4a deduplication merges into the existing listing.");
+    } else if (low.includes("checkviolation") || low.includes("check constraint")) {
+      code = "db_check_constraint";
+      points.push(`Cause: Normalized field violated a database check constraint${targetTable ? ` on '${targetTable}'` : ""}.`);
+      if (cleanErr) points.push(`Detail: ${cleanErr.slice(0, 180)}`);
+    } else if (low.includes("no_parser_registered")) {
+      code = cleanErr.slice(0, 40) || "missing_parser";
+      points.push(`Cause: ${cleanErr || "No Stage 2 parser is registered for this source platform."}`);
+    } else {
+      code = (cleanErr || "pipeline_error").slice(0, 42);
+      points.push(
+        cleanErr
+          ? `Cause: ${cleanErr.slice(0, 220)}`
+          : "An unexpected parsing or database error occurred while normalizing this raw post."
+      );
+      points.push("Action: Click 'Retry ETL' or inspect the raw payload below.");
+    }
+
     return {
       tone: "failed",
       title: "Pipeline Processing Failed",
       code,
-      shortBadge: rawReason ? rawReason.slice(0, 32) : "pipeline_error",
-      detail,
+      shortBadge: code,
+      detail: points.join(" "),
+      points,
     };
   }
 
@@ -476,6 +536,12 @@ export function renderRawQueueView(
         canRetry && typeof onRetryRawJob === "function"
           ? `<button type="button" class="raw-retry-btn" data-retry-raw-id="${escapeHtml(row.id)}" title="Reset to pending and re-run Stage 2–4 ETL">↻ Retry ETL</button>`
           : "";
+      const diagPointsHtml =
+        Array.isArray(outcome.points) && outcome.points.length > 1
+          ? `<ul class="raw-diag-text" style="margin:6px 0 0 18px;padding:0;display:grid;gap:3px;">${outcome.points
+              .map((pt) => `<li>${escapeHtml(pt)}</li>`)
+              .join("")}</ul>`
+          : `<p class="raw-diag-text">${escapeHtml(outcome.detail)}</p>`;
       const diagBoxHtml = `
         <div class="raw-diag-box tone-${escapeHtml(outcome.tone)}">
           <div class="raw-diag-head">
@@ -485,7 +551,7 @@ export function renderRawQueueView(
               ${retryBtnHtml}
             </div>
           </div>
-          <p class="raw-diag-text">${escapeHtml(outcome.detail)}</p>
+          ${diagPointsHtml}
         </div>
       `;
       return `
@@ -678,13 +744,53 @@ export function renderRawQueueView(
   if (procBtn) procBtn.addEventListener("click", onProcessPending);
 }
 
-function sourceBrandMeta(rawSource) {
+const TELEGRAM_CHANNEL_LABELS = {
+  "@internshipscambodia": "Internship Hub (Cambodia)",
+  "@cbjobopportunity": "CamboJob Careers (TG)",
+  "@jobifyworks": "Jobify IT Jobs (TG)",
+  "@jobnetcambodia": "JobNet.com.kh (TG)",
+  "@opportunityforcambodia": "Opportunity For Cambodia",
+  "@chanelnha": "Chanelnha Public Jobs (TG)",
+  "@cmsmcareers": "Chip Mong Supermarket (TG)",
+  "@lolccareers": "LOLC Careers (TG)",
+  "@ababankcareer": "ABA Bank Careers (TG)",
+  "@camhrjobs": "CamHR Jobs (TG)",
+  "@bongthomcom": "BongThom.com (TG)",
+};
+
+function extractTelegramHandle(rawName, rawUrl = "") {
+  const urlStr = String(rawUrl || "").trim();
+  const urlMatch = urlStr.match(/t\.me\/(?:s\/)?([A-Za-z0-9_]+)(?:\/|$)/i);
+  if (urlMatch && !/\s/.test(urlStr)) {
+    return `@${urlMatch[1]}`;
+  }
+  const nameStr = String(rawName || "").trim();
+  if (/^@[A-Za-z0-9_]+$/.test(nameStr)) {
+    return nameStr;
+  }
+  const low = nameStr.toLowerCase();
+  if (low === "internships_cambodia" || low.includes("internships cambodia")) return "@internshipscambodia";
+  if (low === "cambojob_telegram" || low.includes("cambojob careers telegram")) return "@CBjobopportunity";
+  if (low === "bongthom_telegram" || low.includes("bongthom telegram")) return "@BongThomCom";
+  if (low === "workingna_telegram" || low.includes("workingna telegram")) return "@workingnajob";
+  return "";
+}
+
+function sourceBrandMeta(rawSource, subHandle = "") {
   const s = String(rawSource || "").trim().toLowerCase();
+  if (subHandle || s.startsWith("@") || s.includes("(tg)") || s.includes("telegram") || s.includes("internship hub") || s.includes("opportunity for cambodia")) {
+    const cleanHandle = subHandle || (s.startsWith("@") ? rawSource : "");
+    return {
+      abbr: "TG",
+      color: "#0ea5e9",
+      domain: cleanHandle ? `t.me/${cleanHandle.replace(/^@/, "")}` : "t.me (Telegram)",
+      logoUrl: "assets/telegram.svg",
+    };
+  }
   if (s.includes("camhr")) return { abbr: "CH", color: "#7c3aed", domain: "camhr.com", logoUrl: "https://www.google.com/s2/favicons?domain=camhr.com&sz=128" };
   if (s.includes("bongthom")) return { abbr: "BT", color: "#059669", domain: "bongthom.com", logoUrl: "https://www.google.com/s2/favicons?domain=bongthom.com&sz=128" };
   if (s.includes("jobify")) return { abbr: "JF", color: "#2563eb", domain: "jobify.works", logoUrl: "https://www.google.com/s2/favicons?domain=jobify.works&sz=128" };
   if (s.includes("jobnet")) return { abbr: "JN", color: "#0284c7", domain: "jobnet.com.kh", logoUrl: "https://www.google.com/s2/favicons?domain=jobnet.com.kh&sz=128" };
-  if (s.startsWith("@") || s.includes("telegram") || s.includes("internships cam")) return { abbr: "TG", color: "#0ea5e9", domain: "t.me (Telegram)", logoUrl: "assets/telegram.svg" };
   if (s.includes("cambojob")) return { abbr: "CJ", color: "#6d28d9", domain: "cambojob.com", logoUrl: "https://www.google.com/s2/favicons?domain=cambojob.com&sz=128" };
   if (s.includes("reliefweb")) return { abbr: "RW", color: "#10b981", domain: "reliefweb.int", logoUrl: "https://www.google.com/s2/favicons?domain=reliefweb.int&sz=128" };
   if (s.includes("linkedin")) return { abbr: "LI", color: "#0a66c2", domain: "linkedin.com", logoUrl: "https://www.google.com/s2/favicons?domain=linkedin.com&sz=128" };
@@ -694,10 +800,12 @@ function sourceBrandMeta(rawSource) {
   return { abbr: (rawSource || "JB").slice(0, 2).toUpperCase(), color: "#64748b", domain: "Job Source", logoUrl: "" };
 }
 
-function canonicalSourceKey(rawName) {
+function canonicalSourceKey(rawName, rawUrl = "") {
+  const tgHandle = extractTelegramHandle(rawName, rawUrl);
+  if (tgHandle) return tgHandle.toLowerCase();
   const s = String(rawName || "").trim().toLowerCase();
   if (!s) return "";
-  if (s.startsWith("@") || s.includes("telegram") || s.includes("internships cam")) return "telegram";
+  if (s.includes("telegram")) return "telegram";
   if (s.includes("bongthom")) return "bongthom";
   if (s.includes("camhr")) return "camhr";
   if (s.includes("jobnet")) return "jobnet";
@@ -712,7 +820,6 @@ function canonicalSourceKey(rawName) {
 }
 
 const CANONICAL_SOURCE_META = {
-  telegram: { label: "Telegram", scrapeKey: "telegram", mode: "auto" },
   bongthom: { label: "BongThom", scrapeKey: "bongthom", mode: "auto" },
   camhr: { label: "CamHR", scrapeKey: "camhr", mode: "auto" },
   jobnet: { label: "JobNet", scrapeKey: "jobnet", mode: "auto" },
@@ -730,36 +837,53 @@ export function renderSourcesView(container, stats, sources, onScrapeSource, sta
   const countsBySource = stats?.jobs_by_source || {};
   const merged = new Map();
 
-  const ensureEntry = (key, fallbackLabel) => {
-    if (!key) return null;
+  const ensureEntry = (key, fallbackLabel, tgHandle = "") => {
+    if (!key || key === "telegram") return null;
     if (!merged.has(key)) {
       const preset = CANONICAL_SOURCE_META[key];
+      const isTg = key.startsWith("@");
+      const niceLabel = isTg
+        ? (TELEGRAM_CHANNEL_LABELS[key] || tgHandle || fallbackLabel || key)
+        : (preset ? preset.label : fallbackLabel);
       merged.set(key, {
         key,
-        label: preset ? preset.label : fallbackLabel,
-        scrapeKey: preset ? preset.scrapeKey : fallbackLabel,
-        mode: preset ? preset.mode : "auto",
+        label: niceLabel,
+        tgHandle: isTg ? (tgHandle || key) : "",
+        scrapeKey: isTg ? (tgHandle || key) : (preset ? preset.scrapeKey : fallbackLabel),
+        mode: isTg ? "auto" : (preset ? preset.mode : "auto"),
         count: 0,
       });
     }
     return merged.get(key);
   };
 
-  // Merge all real job counts into their canonical source
+  // 1. Add every configured Telegram channel individually (never combined into 1 card)
+  for (const ch of stats?.telegram_channels || []) {
+    const handle = extractTelegramHandle(ch);
+    if (!handle || handle.toLowerCase() === "@workingnajob") continue;
+    ensureEntry(handle.toLowerCase(), handle, handle);
+  }
+
+  // 2. Merge all real job counts into their individual channel or web source
   for (const [rawName, cnt] of Object.entries(countsBySource)) {
+    const tgHandle = extractTelegramHandle(rawName);
     const key = canonicalSourceKey(rawName);
-    const entry = ensureEntry(key, rawName);
+    const entry = ensureEntry(key, rawName, tgHandle);
     if (entry) entry.count += Number(cnt || 0);
   }
 
-  // Merge registered DB sources without creating duplicate 0-count alias cards
+  // 3. Merge registered DB sources cleanly (skipping malformed URLs with spaces)
   for (const s of sources || []) {
-    const key = canonicalSourceKey(s.code || s.name || s.base_url);
-    ensureEntry(key, s.name || key);
+    const rawUrl = s.url || s.base_url || "";
+    if (/\s/.test(rawUrl)) continue;
+    const tgHandle = extractTelegramHandle(s.code || s.name, rawUrl);
+    if (tgHandle && tgHandle.toLowerCase() === "@workingnajob") continue;
+    const key = canonicalSourceKey(s.code || s.name || rawUrl, rawUrl);
+    ensureEntry(key, s.name || key, tgHandle);
   }
 
-  // Ensure core registered plug-ins are visible
-  ["telegram", "bongthom", "camhr", "jobnet", "jobify", "linkedin", "reliefweb"].forEach((k) => {
+  // 4. Ensure core web/API plug-ins are always visible
+  ["bongthom", "camhr", "jobnet", "jobify", "linkedin", "reliefweb"].forEach((k) => {
     ensureEntry(k, CANONICAL_SOURCE_META[k].label);
   });
 
@@ -775,19 +899,15 @@ export function renderSourcesView(container, stats, sources, onScrapeSource, sta
     return true;
   });
 
-  const tgChannelCount = (stats?.telegram_channels || []).length;
-
   const cards = list
     .map((entry, idx) => {
       const count = entry.count;
       const pct = Math.min(100, Math.round((count / totalJobs) * 100));
-      const brand = sourceBrandMeta(entry.label);
+      const brand = sourceBrandMeta(entry.label, entry.tgHandle);
       const isLive = count > 0;
       const isImportOnly = !isLive && entry.mode === "import";
       const badgeText = isLive ? "● Live" : isImportOnly ? "Import Only" : "Standby";
-      const subDomain = entry.key === "telegram" && tgChannelCount > 0
-        ? `t.me · ${tgChannelCount} channels`
-        : brand.domain;
+      const subDomain = entry.tgHandle ? `${entry.tgHandle} · ${brand.domain}` : brand.domain;
       const logoInner = brand.logoUrl
         ? `<img src="${escapeHtml(brand.logoUrl)}" alt="${escapeHtml(entry.label)}" class="source-logo-img" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex';" /><span class="source-logo-fallback" style="display:none;background:${brand.color};">${escapeHtml(brand.abbr)}</span>`
         : `<span class="source-logo-fallback" style="background:${brand.color};">${escapeHtml(brand.abbr)}</span>`;

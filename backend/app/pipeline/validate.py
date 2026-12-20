@@ -39,7 +39,8 @@ _INVALID_TITLE_RE = re.compile(
     r"https?://\S+|"
     r"ចុចទីនេះ[!.:]*|"
     r"ដាក់ពាក្យឥឡូវនេះ[!.:]*|"
-    r"ឱកាសការងារ[!.:]*"
+    r"ឱកាសការងារ[!.:]*|"
+    r".*កំពុងជ្រើសរើសបុគ្គលិក[!.:]*"
     r")$",
     re.IGNORECASE,
 )
@@ -57,14 +58,15 @@ _SUBSTANCE_GROUPS: Dict[str, re.Pattern[str]] = {
         r"what\s+you(?:'ll|\s+will)\s+do|scope\s+of\s+work|deliverables?|day[- ]to[- ]day|"
         r"build(?:ing)?|maintain(?:ing)?|coordinate|implement(?:ing)?|analyze|"
         r"supervise|oversee|report\s+to|prepare\s+reports?|assist\s+(?:in|with)|"
-        r"design(?:ing)?\s+\w+|develop(?:ing)?\s+\w+|manage(?:ment)?\s+\w+"
+        r"design(?:ing)?\s+\w+|develop(?:ing)?\s+\w+|manage(?:ment)?\s+\w+|"
+        r"hands[- ]on\s+experience"
         r")\b|"
-        r"តួនាទី|ភារកិច្ច|ការទទួលខុសត្រូវ",
+        r"តួនាទី|ភារកិច្ច|ការទទួលខុសត្រូវ|ផ្នែកលក់|សេវាកម្ម|ប្រវត្តិរូបសង្ខេប",
         re.IGNORECASE,
     ),
     "requirements": re.compile(
         r"\b(?:"
-        r"requirement(?:s)?|qualification(?:s)?|experience|years?\s+of|"
+        r"requirement(?:s)?|qualification(?:s)?|qualified|experience|years?\s+of|"
         r"bachelor(?:'s)?|degree|diploma|fresh\s+graduate|graduat(?:e|ed|ing)|"
         r"education|fluent|proficiency|proficient|knowledge\s+of|familiar\s+with|"
         r"background\s+in|must\s+have|preferred"
@@ -77,9 +79,11 @@ _SUBSTANCE_GROUPS: Dict[str, re.Pattern[str]] = {
         r"skills?|competenc(?:y|ies)|python|javascript|typescript|react|flutter|dart|"
         r"java|kotlin|swift|sql|postgresql|mysql|docker|git|rest\s+api|html|css|"
         r"excel|word|powerpoint|accounting|audit|marketing|seo|photoshop|illustrator|"
-        r"figma|english|khmer|chinese"
+        r"figma|english|khmer|chinese|ielts|toefl|teaching|operations|admin(?:istration)?|"
+        r"sales|customer\s+service|finance|human\s+resources|script\s+edit(?:or|ing)|"
+        r"video\s+edit(?:or|ing)|personal\s+assistant|salon\s+manager"
         r")\b|"
-        r"ជំនាញ|ភាសាអង់គ្លេស|កុំព្យូទ័រ",
+        r"ជំនាញ|ភាសាអង់គ្លេស|ភាសាចិន|កុំព្យូទ័រ",
         re.IGNORECASE,
     ),
     "compensation": re.compile(
@@ -88,7 +92,7 @@ _SUBSTANCE_GROUPS: Dict[str, re.Pattern[str]] = {
         r"nssf|insurance|annual\s+leave|incentive|commission|per\s+month|/\s*month|"
         r"usd|\$\s*\d{2,4}"
         r")\b|"
-        r"ប្រាក់ខែ|ប្រាក់បៀវត្ស|អត្ថប្រយោធន៍|ប្រាក់ឧបត្ថម្ភ|ធានារ៉ាប់រង",
+        r"ប្រាក់ខែ|ប្រាក់បៀវត្ស|អត្ថប្រយោធន៍|ប្រាក់ឧបត្ថម្ភ|ធានារ៉ាប់រង|រ៉ាប់រង|បសស|បំណាច់ឆ្នាំ|អតីតភាព|ចំណូល",
         re.IGNORECASE,
     ),
     "schedule": re.compile(
@@ -97,7 +101,7 @@ _SUBSTANCE_GROUPS: Dict[str, re.Pattern[str]] = {
         r"working\s+(?:hours?|days?)|work\s+schedule|"
         r"monday\s*(?:to|-|–)\s*(?:friday|saturday)|deadline|closing\s+date"
         r")\b|"
-        r"ម៉ោងធ្វើការ|ពេញម៉ោង|ក្រៅម៉ោង|កម្មសិក្សា|ច័ន្ទ\s*[-–]\s*(?:សុក្រ|សៅរ៍)|ផុតកំណត់",
+        r"ម៉ោងធ្វើការ|ពេញម៉ោង|ក្រៅម៉ោង|កម្មសិក្សា|ហាត់ការ|ប្រចាំខេត្ត|ប្រចាំថ្ងៃ|ច័ន្ទ\s*[-–]\s*(?:សុក្រ|សៅរ៍)|ផុតកំណត់",
         re.IGNORECASE,
     ),
 }
@@ -143,28 +147,67 @@ def validate_job_values(values: Dict[str, Any]) -> Dict[str, Any]:
     skills = values.get("skill_ids") or values.get("skills") or []
 
     # 1. Valid real job title
-    if (
-        len(title) < 4
-        or _INVALID_TITLE_RE.match(title)
-        or _FRAGMENT_PREFIX_RE.match(title)
-    ):
-        raise NotAJob("incomplete:invalid_title")
+    if len(title) < 4:
+        raise NotAJob(
+            "incomplete:invalid_title",
+            detail=f"title too short ({len(title)}/4 chars): '{title}'",
+        )
+    if _INVALID_TITLE_RE.match(title):
+        raise NotAJob(
+            "incomplete:invalid_title",
+            detail=f"generic/CTA banner is not a specific job title: '{title[:60]}'",
+        )
+    if _FRAGMENT_PREFIX_RE.match(title):
+        raise NotAJob(
+            "incomplete:invalid_title",
+            detail=f"broken fragment title: '{title[:60]}'",
+        )
 
     # 2. Clear, non-trivial description (not just repeating the title)
     min_chars = max(20, int(getattr(settings, "JOB_MIN_DESCRIPTION_CHARS", 50)))
     min_words = max(4, int(getattr(settings, "JOB_MIN_DESCRIPTION_WORDS", 8)))
-    if len(description) < min_chars or _meaningful_word_count(description) < min_words:
-        raise NotAJob("incomplete:description_too_short")
+    word_count = _meaningful_word_count(description)
+    if len(description) < min_chars or word_count < min_words:
+        raise NotAJob(
+            "incomplete:description_too_short",
+            detail=f"chars={len(description)}/{min_chars}, words={word_count}/{min_words}",
+        )
 
     if description.lower() == title.lower():
-        raise NotAJob("incomplete:description_matches_title_only")
+        raise NotAJob(
+            "incomplete:description_matches_title_only",
+            detail="description repeats the title verbatim with no job details",
+        )
 
     # 3. Job substance (must have distinct signal groups, not just generic teaser words)
     min_signals = max(1, int(getattr(settings, "JOB_QUALITY_MIN_SIGNALS", 2)))
-    group_count = sum(1 for pattern in _SUBSTANCE_GROUPS.values() if pattern.search(description))
-    has_substance = group_count >= min_signals or (len(skills) >= 1 and group_count >= 1)
+    matched_groups = [name for name, pattern in _SUBSTANCE_GROUPS.items() if pattern.search(description)]
+    missing_groups = [name for name in _SUBSTANCE_GROUPS.keys() if name not in matched_groups]
+    group_count = len(matched_groups)
+    has_direct_contact = any(
+        bool(str(values.get(k) or "").strip())
+        for k in ("apply_email", "apply_phone", "apply_telegram")
+    )
+    has_named_company = bool(company) and company.lower() not in _PLACEHOLDER_COMPANIES
+    # Short real bilingual captions (e.g. concise social posts with Title + Named Company + Direct Contact
+    # + >= 1 real substance signal) pass with honest NULLs for unstated optional fields.
+    has_substance = (
+        group_count >= min_signals
+        or (len(skills) >= 1 and group_count >= 1)
+        or (group_count >= 1 and has_direct_contact and has_named_company)
+    )
     if not has_substance:
-        raise NotAJob("incomplete:missing_job_details")
+        matched_str = ", ".join(matched_groups) if matched_groups else "none"
+        missing_str = ", ".join(missing_groups)
+        raise NotAJob(
+            "incomplete:missing_job_details",
+            detail=(
+                f"signals={group_count}/{min_signals} (matched: {matched_str}; "
+                f"missing: {missing_str}; skills={len(skills)}, "
+                f"named_company={'yes' if has_named_company else 'no'}, "
+                f"direct_contact={'yes' if has_direct_contact else 'no'})"
+            ),
+        )
 
     # 4. Actionable apply path (at least one URL or contact channel)
     has_apply_channel = any(
@@ -172,7 +215,10 @@ def validate_job_values(values: Dict[str, Any]) -> Dict[str, Any]:
         for k in ("application_url", "source_url", "apply_email", "apply_phone", "apply_telegram")
     )
     if not has_apply_channel:
-        raise NotAJob("incomplete:no_apply_channel")
+        raise NotAJob(
+            "incomplete:no_apply_channel",
+            detail="missing all apply paths (application_url, source_url, email, phone, or chat handle)",
+        )
 
     # 5. Structured metadata completeness (require >= 1 real non-default attribute)
     job_category = str(values.get("job_category") or "").strip().lower()
@@ -190,6 +236,13 @@ def validate_job_values(values: Dict[str, Any]) -> Dict[str, Any]:
         ]
     )
     if not has_metadata:
-        raise NotAJob("incomplete:insufficient_metadata")
+        raise NotAJob(
+            "incomplete:insufficient_metadata",
+            detail=(
+                f"no concrete metadata (skills=0, location=none, "
+                f"company='{company or 'none'}', salary=null, "
+                f"category='{job_category or 'unknown'}')"
+            ),
+        )
 
     return values

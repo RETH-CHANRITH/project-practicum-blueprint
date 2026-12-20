@@ -17,9 +17,10 @@ Never logs API keys or credentials.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 import requests
 
 from app.core.config import settings
@@ -28,13 +29,30 @@ from app.services.gemini_client import get_gemini_config, is_gemini_configured
 
 logger = logging.getLogger(__name__)
 
-# Strip optional <think>...</think> reasoning tags emitted by Qwen 3 models
+# Strip optional <think>...</think> reasoning tags emitted by Qwen 3 / 3.5 models
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>\s*", re.DOTALL | re.IGNORECASE)
+_JSON_FENCE_RE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL | re.IGNORECASE)
+_DEFAULT_GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+_DEFAULT_OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+DEFAULT_QWEN_MODEL = "qwen/qwen3.8-27b"
+
+
+def _resolve_openai_compatible_url() -> str:
+    url = (settings.RAG_LLM_API_URL or "").strip()
+    if url:
+        return url
+    # Auto-detect provider URL from API key prefix when RAG_LLM_API_URL is omitted
+    api_key = (settings.RAG_LLM_API_KEY or "").strip()
+    if api_key.startswith("sk-or-"):
+        return _DEFAULT_OPENROUTER_URL
+    if api_key:
+        return _DEFAULT_GROQ_URL
+    return ""
 
 
 def is_openai_compatible_configured() -> bool:
-    """Return True when an OpenAI-compatible LLM endpoint (e.g. Qwen 3 8B) is configured."""
-    return bool((settings.RAG_LLM_API_URL or "").strip())
+    """Return True when an OpenAI-compatible LLM endpoint (e.g. Qwen 27B) is configured."""
+    return bool(_resolve_openai_compatible_url())
 
 
 def is_rag_llm_configured() -> bool:
@@ -59,13 +77,17 @@ def _call_openai_compatible(
     history: Optional[List[Dict[str, str]]] = None,
     temperature: float = 0.3,
 ) -> Optional[Tuple[str, str]]:
-    """Call an OpenAI-compatible `/chat/completions` API (Qwen 3 4B/8B, etc.)."""
-    url = (settings.RAG_LLM_API_URL or "").strip()
+    """Call an OpenAI-compatible `/chat/completions` API (Qwen 27B via OpenRouter, etc.)."""
+    url = _resolve_openai_compatible_url()
     if not url:
         return None
 
-    model = (settings.RAG_LLM_MODEL or "qwen/qwen3-8b").strip()
-    headers = {"Content-Type": "application/json"}
+    model = (settings.RAG_LLM_MODEL or DEFAULT_QWEN_MODEL).strip()
+    headers = {
+        "Content-Type": "application/json",
+        "HTTP-Referer": "https://jobmatchcambodia.app",
+        "X-Title": "JobMatch Cambodia",
+    }
     api_key = (settings.RAG_LLM_API_KEY or "").strip()
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
@@ -103,6 +125,130 @@ def _call_openai_compatible(
                 return cleaned, model
     except Exception as exc:
         logger.warning("RAG LLM API call failed (%s)", type(exc).__name__)
+    return None
+
+
+def _extract_json_dict(raw_text: str) -> Optional[Dict[str, Any]]:
+    cleaned = _clean_llm_output(raw_text)
+    if not cleaned:
+        return None
+    m = _JSON_FENCE_RE.search(cleaned)
+    if m:
+        cleaned = m.group(1).strip()
+    else:
+        start = cleaned.find("{")
+        end = cleaned.rfind("}")
+        if start != -1 and end > start:
+            cleaned = cleaned[start : end + 1]
+    try:
+        parsed = json.loads(cleaned)
+        return parsed if isinstance(parsed, dict) else None
+    except json.JSONDecodeError:
+        return None
+
+
+def generate_qwen_json(
+    prompt: str,
+    system_instruction: str = "Return ONLY a single valid JSON object. Never include markdown or extra commentary.",
+    *,
+    timeout: Optional[int] = None,
+    max_tokens: int = 600,
+) -> Optional[Dict[str, Any]]:
+    """Call Qwen 27B (or configured OpenAI-compatible endpoint) and parse a strict JSON dict."""
+    url = _resolve_openai_compatible_url()
+    if not url:
+        return None
+
+    model = (settings.RAG_LLM_MODEL or DEFAULT_QWEN_MODEL).strip()
+    headers = {
+        "Content-Type": "application/json",
+        "HTTP-Referer": "https://jobmatchcambodia.app",
+        "X-Title": "JobMatch Cambodia",
+    }
+    api_key = (settings.RAG_LLM_API_KEY or "").strip()
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system_instruction},
+            {"role": "user", "content": prompt},
+        ],
+        "temperature": 0.0,
+        "max_tokens": max_tokens,
+    }
+    req_timeout = max(3, int(timeout or getattr(settings, "RAG_LLM_TIMEOUT_SECONDS", 16)))
+    try:
+        resp = requests.post(url, json=payload, headers=headers, timeout=req_timeout)
+        if resp.status_code != 200:
+            logger.warning("Qwen JSON API returned HTTP %s", resp.status_code)
+            return None
+        data = resp.json()
+        choices = data.get("choices") if isinstance(data, dict) else None
+        if isinstance(choices, list) and choices:
+            msg = choices[0].get("message") if isinstance(choices[0], dict) else None
+            content = (msg or {}).get("content") if isinstance(msg, dict) else None
+            return _extract_json_dict(str(content or ""))
+    except Exception as exc:
+        logger.warning("Qwen JSON API call failed (%s)", type(exc).__name__)
+    return None
+
+
+def generate_qwen_vision_json(
+    prompt: str,
+    caption: str,
+    image_b64: Optional[str] = None,
+    mime_type: str = "image/jpeg",
+    *,
+    timeout: Optional[int] = None,
+) -> Optional[Dict[str, Any]]:
+    """Call Qwen 27B native multimodal vision endpoint with caption + optional base64 image."""
+    url = _resolve_openai_compatible_url()
+    if not url:
+        return None
+
+    model = (settings.RAG_LLM_MODEL or DEFAULT_QWEN_MODEL).strip()
+    headers = {
+        "Content-Type": "application/json",
+        "HTTP-Referer": "https://jobmatchcambodia.app",
+        "X-Title": "JobMatch Cambodia",
+    }
+    api_key = (settings.RAG_LLM_API_KEY or "").strip()
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+
+    user_content: List[Dict[str, Any]] = [
+        {"type": "text", "text": f"{prompt}\n\nTelegram caption:\n{(caption or '').strip() or '[no caption text]'}"},
+    ]
+    if image_b64:
+        user_content.append(
+            {
+                "type": "image_url",
+                "image_url": {"url": f"data:{mime_type};base64,{image_b64}"},
+            }
+        )
+
+    payload = {
+        "model": model,
+        "messages": [{"role": "user", "content": user_content}],
+        "temperature": 0.0,
+        "max_tokens": 1500,
+    }
+    req_timeout = max(4, int(timeout or getattr(settings, "TELEGRAM_VISION_TIMEOUT_SECONDS", 14)))
+    try:
+        resp = requests.post(url, json=payload, headers=headers, timeout=req_timeout)
+        if resp.status_code != 200:
+            logger.warning("Qwen Vision API returned HTTP %s", resp.status_code)
+            return None
+        data = resp.json()
+        choices = data.get("choices") if isinstance(data, dict) else None
+        if isinstance(choices, list) and choices:
+            msg = choices[0].get("message") if isinstance(choices[0], dict) else None
+            content = (msg or {}).get("content") if isinstance(msg, dict) else None
+            return _extract_json_dict(str(content or ""))
+    except Exception as exc:
+        logger.warning("Qwen Vision API call failed (%s)", type(exc).__name__)
     return None
 
 

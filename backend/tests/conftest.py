@@ -23,6 +23,11 @@ from sqlalchemy.pool import StaticPool
 # never touch the development database. Override with TEST_DATABASE_URL.
 _TEST_DB_FILE = os.path.join(tempfile.gettempdir(), "jobmatch_pytest.sqlite3")
 os.environ["DATABASE_URL"] = os.getenv("TEST_DATABASE_URL") or f"sqlite:///{_TEST_DB_FILE}"
+# Ensure pytest NEVER spends external paid API credits (Monid / Qwen / Gemini) by accident
+os.environ["MONID_ENABLED"] = "false"
+os.environ["GEMINI_ENABLED"] = "false"
+os.environ["RAG_LLM_API_KEY"] = ""
+os.environ["RAG_LLM_API_URL"] = ""
 
 from app.core.database import Base, get_db, engine as _global_engine
 import app.models  # noqa: F401  (register all tables)
