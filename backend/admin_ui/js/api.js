@@ -44,6 +44,7 @@ async function apiFetch(path, options = {}) {
   if (token) headers.Authorization = `Bearer ${token}`;
 
   const res = await fetch(`${getApiBase()}/api/v1${path}`, {
+    cache: "no-store",
     ...options,
     headers,
   });

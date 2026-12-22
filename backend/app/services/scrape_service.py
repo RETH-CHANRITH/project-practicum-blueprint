@@ -116,9 +116,13 @@ def register_source_if_new(db: Session, fetch_kwargs: Dict[str, Any]) -> None:
         db.commit()
 
 
+# Deprecated/dead Telegram channels excluded from automatic worker cycles
+_EXCLUDED_TG_HANDLES = {"workingnajob", "bongthomcom"}
+
+
 def load_dynamic_fetch_kwargs(db: Session) -> Dict[str, Any]:
     """Read active Telegram channels and custom web URLs from `sources` + env
-    so the worker automatically includes anything added via Admin."""
+    so the worker automatically includes all default channels plus anything added via Admin."""
     try:
         active_rows = db.query(Source).filter(Source.is_active == True).all()  # noqa: E712
     except Exception:
@@ -126,14 +130,25 @@ def load_dynamic_fetch_kwargs(db: Session) -> Dict[str, Any]:
     if not isinstance(active_rows, list) or not active_rows:
         return {}
 
+    from app.pipeline.sources.telegram.fetch import DEFAULT_CHANNELS as TG_DEFAULT_CHANNELS
+
     tg_channels: List[str] = []
+    seen_tg_low: set[str] = set()
     web_urls: List[str] = []
 
+    def _add_tg(raw_ch: str) -> None:
+        h = _extract_tg_handle(raw_ch)
+        if not h or " " in h:
+            return
+        low = h.lower()
+        if low in _EXCLUDED_TG_HANDLES or low in seen_tg_low:
+            return
+        seen_tg_low.add(low)
+        tg_channels.append(h)
+
     env_tg = [c.strip() for c in (getattr(settings, "TELEGRAM_CHANNELS", "") or "").split(",") if c.strip()]
-    for ch in env_tg:
-        h = _extract_tg_handle(ch)
-        if h and h not in tg_channels:
-            tg_channels.append(h)
+    for ch in (env_tg or list(TG_DEFAULT_CHANNELS)):
+        _add_tg(ch)
 
     env_web = [u.strip() for u in (getattr(settings, "WEB_SOURCE_URLS", "") or "").split(",") if u.strip()]
     for u in env_web:
@@ -145,10 +160,8 @@ def load_dynamic_fetch_kwargs(db: Session) -> Dict[str, Any]:
         url = (getattr(row, "url", "") or "").strip()
         if not url:
             continue
-        if ptype == "telegram" and "t.me" in url.lower():
-            h = _extract_tg_handle(url)
-            if h and h not in tg_channels:
-                tg_channels.append(h)
+        if ptype == "telegram" and "t.me" in url.lower() and " " not in url:
+            _add_tg(url)
         elif ptype == "web_portal" and url.lower().startswith(("http://", "https://")):
             host = (urllib.parse.urlparse(url).netloc or "").lower()
             if host and not any(ex in host for ex in _EXCLUDED_WEB_HOSTS) and url not in web_urls:

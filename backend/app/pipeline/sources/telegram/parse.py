@@ -433,6 +433,13 @@ def parse(raw: RawScrapedJob) -> ParsedPost:
             if m_hire:
                 cand_comp = _strip_decor(m_hire.group(1))
                 cand_role = _strip_decor(m_hire.group(2))
+                cand_role = re.sub(r"^(?:to\s+hire|to\s+recruit|hiring)\s+", "", cand_role, flags=re.IGNORECASE).strip()
+                cand_role = re.sub(
+                    r"^(?:(?:an?\s+)?(?:enthusiastic|passionate|motivated|dynamic|dedicated|qualified|experienced|talented)\s+(?:and\s+)?)+",
+                    "",
+                    cand_role,
+                    flags=re.IGNORECASE,
+                ).strip()
                 cand_role = re.sub(r"\s+candidates?$", "", cand_role, flags=re.IGNORECASE).strip()
                 if not company and len(cand_comp) >= 2:
                     company = cand_comp

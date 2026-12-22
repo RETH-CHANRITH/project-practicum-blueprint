@@ -755,8 +755,8 @@ const TELEGRAM_CHANNEL_LABELS = {
   "@lolccareers": "LOLC Careers",
   "@ababankcareer": "ABA Bank (TG)",
   "@camhrjobs": "CamHR (TG)",
-  "@bongthomcom": "BongThom (TG)",
 };
+const HIDDEN_TG_CHANNELS = new Set(["@workingnajob", "@bongthomcom"]);
 
 function extractTelegramHandle(rawName, rawUrl = "") {
   const urlStr = String(rawUrl || "").trim();
@@ -838,7 +838,7 @@ export function renderSourcesView(container, stats, sources, onScrapeSource, sta
   const merged = new Map();
 
   const ensureEntry = (key, fallbackLabel, tgHandle = "") => {
-    if (!key || key === "telegram") return null;
+    if (!key || key === "telegram" || HIDDEN_TG_CHANNELS.has(key)) return null;
     if (!merged.has(key)) {
       const preset = CANONICAL_SOURCE_META[key];
       const isTg = key.startsWith("@");

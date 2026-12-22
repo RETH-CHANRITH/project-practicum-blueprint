@@ -23,7 +23,7 @@ from typing import Any, Dict
 from app.core.config import settings
 from app.pipeline.parsed_post import NotAJob
 
-# Generic teaser / CTA / broken fragment titles that are NOT valid job titles.
+# Generic teaser / CTA / promo / tender / banner titles that are NOT valid job titles.
 _INVALID_TITLE_RE = re.compile(
     r"^(?:"
     r"untitled(?:\s+vacancy|\s+position|\s+job)?|"
@@ -40,13 +40,21 @@ _INVALID_TITLE_RE = re.compile(
     r"ចុចទីនេះ[!.:]*|"
     r"ដាក់ពាក្យឥឡូវនេះ[!.:]*|"
     r"ឱកាសការងារ[!.:]*|"
+    r"រៀបចំប្រវត្តិរូប.*|"
+    r"(?:create|build|update)\s+your\s+(?:cv|resume|profile)\b.*|"
+    r"(?:call\s+for\s+proposals?|request\s+for\s+(?:proposals?|quotations?)|rfp|rfq|invitation\s+to\s+bid|tender\s+notice)\b.*|"
+    r".*\bcareer\s+(?:center|centre|fair|expo)\b.*|"
+    r".+\bis\s+(?:currently\s+|urgently\s+|now\s+|actively\s+)?(?:hiring|recruiting|seeking|looking\s+for)(?:\s+(?:staff|talents?|candidates?|employees?))?[!.:]*|"
     r".*កំពុងជ្រើសរើសបុគ្គលិក[!.:]*"
     r")$",
     re.IGNORECASE,
 )
 
-# Leading conjunction fragments like "And Qualified ..." or "Or Senior ..."
-_FRAGMENT_PREFIX_RE = re.compile(r"^(?:and|or|with|for|to|of)\s+\w+$", re.IGNORECASE)
+# Leading conjunction/fragment phrases like "And Talented Individuals", "And Qualified", "To Join Our Team"
+_FRAGMENT_PREFIX_RE = re.compile(
+    r"^(?:(?:and|or|with|for|of)\s+\w+(?:\s+\w+){0,3}|to\s+(?:join|work|apply)\b.*)$",
+    re.IGNORECASE,
+)
 
 # Bilingual (English + Khmer) substance signal groups indicating real job details.
 # Generic words (hiring, position, company, location, cambodia, apply, vacancy,
@@ -189,19 +197,29 @@ def validate_job_values(values: Dict[str, Any]) -> Dict[str, Any]:
         for k in ("apply_email", "apply_phone", "apply_telegram")
     )
     has_named_company = bool(company) and company.lower() not in _PLACEHOLDER_COMPANIES
-    apply_url_val = str(values.get("application_url") or values.get("source_url") or "").strip()
+    app_url_val = str(values.get("application_url") or "").strip()
+    src_url_val = str(values.get("source_url") or "").strip()
+    apply_url_val = app_url_val or src_url_val
     has_external_apply_url = apply_url_val.startswith(("http://", "https://"))
+    has_distinct_apply_portal = (
+        app_url_val.startswith(("http://", "https://"))
+        and bool(src_url_val)
+        and app_url_val.rstrip("/") != src_url_val.rstrip("/")
+    )
     has_external_post_id = bool(str(values.get("source_post_id") or "").strip())
     desc_low = description.lower()
-    # Structured external job-portal summary card (verified platform post ID + clickable external
-    # apply URL + named employer + concrete location + structured card summary).
+    # Structured external job-portal summary card OR official employer post linking directly
+    # to its career portal (verified post ID + clickable external apply URL + named employer
+    # + concrete location).
     is_verified_portal_card = (
         has_external_post_id
         and has_external_apply_url
         and has_named_company
         and bool(location)
-        and "position:" in desc_low
-        and "company:" in desc_low
+        and (
+            ("position:" in desc_low and "company:" in desc_low)
+            or has_distinct_apply_portal
+        )
     )
     # Short real bilingual captions (e.g. concise social posts with Title + Named Company + Direct Contact
     # + >= 1 real substance signal) pass with honest NULLs for unstated optional fields.

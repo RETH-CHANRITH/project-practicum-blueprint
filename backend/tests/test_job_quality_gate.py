@@ -75,7 +75,12 @@ def test_complete_khmer_job_passes():
         "ចុចទីនេះ",
         "ដាក់ពាក្យឥឡូវនេះ!",
         "And Passionate",
+        "And Talented Individuals",
         "Creative and Passionate Talents",
+        "RS LOGISTICS CAMBODIA CO., LTD is urgently hiring",
+        "Call For Proposals Project Activities Audit",
+        "Svay Rieng University Career Center (SRU Career Fair)",
+        "រៀបចំប្រវត្តិរូប JobNet របស់អ្នក ដើម្បីទទួលបានការងារ",
         "https://example.com/job/123",
     ],
 )

@@ -59,8 +59,9 @@ def get_admin_stats(
     sources = [s[0] for s in db.query(JobListing.source).distinct().all()]
 
     # Count jobs per source (web portals + individual Telegram @channels)
+    hidden_tg = {"@workingnajob", "@bongthomcom"}
     jobs_by_source: dict[str, int] = {}
-    telegram_channels = {f"@{ch}" for ch in TG_DEFAULT_CHANNELS}
+    telegram_channels = {f"@{ch}" for ch in TG_DEFAULT_CHANNELS if f"@{ch}".lower() not in hidden_tg}
 
     for s in sources:
         if not s:
@@ -71,10 +72,14 @@ def get_admin_stats(
             for (url,) in legacy_rows:
                 m = re.search(r"t\.me/(?:s/)?([A-Za-z0-9_]+)", url or "")
                 ch_key = f"@{m.group(1)}" if m else "Telegram"
+                if ch_key.lower() in hidden_tg:
+                    continue
                 jobs_by_source[ch_key] = jobs_by_source.get(ch_key, 0) + 1
                 if ch_key.startswith("@"):
                     telegram_channels.add(ch_key)
         else:
+            if s.strip().lower() in hidden_tg:
+                continue
             cnt = db.query(JobListing).filter(JobListing.source == s).count()
             jobs_by_source[s] = jobs_by_source.get(s, 0) + cnt
             if s.startswith("@"):

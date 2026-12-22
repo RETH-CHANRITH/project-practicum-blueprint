@@ -48,8 +48,8 @@ import { renderSourceStack, renderTimeline } from "./timeline.js";
 import { renderJobsView, renderRawQueueView, renderSourcesView } from "./views.js";
 import { renderAiContextStats, renderChatMessages, renderPipelineHealth, renderSkillsDemandChart } from "./widgets.js";
 
-const AUTO_REFRESH_INTERVAL_MS = 8000;
-const LIVE_SAFETY_SYNC_MS = 30000;
+const AUTO_REFRESH_INTERVAL_MS = 6000;
+const LIVE_SAFETY_SYNC_MS = 10000;
 
 const state = {
   view: "dashboard",
@@ -534,17 +534,28 @@ function computeDataSignature() {
     .slice(0, 20)
     .map((u) => `${u.id}:${u.role}`)
     .join("|");
+  const rawItems = state.rawData?.items || [];
+  const rawFingerprint = rawItems
+    .slice(0, 10)
+    .map((r) => `${r.id}:${r.processing_status}:${r.rejection_reason || r.match_reason || ""}`)
+    .join("|");
   return JSON.stringify({
     jTotal: state.stats?.total_jobs || 0,
     cTotal: state.stats?.total_candidates || 0,
     sTotal: state.stats?.total_skills || 0,
     lastRun: state.stats?.last_scraped_at || "",
     bySrc: state.stats?.jobs_by_source || {},
+    tgCh: state.stats?.telegram_channels || [],
     topJobId: topJob?.id || 0,
     topJobStatus: topJob?.status || "",
     jobsLen: state.jobs.length,
+    adminActive: state.adminJobsData?.active_count || 0,
+    adminHidden: state.adminJobsData?.hidden_count || 0,
+    adminTrash: state.adminJobsData?.trash_count || 0,
     jobFingerprint,
     rawCounts: state.rawData?.counts_by_status || {},
+    rawLen: rawItems.length,
+    rawFingerprint,
     topRawId: topRaw?.id || 0,
     topRawStatus: topRaw?.processing_status || "",
     sourcesLen: state.sources.length,
