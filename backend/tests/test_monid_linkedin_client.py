@@ -198,3 +198,42 @@ def test_linkedin_parse_rejects_gig_spam_even_on_rerun():
     with pytest.raises(NotAJob) as exc:
         linkedin.parse(raw)
     assert exc.value.reason == "ai_training_gig_spam"
+
+
+@pytest.mark.parametrize(
+    "job_id,title,company,location",
+    [
+        ("4479001068", "Inspector Team Leader (Phnom Penh, Cambodia)", "QIMA", "Phnom Penh, Phnom Penh, Cambodia"),
+        ("4479001065", "QA Intern", "The HEINEKEN Company", "Phnom Penh, Phnom Penh, Cambodia"),
+        ("4479001072", "Channel Activation Executive", "Zuellig Pharma", "Cambodia"),
+    ],
+)
+def test_monid_linkedin_summary_card_without_full_description_passes_quality_gate(
+    job_id, title, company, location
+):
+    """Verified LinkedIn cards returning only title/company/location/url pass Stage 3c with honest NULLs."""
+    linkedin_fetch_mod = importlib.import_module("app.pipeline.sources.linkedin.fetch")
+    row = {
+        "job_id": job_id,
+        "title": title,
+        "company": company,
+        "location": location,
+        "url": f"https://kh.linkedin.com/jobs/view/{job_id}",
+        "description": "",
+    }
+    norm_rec = normalize_monid_linkedin_row(row)
+    assert norm_rec is not None
+
+    fake_res = MagicMock(ok=True, jobs=[norm_rec], status="success", error=None)
+    with (
+        patch.object(linkedin_fetch_mod, "is_monid_linkedin_configured", return_value=True),
+        patch.object(linkedin_fetch_mod, "fetch_monid_linkedin_jobs", return_value=fake_res),
+    ):
+        raw_rows = list(linkedin.fetch(keywords="QA"))
+
+    assert len(raw_rows) == 1
+    parsed = linkedin.parse(raw_rows[0])
+    values = normalize(parsed, raw_rows[0])
+    assert validate_job_values(values) is values
+    assert values["company"] == company
+    assert values["salary_min"] is None

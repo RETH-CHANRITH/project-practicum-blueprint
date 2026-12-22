@@ -189,12 +189,27 @@ def validate_job_values(values: Dict[str, Any]) -> Dict[str, Any]:
         for k in ("apply_email", "apply_phone", "apply_telegram")
     )
     has_named_company = bool(company) and company.lower() not in _PLACEHOLDER_COMPANIES
+    apply_url_val = str(values.get("application_url") or values.get("source_url") or "").strip()
+    has_external_apply_url = apply_url_val.startswith(("http://", "https://"))
+    has_external_post_id = bool(str(values.get("source_post_id") or "").strip())
+    desc_low = description.lower()
+    # Structured external job-portal summary card (verified platform post ID + clickable external
+    # apply URL + named employer + concrete location + structured card summary).
+    is_verified_portal_card = (
+        has_external_post_id
+        and has_external_apply_url
+        and has_named_company
+        and bool(location)
+        and "position:" in desc_low
+        and "company:" in desc_low
+    )
     # Short real bilingual captions (e.g. concise social posts with Title + Named Company + Direct Contact
     # + >= 1 real substance signal) pass with honest NULLs for unstated optional fields.
     has_substance = (
         group_count >= min_signals
         or (len(skills) >= 1 and group_count >= 1)
         or (group_count >= 1 and has_direct_contact and has_named_company)
+        or is_verified_portal_card
     )
     if not has_substance:
         matched_str = ", ".join(matched_groups) if matched_groups else "none"
