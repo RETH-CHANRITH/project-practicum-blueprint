@@ -245,9 +245,12 @@ export function initStarfield(canvasId = "earth-starfield-canvas") {
     buildScene();
     syncAnimation();
   } else {
-    // Pre-warm the Milky Way canvas while idle in Light Mode so switching to Dark Mode is instant 60fps
+    // Pre-warm AND pre-paint the Milky Way canvas while idle in Light Mode so switching to Dark Mode is instant 60fps
     const warm = () => {
-      if (!baseLayer) buildScene();
+      if (!baseLayer) {
+        buildScene();
+        drawFrame(0);
+      }
     };
     if (typeof window.requestIdleCallback === "function") {
       window.requestIdleCallback(warm, { timeout: 1500 });

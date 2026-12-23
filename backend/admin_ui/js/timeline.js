@@ -18,10 +18,11 @@ const SOURCE_STYLE = {
   aseanworks: { label: "Asean-Works", sub: "Job Portal", color: "#2563eb", tone: "sky", abbr: "AW", logoUrl: "https://www.google.com/s2/favicons?domain=asean-works.com&sz=128" },
 };
 
-function normalizeSourceKey(rawSource) {
+function normalizeSourceKey(rawSource, srcObj = null) {
+  if (String(srcObj?.platform_type || "").toLowerCase() === "telegram") return "telegram";
   const s = String(rawSource || "").trim().toLowerCase();
   if (!s) return "other";
-  if (s.startsWith("@") || s.includes("telegram") || s.includes("t.me")) return "telegram";
+  if (s.startsWith("@") || s.startsWith("tg_") || s.includes("telegram") || s.includes("t.me")) return "telegram";
   if (s.includes("linkedin")) return "linkedin";
   if (s.includes("camhr")) return "camhr";
   if (s.includes("bongthom")) return "bongthom";
@@ -39,7 +40,7 @@ function buildDynamicMeta(key, sourceObj = null) {
   if (SOURCE_STYLE[key]) return SOURCE_STYLE[key];
   const rawName = (sourceObj?.name || key || "Source").trim();
   let logoUrl = "";
-  const urlCandidate = sourceObj?.base_url || (key.includes(".") ? `https://${key}` : "");
+  const urlCandidate = sourceObj?.url || sourceObj?.base_url || (key.includes(".") ? `https://${key}` : "");
   if (urlCandidate) {
     try {
       const host = new URL(urlCandidate).hostname.replace(/^www\./, "");
@@ -105,7 +106,7 @@ export function renderSourceStack(container, stats, sources = [], scheduleData =
   const sourceObjByKey = {};
 
   for (const srcObj of sources || []) {
-    const k = normalizeSourceKey(srcObj.code || srcObj.name || srcObj.base_url);
+    const k = normalizeSourceKey(srcObj.code || srcObj.name || srcObj.url || srcObj.base_url, srcObj);
     if (k && k !== "other" && !sourceObjByKey[k]) {
       sourceObjByKey[k] = srcObj;
     }
@@ -117,16 +118,7 @@ export function renderSourceStack(container, stats, sources = [], scheduleData =
     mergedCounts[k] = (mergedCounts[k] || 0) + Number(cnt || 0);
   });
 
-  // Also include every active/registered scraper from `/admin/sources` + custom scheduled sources
-  for (const srcObj of sources || []) {
-    if (srcObj?.is_active === false) continue;
-    const mode = String(srcObj?.mode || srcObj?.status || "").toLowerCase();
-    if (mode.includes("import")) continue;
-    const k = normalizeSourceKey(srcObj.code || srcObj.name || srcObj.base_url);
-    if (k && k !== "other" && !(k in mergedCounts)) {
-      mergedCounts[k] = 0;
-    }
-  }
+  // Also include newly added custom scheduled sources + enabled schedule sources (even if 0 jobs yet)
   for (const sc of scheduleData?.available_sources || []) {
     if (!sc?.is_custom && !sc?.enabled) continue;
     const k = normalizeSourceKey(sc.key || sc.label);
@@ -135,7 +127,7 @@ export function renderSourceStack(container, stats, sources = [], scheduleData =
       if (!sourceObjByKey[k]) {
         sourceObjByKey[k] = {
           name: sc.label || sc.key,
-          base_url: String(sc.key || "").startsWith("http") ? sc.key : "",
+          url: String(sc.key || "").startsWith("http") ? sc.key : "",
         };
       }
     }

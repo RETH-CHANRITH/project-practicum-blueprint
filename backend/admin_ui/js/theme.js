@@ -35,6 +35,12 @@ export function initThemeController(buttonId = "theme-toggle-btn") {
   applyTheme(current, btn);
   initStarfield("earth-starfield-canvas");
 
+  // Pre-decode Dark Mode Earth texture into GPU memory so Light -> Dark has zero first-frame stutter
+  const earthImg = document.querySelector(".earth-globe-img");
+  if (earthImg && typeof earthImg.decode === "function") {
+    earthImg.decode().catch(() => {});
+  }
+
   // Follow OS/device theme live if user hasn't manually overridden
   if (window.matchMedia) {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
@@ -87,7 +93,7 @@ export function initThemeController(buttonId = "theme-toggle-btn") {
         document.documentElement.animate(
           { clipPath },
           {
-            duration: 640,
+            duration: 520,
             easing: "cubic-bezier(0.22, 1, 0.36, 1)",
             pseudoElement: goingLight ? "::view-transition-old(root)" : "::view-transition-new(root)",
             fill: "both",

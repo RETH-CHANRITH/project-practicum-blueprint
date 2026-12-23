@@ -8,6 +8,7 @@
 ::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
+  will-change: clip-path;
 }
 
 ::view-transition-old(root) {
@@ -27,9 +28,30 @@ html.theme-to-light::view-transition-new(root) {
   z-index: 1;
 }
 
-/* During View Transition capture, reveal Earth + Stars immediately inside the circular wave */
+/* During the 520ms View Transition wipe, reveal Earth immediately and pause heavy
+   live backdrop-filter/canvas/marquee recomputation so Light -> Dark is 60fps smooth */
 html.theme-transitioning .dark-earth-backdrop {
   transition: none !important;
+}
+
+html.theme-transitioning .topbar-bg-track,
+html.theme-transitioning .earth-globe-stage,
+html.theme-transitioning .earth-stars {
+  animation-play-state: paused !important;
+}
+
+html.theme-transitioning .card,
+html.theme-transitioning .source-card,
+html.theme-transitioning .sf-day-group,
+html.theme-transitioning .topbar,
+html.theme-transitioning .topbar .topbar-search-pill,
+html.theme-transitioning .topbar .btn-primary-pill,
+html.theme-transitioning .topbar .icon-circle,
+html.theme-transitioning .topbar .admin-profile-pill,
+html.theme-transitioning .topbar .topbar-live-badge,
+html.theme-transitioning .icon-rail {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 /* Smooth fallback transition when View Transitions API is unavailable */
