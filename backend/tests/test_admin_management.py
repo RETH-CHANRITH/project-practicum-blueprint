@@ -336,6 +336,59 @@ def test_ep41_retry_raw_job_and_ep42_remove_custom_source(test_client, test_db, 
     assert r_retry.json()["processing_status"] in ("processed", "duplicate", "rejected", "failed")
     assert client.post("/api/v1/admin/raw-jobs/999999/retry", headers=_headers(admin)).status_code == 404
 
+    # EP-45 batch retry (by explicit raw_ids and by status_filter)
+    raw2 = RawScrapedJob(
+        source_platform="telegram",
+        source_name="@TestChan",
+        external_id="retry-raw-2",
+        source_url="https://t.me/TestChan/100",
+        raw_text=(
+            "Position: QA Automation Engineer\n"
+            "Company: Wing Bank\n"
+            "Location: Phnom Penh\n"
+            "Requirements: 2+ years Python and pytest experience.\n"
+            "Salary: $800 - $1200 / month, Full-time.\n"
+            "Apply: hr@wingbank.com.kh"
+        ),
+        content_hash="hash-retry-raw-2",
+        processing_status="rejected",
+        rejection_reason="old_rule_reject",
+    )
+    test_db.add(raw2)
+    test_db.commit()
+    test_db.refresh(raw2)
+
+    assert client.post(
+        "/api/v1/admin/raw-jobs/retry-batch",
+        json={"raw_ids": [raw.id, raw2.id]},
+        headers=_headers(cand),
+    ).status_code == 403
+    assert client.post(
+        "/api/v1/admin/raw-jobs/retry-batch",
+        json={},
+        headers=_headers(admin),
+    ).status_code == 400
+
+    r_batch = client.post(
+        "/api/v1/admin/raw-jobs/retry-batch",
+        json={"raw_ids": [raw.id, raw2.id]},
+        headers=_headers(admin),
+    )
+    assert r_batch.status_code == 200
+    body = r_batch.json()
+    assert body["retried"] == 2
+    assert body["processed"] >= 1
+    assert len(body["results"]) == 2
+
+    # Retry by status_filter ("rejected")
+    r_filter = client.post(
+        "/api/v1/admin/raw-jobs/retry-batch",
+        json={"status_filter": "rejected", "limit": 50},
+        headers=_headers(admin),
+    )
+    assert r_filter.status_code == 200
+    assert r_filter.json()["retried"] >= 1
+
     # EP-42 remove custom source
     auto_scraper_scheduler.register_custom_source("@removemechan")
     assert client.delete("/api/v1/admin/scraper-schedule/sources?key=@removemechan", headers=_headers(cand)).status_code == 403

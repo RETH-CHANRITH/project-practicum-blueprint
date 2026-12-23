@@ -17,6 +17,7 @@ const PAGES = [
   { id: "dashboard", label: "Dashboard", sub: "Pipeline overview, KPIs, 12-day ingestion timeline", keywords: "home overview kpi chart timeline stats" },
   { id: "jobs", label: "Job Listings", sub: "Active, Hidden & Trash jobs with Edit / Undo Restore", keywords: "vacancies active hidden trash listings edit delete" },
   { id: "raw", label: "Raw Queue", sub: "Staged raw scraped posts, duplicates, rejected & failed", keywords: "staging etl pending duplicate rejected failed retry" },
+  { id: "feed", label: "Scrape Feed", sub: "Chronological scraped jobs by Today, Yesterday & exact date/time", keywords: "scrape feed stream linkedin timeline today yesterday date time recent activity" },
   { id: "sources", label: "Job Sources", sub: "Registered scrapers, Telegram channels & plug-in status", keywords: "scrapers connectors telegram bongthom jobnet jobify camhr" },
   { id: "schedule", label: "Auto-Scraper Schedule", sub: "Cron interval, custom sources & recent execution log", keywords: "cron timer automatic scheduler interval log" },
   { id: "users", label: "User Profiles", sub: "Candidates & admins directory, role toggle & delete", keywords: "candidates accounts admins profiles members people" },

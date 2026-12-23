@@ -752,6 +752,22 @@ class AdminRawRetryResponse(BaseModel):
     message: str
 
 
+class AdminRawBatchRetryRequest(BaseModel):
+    raw_ids: Optional[List[int]] = Field(None, max_length=200)
+    status_filter: Optional[Literal["rejected", "failed", "pending", "all_retryable"]] = None
+    limit: int = Field(100, ge=1, le=200)
+
+
+class AdminRawBatchRetryResponse(BaseModel):
+    retried: int
+    processed: int
+    duplicates: int
+    rejected: int
+    failed: int
+    message: str
+    results: List[AdminRawRetryResponse] = Field(default_factory=list)
+
+
 class AdminJobListResponse(BaseModel):
     total: int
     active_count: int

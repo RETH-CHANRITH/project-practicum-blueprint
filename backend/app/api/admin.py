@@ -28,6 +28,8 @@ from app.schemas.schemas import (
     AdminJobUpdateRequest,
     AdminUserRoleRequest,
     AdminRawRetryResponse,
+    AdminRawBatchRetryRequest,
+    AdminRawBatchRetryResponse,
     AdminJobListResponse,
     JobDetailResponse,
 )
@@ -779,6 +781,121 @@ def retry_raw_scraped_job(
         processed_job_id=row.processed_job_id,
         rejection_reason=row.rejection_reason,
         message=msg,
+    )
+
+
+@router.post("/raw-jobs/retry-batch", response_model=AdminRawBatchRetryResponse, status_code=status.HTTP_200_OK)
+def retry_raw_scraped_jobs_batch(
+    payload: AdminRawBatchRetryRequest,
+    admin: User = Depends(get_current_admin_user),
+    db: Session = Depends(get_db),
+):
+    """EP-45: Reset multiple selected (or status-filtered) raw staging rows to pending and re-run Stage 2–4 ETL."""
+    target_rows = []
+    if payload.raw_ids:
+        unique_ids = list(dict.fromkeys(int(i) for i in payload.raw_ids if int(i) > 0))[:200]
+        if unique_ids:
+            target_rows = (
+                db.query(RawScrapedJob)
+                .filter(RawScrapedJob.id.in_(unique_ids))
+                .order_by(RawScrapedJob.id.desc())
+                .all()
+            )
+    elif payload.status_filter:
+        statuses = (
+            ["rejected", "failed", "pending"]
+            if payload.status_filter == "all_retryable"
+            else [payload.status_filter]
+        )
+        target_rows = (
+            db.query(RawScrapedJob)
+            .filter(RawScrapedJob.processing_status.in_(statuses))
+            .order_by(RawScrapedJob.id.desc())
+            .limit(payload.limit)
+            .all()
+        )
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "error": {
+                    "code": "BAD_REQUEST",
+                    "message": "Provide either raw_ids or status_filter.",
+                    "details": [],
+                }
+            },
+        )
+
+    if not target_rows:
+        return AdminRawBatchRetryResponse(
+            retried=0,
+            processed=0,
+            duplicates=0,
+            rejected=0,
+            failed=0,
+            message="No matching raw rows found to retry.",
+            results=[],
+        )
+
+    target_ids = [r.id for r in target_rows]
+    for row in target_rows:
+        row.processing_status = "pending"
+        row.rejection_reason = None
+        row.processed_at = None
+    db.commit()
+
+    from app.worker import SOURCES
+
+    summary = process_pending(db, sources=SOURCES, limit=len(target_ids), raw_ids=target_ids)
+
+    refreshed = (
+        db.query(RawScrapedJob)
+        .filter(RawScrapedJob.id.in_(target_ids))
+        .order_by(RawScrapedJob.id.desc())
+        .all()
+    )
+    items = [
+        AdminRawRetryResponse(
+            id=r.id,
+            processing_status=r.processing_status,
+            processed_job_id=r.processed_job_id,
+            rejection_reason=r.rejection_reason,
+            message=f"Raw #{r.id} -> {r.processing_status}",
+        )
+        for r in refreshed
+    ]
+
+    retried = len(refreshed)
+    processed_n = int(summary.get("processed", 0))
+    dup_n = int(summary.get("duplicates", 0))
+    rej_n = int(summary.get("rejected", 0))
+    fail_n = int(summary.get("failed", 0))
+    msg = (
+        f"Retried {retried} raw row(s): {processed_n} processed, "
+        f"{dup_n} duplicate, {rej_n} rejected, {fail_n} failed."
+    )
+
+    publish_admin_event(
+        topic="pipeline",
+        action="raw_batch_retried",
+        summary=msg,
+        actor_id=admin.id,
+        data={
+            "retried": retried,
+            "processed": processed_n,
+            "duplicates": dup_n,
+            "rejected": rej_n,
+            "failed": fail_n,
+        },
+    )
+    return AdminRawBatchRetryResponse(
+        retried=retried,
+        processed=processed_n,
+        duplicates=dup_n,
+        rejected=rej_n,
+        failed=fail_n,
+        message=msg,
+        results=items,
     )
 
 

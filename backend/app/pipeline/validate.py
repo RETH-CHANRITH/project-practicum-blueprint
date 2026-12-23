@@ -30,10 +30,16 @@ _INVALID_TITLE_RE = re.compile(
     r"apply\s+now[!.:]*|"
     r"click\s+here[!.:]*|"
     r"read\s+more[!.:]*|"
-    r"we\s+are\s+hiring[!.:]*|"
+    r"we(?:'re|’re|\s+are)\s+(?:currently\s+|urgently\s+|now\s+)?hiring(?:\s*[!|.:].*|\s*$)|"
     r"now\s+hiring[!.:]*|"
     r"urgent\s+hiring[!.:]*|"
     r"job\s+opportunit(?:y|ies)[!.:]*|"
+    r"(?:open|available|current)\s+(?:positions?|vacancies|openings|roles)[!.:]*|"
+    r"vacancies[!.:]*|"
+    r"your\s+next\s+career\s+opportunit(?:y|ies).*|"
+    r"ready\s+(?:for\s+(?:a\s+|your\s+)?(?:new|next)\s+career|to\s+take\s+the\s+next\s+step).*|"
+    r"follow\s+.+\s+(?:on|to\s+stay|for\s+more).*|"
+    r"(?:driven|passionate|talented|motivated|ambitious|dynamic|dedicated|qualified|experienced|energetic|creative|enthusiastic|proactive|skilled|new)\s+(?:(?:and\s+)?(?:driven|passionate|talented|motivated|ambitious|dynamic|dedicated|qualified|experienced|energetic|creative|enthusiastic|proactive|skilled)\s+)*(?:candidates?|professionals?|individuals?|talents?|team\s+members?|staff|applicants?|people|employees?)|"
     r"and\s+passionate|"
     r"creative\s+and\s+passionate\s+talents?|"
     r"https?://\S+|"
@@ -50,9 +56,9 @@ _INVALID_TITLE_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Leading conjunction/fragment phrases like "And Talented Individuals", "And Qualified", "To Join Our Team"
+# Leading conjunction/fragment phrases like "And Talented Individuals", "And Be Part of a Growing Team...", "To Join Our Team"
 _FRAGMENT_PREFIX_RE = re.compile(
-    r"^(?:(?:and|or|with|for|of)\s+\w+(?:\s+\w+){0,3}|to\s+(?:join|work|apply)\b.*)$",
+    r"^(?:(?:and|or|but)\s+\w+.*|(?:with|for|of)\s+\w+(?:\s+\w+){0,3}|(?:to\s+(?:join|work|apply)|be\s+part\s+of)\b.*)$",
     re.IGNORECASE,
 )
 
@@ -169,6 +175,11 @@ def validate_job_values(values: Dict[str, Any]) -> Dict[str, Any]:
         raise NotAJob(
             "incomplete:invalid_title",
             detail=f"broken fragment title: '{title[:60]}'",
+        )
+    if company and company.lower() not in _PLACEHOLDER_COMPANIES and title.lower() == company.lower():
+        raise NotAJob(
+            "incomplete:invalid_title",
+            detail=f"title duplicates company name only: '{title[:60]}'",
         )
 
     # 2. Clear, non-trivial description (not just repeating the title)

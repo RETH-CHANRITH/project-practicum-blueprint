@@ -412,3 +412,100 @@ def test_telegram_vision_prefers_qwen_27b_and_falls_back_to_gemini():
         assert out_fb == gemini_payload
         mock_gemini_fb.assert_called_once()
 
+
+def test_chip_mong_generic_hiring_banner_triggers_hybrid_vision_and_rejects_without_vision():
+    text = """
+📣 WE'RE HIRING | CHIP MONG SUPERMARKET
+Ready for a new career opportunity? Join our growing team and make an impact with Chip Mong Supermarket!
+📩 Send your CV to:
+📱 Email: khengchong.tho@chipmong.com
+📲 Telegram: 096 806 0530 / https://t.me/kheng_chong
+🔔 Channel: https://t.me/cmsmcareers
+💼 LinkedIn: https://shorturl.at/fot1X
+"""
+    raw = _make_raw(
+        text,
+        source_name="@cmsmcareers",
+        ext_id="454",
+        image_url="https://cdn.example.com/cmsm_454.jpg",
+    )
+
+    # 1. Without Vision (rule/offline mode): must NOT pick "WE'RE HIRING | CHIP MONG SUPERMARKET" as a fake title
+    with patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=False):
+        with pytest.raises(NotAJob) as exc:
+            tg_parse(raw)
+        assert exc.value.reason == "missing_job_title"
+
+    # 2. With Hybrid Vision enabled: triggers Vision automatically and extracts real roles from the poster
+    mock_vision = {
+        "is_job": True,
+        "title": "Supervisor, Wholesale & 5 Other Positions",
+        "company": "Chip Mong Supermarket",
+        "location": None,
+        "salary": None,
+        "contacts": ["khengchong.tho@chipmong.com", "096 806 0530"],
+        "extra_details": (
+            "Open Positions: 1. Supervisor, Wholesale; 2. Buyer, Merchandise; "
+            "3. Specialist, Branding & Event; 4. Specialist, Digital Marketing; "
+            "5. Officer, Performance & Incentive; 6. Officer, Quality Assurance."
+        ),
+    }
+    with (
+        patch.object(tg_parse_mod, "get_telegram_ai_mode", return_value="hybrid"),
+        patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=True),
+        patch.object(
+            tg_parse_mod,
+            "extract_telegram_job_with_vision",
+            return_value=mock_vision,
+        ) as mock_vis,
+    ):
+        parsed = tg_parse(raw)
+
+    mock_vis.assert_called_once()
+    values = normalize(parsed, raw)
+    assert validate_job_values(values) is values
+    assert values["title"] == "Supervisor, Wholesale & 5 Other Positions"
+    assert values["company"] == "Chip Mong Supermarket"
+    assert values["apply_email"] == "khengchong.tho@chipmong.com"
+    assert "Officer, Quality Assurance" in values["description"]
+
+
+def test_generic_hr_teasers_and_social_follow_captions_never_become_fake_titles():
+    cases = [
+        (
+            "@cmsmcareers",
+            "450",
+            "💜 YOUR NEXT CAREER OPPORTUNITY STARTS HERE!\n"
+            "Chip Mong Consumer Goods is looking for passionate and driven professionals to join our Trade Marketing team!\n"
+            "Email: youkhim.tea@chipmong.com",
+        ),
+        (
+            "@cmsmcareers",
+            "451",
+            "📢 WE'RE HIRING | CHIP MONG SUPERMARKET\n"
+            "Ready to take the next step in your career? Join our team and grow with Chip Mong Supermarket!\n"
+            "Email: khengchong.tho@chipmong.com",
+        ),
+        (
+            "@lolccareers",
+            "846",
+            "Job Opportunities at LOLC (Cambodia) Plc.\n"
+            "Follow LOLC Careers on our official social media channels to stay updated on the latest job opportunities.\n"
+            "🔹 Website: https://www.lolc.com.kh",
+        ),
+    ]
+    for channel, ext_id, text in cases:
+        raw = _make_raw(
+            text,
+            source_name=channel,
+            ext_id=ext_id,
+            image_url=f"https://cdn.example.com/{ext_id}.jpg",
+        )
+        # Without Vision: strictly rejected (never leaks "Driven Professionals" or "Ready to take the next step...")
+        with patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=False):
+            with pytest.raises(NotAJob) as exc:
+                tg_parse(raw)
+            assert exc.value.reason == "missing_job_title"
+
+
+

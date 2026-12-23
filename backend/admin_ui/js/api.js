@@ -234,6 +234,19 @@ export function retryRawJob(rawId) {
   });
 }
 
+export function retryRawJobsBatch({ rawIds = null, statusFilter = null, limit = 100 } = {}) {
+  const payload = { limit };
+  if (Array.isArray(rawIds) && rawIds.length) {
+    payload.raw_ids = rawIds;
+  } else if (statusFilter) {
+    payload.status_filter = statusFilter;
+  }
+  return apiFetch("/admin/raw-jobs/retry-batch", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
 export function removeCustomScheduleSource(key) {
   return apiFetch(`/admin/scraper-schedule/sources?key=${encodeURIComponent(key)}`, {
     method: "DELETE",

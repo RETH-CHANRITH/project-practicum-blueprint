@@ -27,6 +27,7 @@ import {
   processPendingRaw,
   removeCustomScheduleSource,
   retryRawJob,
+  retryRawJobsBatch,
   sendChat,
   setApiBase,
   setToken,
@@ -43,6 +44,7 @@ import { renderJobDetailView } from "./job_detail_view.js";
 import { openJobEditModal } from "./job_edit_modal.js";
 import { createAdminRealtimeClient } from "./realtime.js";
 import { renderScheduleView, stopScheduleCountdown } from "./schedule_view.js";
+import { renderScrapeFeedView } from "./scrape_feed_view.js";
 import { initThemeController } from "./theme.js";
 import { renderSourceStack, renderTimeline } from "./timeline.js";
 import { renderJobsView, renderRawQueueView, renderSourcesView } from "./views.js";
@@ -75,6 +77,17 @@ const state = {
   rawStatusFilter: "",
   rawPage: 1,
   rawSwipeDir: "",
+  selectedRawIds: new Set(),
+  rawBatchRetrying: false,
+  feedFilter: {
+    dateRange: "all",
+    exactDate: "",
+    source: "",
+    search: "",
+    sort: "desc",
+    limit: 60,
+    collapsedDays: new Set(),
+  },
   jobFilter: { search: "", source: "", lifecycle: "active", page: 1 },
   selectedJob: null,
   selectedJobLoading: false,
@@ -198,7 +211,7 @@ function hideLoginOverlay() {
   document.getElementById("login-overlay").classList.add("hidden");
 }
 
-const VIEW_ORDER = ["dashboard", "jobs", "raw", "sources", "schedule", "users", "catalog", "ai"];
+const VIEW_ORDER = ["dashboard", "jobs", "raw", "feed", "sources", "schedule", "users", "catalog", "ai"];
 
 function setActiveView(viewName) {
   if (state.view === "schedule" && viewName !== "schedule") {
@@ -211,6 +224,9 @@ function setActiveView(viewName) {
     : "";
 
   state.view = viewName;
+  if (viewName === "feed") {
+    state.feedFilter = { ...state.feedFilter, animate: true };
+  }
   state.selectedJob = null;
   state.selectedJobLoading = false;
   document.querySelectorAll("[data-view]").forEach((el) => {
@@ -419,6 +435,17 @@ function renderCurrentView() {
   } else if (state.view === "raw") {
     const dir = state.rawSwipeDir;
     state.rawSwipeDir = "";
+    const validRetryIds = new Set(
+      (state.rawData?.items || [])
+        .filter((r) => {
+          const s = String(r.processing_status || "").toLowerCase();
+          return s === "rejected" || s === "failed" || s === "pending";
+        })
+        .map((r) => Number(r.id))
+    );
+    state.selectedRawIds.forEach((id) => {
+      if (!validRetryIds.has(id)) state.selectedRawIds.delete(id);
+    });
     renderRawQueueView(
       document.getElementById("view-raw"),
       state.rawData,
@@ -428,6 +455,7 @@ function renderCurrentView() {
         state.rawStatusFilter = statusVal;
         state.rawPage = 1;
         state.rawSwipeDir = "";
+        state.selectedRawIds.clear();
         await refreshRawOnly();
       },
       (nextPage, swipeDir = "") => {
@@ -437,7 +465,58 @@ function renderCurrentView() {
       },
       handleProcessPending,
       dir,
-      handleRetryRawJob
+      handleRetryRawJob,
+      {
+        selectedIds: state.selectedRawIds,
+        isRetryingBatch: state.rawBatchRetrying,
+        onToggleSelect: (id, checked) => {
+          if (checked) state.selectedRawIds.add(id);
+          else state.selectedRawIds.delete(id);
+          renderCurrentView();
+        },
+        onToggleSelectPage: (ids, checked) => {
+          ids.forEach((id) => {
+            if (checked) state.selectedRawIds.add(id);
+            else state.selectedRawIds.delete(id);
+          });
+          renderCurrentView();
+        },
+        onSelectAllLoaded: (ids) => {
+          ids.forEach((id) => state.selectedRawIds.add(id));
+          renderCurrentView();
+        },
+        onClearSelection: () => {
+          state.selectedRawIds.clear();
+          renderCurrentView();
+        },
+        onRetrySelected: (ids) => handleRetryRawJobsBatch({ rawIds: ids }),
+        onRetryAllByStatus: (statusTarget, count) =>
+          handleRetryRawJobsBatch({ statusFilter: statusTarget, totalCount: count }),
+      }
+    );
+  } else if (state.view === "feed") {
+    const feedPool = state.jobs?.length
+      ? state.jobs
+      : (state.adminJobsData?.jobs || []).filter((j) => j.is_active !== false);
+    const shouldAnimate = state.feedFilter.animate !== false;
+    state.feedFilter = { ...state.feedFilter, animate: false };
+    renderScrapeFeedView(
+      document.getElementById("view-feed"),
+      feedPool,
+      { ...state.feedFilter, animate: shouldAnimate },
+      {
+        onFilterChange: (nextFilter) => {
+          state.feedFilter = nextFilter;
+          renderCurrentView();
+        },
+        onCollapsedChange: (nextCollapsed) => {
+          state.feedFilter = { ...state.feedFilter, collapsedDays: nextCollapsed };
+        },
+        onOpenJob: (job) => {
+          setActiveView("jobs");
+          handleOpenJobDetail(job);
+        },
+      }
     );
   } else if (state.view === "sources") {
     renderSourcesView(
@@ -1000,17 +1079,34 @@ async function handleRetryRawJob(rawId) {
   try {
     state.lastLocalMutationAt = Date.now();
     const res = await retryRawJob(rawId);
+    state.selectedRawIds.delete(Number(rawId));
     if (Array.isArray(state.rawData?.items)) {
-      state.rawData.items = state.rawData.items.map((r) =>
-        Number(r.id) === Number(rawId)
-          ? {
-              ...r,
-              processing_status: res.processing_status,
-              processed_job_id: res.processed_job_id,
-              rejection_reason: res.rejection_reason,
-            }
-          : r
-      );
+      const targetRow = state.rawData.items.find((r) => Number(r.id) === Number(rawId));
+      const oldSt = String(targetRow?.processing_status || "").toLowerCase();
+      const newSt = String(res.processing_status || "").toLowerCase();
+      if (state.rawData.counts_by_status && oldSt && newSt && oldSt !== newSt) {
+        state.rawData.counts_by_status[oldSt] = Math.max(
+          0,
+          Number(state.rawData.counts_by_status[oldSt] || 0) - 1
+        );
+        state.rawData.counts_by_status[newSt] = Number(state.rawData.counts_by_status[newSt] || 0) + 1;
+      }
+      state.rawData.items = state.rawData.items
+        .map((r) =>
+          Number(r.id) === Number(rawId)
+            ? {
+                ...r,
+                processing_status: res.processing_status,
+                processed_job_id: res.processed_job_id,
+                rejection_reason: res.rejection_reason,
+              }
+            : r
+        )
+        .filter(
+          (r) =>
+            !state.rawStatusFilter ||
+            String(r.processing_status || "").toLowerCase() === state.rawStatusFilter
+        );
       state.lastDataSignature = computeDataSignature();
       renderCurrentView();
     }
@@ -1019,6 +1115,60 @@ async function handleRetryRawJob(rawId) {
     loadAllData({ silent: true });
   } catch (err) {
     showToast(`Retry failed: ${err.message}`, "error");
+  }
+}
+
+async function handleRetryRawJobsBatch({ rawIds = null, statusFilter = null, totalCount = 0 } = {}) {
+  if (state.rawBatchRetrying) return;
+  const count = Array.isArray(rawIds) && rawIds.length ? rawIds.length : Number(totalCount || 0);
+  if (count === 0) return;
+
+  if (count > 10) {
+    const batchCap = Math.min(count, 200);
+    const label =
+      Array.isArray(rawIds) && rawIds.length
+        ? `${batchCap} selected raw rows`
+        : statusFilter === "rejected"
+        ? `up to ${batchCap} rejected raw rows`
+        : statusFilter === "failed"
+        ? `up to ${batchCap} failed raw rows`
+        : `up to ${batchCap} rejected/failed raw rows`;
+    const confirmed = await openConfirmModal({
+      title: "Batch Retry ETL?",
+      highlight: label,
+      message:
+        "This resets the chosen rows to pending and re-runs Stage 2–4 parsing, Hybrid AI Vision (for poster-only Telegram jobs), normalization, and quality validation.",
+      confirmLabel: "Retry Now",
+      cancelLabel: "Cancel",
+      tone: "primary",
+    });
+    if (!confirmed) return;
+  }
+
+  state.rawBatchRetrying = true;
+  renderCurrentView();
+  setTopLoader(true);
+  try {
+    state.lastLocalMutationAt = Date.now();
+    const res = await retryRawJobsBatch({
+      rawIds: Array.isArray(rawIds) && rawIds.length ? rawIds.slice(0, 200) : null,
+      statusFilter: Array.isArray(rawIds) && rawIds.length ? null : statusFilter,
+      limit: Math.min(200, Math.max(1, count)),
+    });
+    if (Array.isArray(rawIds)) {
+      rawIds.forEach((id) => state.selectedRawIds.delete(Number(id)));
+    } else {
+      state.selectedRawIds.clear();
+    }
+    const kind = Number(res.processed || 0) > 0 ? "success" : "info";
+    showToast(res.message || `Retried ${res.retried || 0} row(s).`, kind);
+    await loadAllData({ silent: true });
+  } catch (err) {
+    showToast(`Batch retry failed: ${err.message}`, "error");
+  } finally {
+    state.rawBatchRetrying = false;
+    setTopLoader(false);
+    renderCurrentView();
   }
 }
 

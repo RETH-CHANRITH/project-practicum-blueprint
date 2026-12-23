@@ -999,6 +999,17 @@ Real-time Server-Sent Events (`text/event-stream`) push stream for the Admin Web
 
 ---
 
+### EP-45 — POST /api/v1/admin/raw-jobs/retry-batch
+
+Admin-only endpoint to reset multiple `RawScrapedJob` rows (selected by explicit `raw_ids` or by `status_filter`: `"rejected"` | `"failed"` | `"pending"` | `"all_retryable"`) back to `pending` and immediately re-run Stage 2–4 ETL processing on them in one request.
+
+- **Auth:** Required (`role == "admin"`)
+- **Request Body:** `{ "raw_ids": [1094, 1102], "status_filter": null, "limit": 100 }`
+- **Response `200 OK`:** `{ "retried": 2, "processed": 1, "duplicates": 0, "rejected": 1, "failed": 0, "message": "...", "results": [...] }`
+- **Errors:** `400 BAD_REQUEST`, `401 UNAUTHORIZED`, `403 FORBIDDEN`
+
+---
+
 ## 4. Test Collection
 
 The API test collection is exported as a standard Postman/Bruno collection located at:

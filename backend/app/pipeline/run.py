@@ -204,6 +204,7 @@ def process_pending(
     limit: int = 200,
     source_platform: Optional[str] = None,
     raw_id: Optional[int] = None,
+    raw_ids: Optional[Sequence[int]] = None,
 ) -> Dict[str, Any]:
     """
     Run Stages 2, 3, and 4 on pending `raw_scraped_jobs` rows using the
@@ -218,6 +219,18 @@ def process_pending(
     q = db.query(RawScrapedJob).filter(RawScrapedJob.processing_status == "pending")
     if raw_id is not None:
         q = q.filter(RawScrapedJob.id == int(raw_id))
+    if raw_ids is not None:
+        clean_ids = [int(i) for i in raw_ids if i is not None]
+        if not clean_ids:
+            return {
+                "scanned": 0,
+                "processed": 0,
+                "duplicates": 0,
+                "rejected": 0,
+                "failed": 0,
+                "errors": [],
+            }
+        q = q.filter(RawScrapedJob.id.in_(clean_ids))
     if source_platform:
         q = q.filter(RawScrapedJob.source_platform == source_platform.strip().lower())
 

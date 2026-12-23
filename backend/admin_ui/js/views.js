@@ -7,7 +7,7 @@ import { formatJobDescription } from "./job_description_formatter.js";
 
 const JOBS_PAGE_SIZE = 12;
 
-function renderSourceLogoBox(rawSource, size = 38) {
+export function renderSourceLogoBox(rawSource, size = 38) {
   const brand = sourceBrandMeta(rawSource);
   const logoInner = brand.logoUrl
     ? `<img src="${escapeHtml(brand.logoUrl)}" alt="${escapeHtml(rawSource)}" class="source-logo-img" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex';" /><span class="source-logo-fallback" style="display:none;background:${brand.color};">${escapeHtml(brand.abbr)}</span>`
@@ -490,7 +490,8 @@ export function renderRawQueueView(
   onPageChange,
   onProcessPending,
   swipeDir = "",
-  onRetryRawJob = null
+  onRetryRawJob = null,
+  selectionOpts = null
 ) {
   if (!container) return;
   const counts = rawData?.counts_by_status || {};
@@ -510,6 +511,20 @@ export function renderRawQueueView(
   const startIdx = (currentPage - 1) * JOBS_PAGE_SIZE;
   const pageItems = allItems.slice(startIdx, startIdx + JOBS_PAGE_SIZE);
 
+  const isRetryableStatus = (st) => st === "failed" || st === "rejected" || st === "pending";
+  const selectedIds = selectionOpts?.selectedIds instanceof Set ? selectionOpts.selectedIds : new Set();
+  const isRetryingBatch = Boolean(selectionOpts?.isRetryingBatch);
+  const retryablePageIds = pageItems
+    .filter((r) => isRetryableStatus(String(r.processing_status || "").toLowerCase()))
+    .map((r) => Number(r.id));
+  const retryableLoadedIds = allItems
+    .filter((r) => isRetryableStatus(String(r.processing_status || "").toLowerCase()))
+    .map((r) => Number(r.id));
+  const selectedOnPageCount = retryablePageIds.filter((id) => selectedIds.has(id)).length;
+  const allPageSelected = retryablePageIds.length > 0 && selectedOnPageCount === retryablePageIds.length;
+  const somePageSelected = selectedOnPageCount > 0 && selectedOnPageCount < retryablePageIds.length;
+  const selectedCount = selectedIds.size;
+
   const statuses = ["", "pending", "processed", "duplicate", "rejected", "failed"];
   const pills = statuses
     .map((st) => {
@@ -517,6 +532,67 @@ export function renderRawQueueView(
       return `<button type="button" class="filter-pill ${statusFilter === st ? "active" : ""}" data-raw-status="${escapeHtml(st)}">${escapeHtml(label)}</button>`;
     })
     .join("");
+
+  const bulkStatusTarget =
+    statusFilter === "rejected" || statusFilter === "failed" || statusFilter === "pending"
+      ? statusFilter
+      : rejectedFailed > 0
+      ? "all_retryable"
+      : null;
+  const bulkStatusCount =
+    statusFilter === "rejected"
+      ? Number(counts.rejected || 0)
+      : statusFilter === "failed"
+      ? Number(counts.failed || 0)
+      : statusFilter === "pending"
+      ? Number(counts.pending || 0)
+      : rejectedFailed + Number(counts.pending || 0);
+  const bulkCountLabel =
+    bulkStatusCount > 200 ? `200 / ${bulkStatusCount}` : String(bulkStatusCount);
+  const bulkStatusLabel =
+    statusFilter === "rejected"
+      ? `Retry All Rejected (${bulkCountLabel})`
+      : statusFilter === "failed"
+      ? `Retry All Failed (${bulkCountLabel})`
+      : `Retry All Rejected/Failed (${bulkCountLabel})`;
+
+  const showBulkBar =
+    Boolean(selectionOpts) && (retryableLoadedIds.length > 0 || selectedCount > 0 || bulkStatusCount > 0);
+  const bulkBarHtml = showBulkBar
+    ? `
+      <div class="raw-bulk-bar">
+        <div class="raw-bulk-left">
+          <label class="raw-select-all-label" title="Select all retryable cards on this page">
+            <input type="checkbox" id="raw-select-page-cb" class="raw-select-check" ${allPageSelected ? "checked" : ""} ${retryablePageIds.length === 0 ? "disabled" : ""} />
+            <span>Select Page (${retryablePageIds.length})</span>
+          </label>
+          ${
+            retryableLoadedIds.length > retryablePageIds.length && selectedCount < retryableLoadedIds.length
+              ? `<button type="button" id="raw-select-all-loaded-btn" class="raw-bulk-ghost-btn">Select All Loaded (${retryableLoadedIds.length})</button>`
+              : ""
+          }
+          ${
+            selectedCount > 0
+              ? `<span class="raw-selected-pill">${selectedCount} selected</span>
+                 <button type="button" id="raw-clear-select-btn" class="raw-bulk-ghost-btn">Clear</button>`
+              : ""
+          }
+        </div>
+        <div class="raw-bulk-right">
+          ${
+            selectedCount > 0
+              ? `<button type="button" id="raw-retry-selected-btn" class="raw-bulk-primary-btn" ${isRetryingBatch ? "disabled" : ""}>${isRetryingBatch ? "↻ Retrying…" : `↻ Retry Selected (${selectedCount})`}</button>`
+              : ""
+          }
+          ${
+            bulkStatusTarget && bulkStatusCount > 0
+              ? `<button type="button" id="raw-retry-all-btn" class="raw-bulk-secondary-btn" data-bulk-status="${escapeHtml(bulkStatusTarget)}" ${isRetryingBatch ? "disabled" : ""}>${isRetryingBatch ? "↻ Retrying…" : `↻ ${escapeHtml(bulkStatusLabel)}`}</button>`
+              : ""
+          }
+        </div>
+      </div>
+    `
+    : "";
 
   const cards = pageItems
     .map((row) => {
@@ -531,7 +607,18 @@ export function renderRawQueueView(
       const srcLink = row.source_url
         ? `<a href="${escapeHtml(row.source_url)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-blue);font-weight:700;">Open source ↗</a>`
         : "";
-      const canRetry = st === "failed" || st === "rejected" || st === "pending";
+      const canRetry = isRetryableStatus(st);
+      const isSelected = canRetry && selectedIds.has(Number(row.id));
+      const selectCheckHtml =
+        canRetry && Boolean(selectionOpts)
+          ? `<label class="raw-card-check-wrap" title="Select #${escapeHtml(row.id)} for batch retry">
+               <input type="checkbox" class="raw-select-check" data-select-raw-id="${escapeHtml(row.id)}" ${isSelected ? "checked" : ""} />
+             </label>`
+          : "";
+      const cardQuickRetryHtml =
+        canRetry && typeof onRetryRawJob === "function"
+          ? `<button type="button" class="raw-retry-btn raw-card-retry-btn" data-retry-raw-id="${escapeHtml(row.id)}" title="Retry this post (Stage 2–4 ETL)">↻ Retry</button>`
+          : "";
       const retryBtnHtml =
         canRetry && typeof onRetryRawJob === "function"
           ? `<button type="button" class="raw-retry-btn" data-retry-raw-id="${escapeHtml(row.id)}" title="Reset to pending and re-run Stage 2–4 ETL">↻ Retry ETL</button>`
@@ -555,9 +642,10 @@ export function renderRawQueueView(
         </div>
       `;
       return `
-        <div class="raw-card" data-raw-card style="--src-color:${brand.color};">
+        <div class="raw-card ${isSelected ? "selected" : ""}" data-raw-card style="--src-color:${brand.color};">
           <div class="raw-card-grid-head">
             <div class="raw-meta-left">
+              ${selectCheckHtml}
               ${renderSourceLogoBox(row.source_platform || row.source_name, 38)}
               <div style="min-width:0;">
                 <div class="raw-source-name">${escapeHtml(row.source_name || row.source_platform || "—")}</div>
@@ -576,7 +664,11 @@ export function renderRawQueueView(
           <div class="raw-card-grid-body">
             <div class="raw-title-line" title="${escapeHtml(headline)}">${escapeHtml(headline)}</div>
             <div class="raw-preview-lines">${escapeHtml(preview)}</div>
-            ${reasonBadgeHtml ? `<div style="margin-top:8px;">${reasonBadgeHtml}</div>` : ""}
+            ${
+              reasonBadgeHtml || cardQuickRetryHtml
+                ? `<div class="raw-card-foot">${reasonBadgeHtml}${cardQuickRetryHtml}</div>`
+                : ""
+            }
           </div>
 
           <div class="raw-expand-body">
@@ -662,6 +754,7 @@ export function renderRawQueueView(
       </div>
 
       <div class="filter-pills-row">${pills}</div>
+      ${bulkBarHtml}
 
       <div class="raw-cards-grid swipe-stage ${swipeDir ? `swipe-${swipeDir}` : ""}">
         ${cards || `<p style="color:var(--text-muted);font-size:13px;padding:18px 4px;">No rows in Raw Queue for this filter.</p>`}
@@ -680,7 +773,7 @@ export function renderRawQueueView(
 
   container.querySelectorAll("[data-raw-card]").forEach((card) => {
     card.addEventListener("click", (e) => {
-      if (e.target.closest("a, button, .raw-expand-body")) return;
+      if (e.target.closest("a, button, input, label, .raw-expand-body")) return;
       card.classList.toggle("open");
     });
 
@@ -729,16 +822,56 @@ export function renderRawQueueView(
         e.stopPropagation();
         const id = Number(btn.getAttribute("data-retry-raw-id"));
         if (!id) return;
+        const origLabel = btn.textContent;
         btn.disabled = true;
         btn.textContent = "Retrying…";
         try {
           await onRetryRawJob(id);
         } finally {
           btn.disabled = false;
-          btn.textContent = "↻ Retry ETL";
+          btn.textContent = origLabel;
         }
       });
     });
+  }
+  if (selectionOpts) {
+    const selectPageCb = container.querySelector("#raw-select-page-cb");
+    if (selectPageCb) {
+      selectPageCb.indeterminate = somePageSelected;
+      selectPageCb.addEventListener("change", () => {
+        selectionOpts.onToggleSelectPage?.(retryablePageIds, Boolean(selectPageCb.checked));
+      });
+    }
+    container.querySelectorAll("[data-select-raw-id]").forEach((cb) => {
+      cb.addEventListener("click", (e) => e.stopPropagation());
+      cb.addEventListener("change", () => {
+        const id = Number(cb.getAttribute("data-select-raw-id"));
+        if (id) selectionOpts.onToggleSelect?.(id, Boolean(cb.checked));
+      });
+    });
+    const selectAllLoadedBtn = container.querySelector("#raw-select-all-loaded-btn");
+    if (selectAllLoadedBtn) {
+      selectAllLoadedBtn.addEventListener("click", () => {
+        selectionOpts.onSelectAllLoaded?.(retryableLoadedIds);
+      });
+    }
+    const clearBtn = container.querySelector("#raw-clear-select-btn");
+    if (clearBtn) {
+      clearBtn.addEventListener("click", () => selectionOpts.onClearSelection?.());
+    }
+    const retrySelectedBtn = container.querySelector("#raw-retry-selected-btn");
+    if (retrySelectedBtn) {
+      retrySelectedBtn.addEventListener("click", () => {
+        selectionOpts.onRetrySelected?.(Array.from(selectedIds));
+      });
+    }
+    const retryAllBtn = container.querySelector("#raw-retry-all-btn");
+    if (retryAllBtn) {
+      retryAllBtn.addEventListener("click", () => {
+        const stTarget = retryAllBtn.getAttribute("data-bulk-status") || "all_retryable";
+        selectionOpts.onRetryAllByStatus?.(stTarget, bulkStatusCount);
+      });
+    }
   }
   const procBtn = container.querySelector("#raw-process-btn");
   if (procBtn) procBtn.addEventListener("click", onProcessPending);
@@ -776,7 +909,7 @@ function extractTelegramHandle(rawName, rawUrl = "") {
   return "";
 }
 
-function sourceBrandMeta(rawSource, subHandle = "") {
+export function sourceBrandMeta(rawSource, subHandle = "") {
   const s = String(rawSource || "").trim().toLowerCase();
   if (subHandle || s.startsWith("@") || s.includes("(tg)") || s.includes("telegram") || s.includes("internship hub") || s.includes("opportunity for cambodia")) {
     const cleanHandle = subHandle || (s.startsWith("@") ? rawSource : "");

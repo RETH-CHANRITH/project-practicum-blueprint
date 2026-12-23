@@ -67,7 +67,7 @@ Return ONLY a single valid JSON object with these exact keys (use null whenever 
 Strict rules:
 1. Set "is_job": false and "rejection_reason": "scholarship_not_a_job" for university scholarships, Master's/PhD tuition grants, study-abroad programs, fellowships, competitions, workshops, or unpaid volunteering.
 2. Set "is_job": false and "rejection_reason": "non_job_announcement" for channel ads, holiday greetings, or promotions without a real job vacancy.
-3. For real jobs, extract the exact job role title (in Khmer or English, e.g. "ផ្នែកលក់ប្រចាំខេត្ត (Provincial Sales)" or "Content Marketing"). Never use generic banners like "We are hiring" or "LESSO is hiring staff" as the title if the poster names the actual position.
+3. For real jobs, extract the exact job role title (in Khmer or English, e.g. "ផ្នែកលក់ប្រចាំខេត្ត (Provincial Sales)" or "Content Marketing"). Never use generic banners like "We are hiring" or "LESSO is hiring staff" as the title if the poster names the actual position. If a poster lists multiple job positions, put a clear summary role title in "title" (e.g. "Supervisor, Wholesale & 5 Other Positions") and list ALL open positions in "extra_details".
 4. Put employer emails, phone numbers, or recruiter @handles in "contacts". Exclude channel promotion bots or footer handles (e.g. @FourpaidAppBot, @CamboJobchinese).
 5. Put concise poster-only details (e.g. provincial openings, requirements, or benefits visible on the flyer) into "extra_details" so the job description is complete.
 6. Leave any unstated field as null. Return raw JSON only (no markdown explanation)."""

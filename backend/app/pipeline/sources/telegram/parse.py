@@ -110,13 +110,26 @@ _WE_HIRING_ROLE_RE = re.compile(
 )
 _GENERIC_TEASER_TITLE_RE = re.compile(
     r"^(?:exciting\s+job\s+opportunit(?:y|ies).*|job\s+opportunit(?:y|ies).*|"
+    r"your\s+next\s+career\s+opportunit(?:y|ies).*|"
     r"join\s+.+\s+and\s+become\s+part\s+of\s+.*|"
+    r"join\s+our\s+(?:growing\s+|dynamic\s+|amazing\s+)?team.*|"
+    r"ready\s+(?:for\s+(?:a\s+|your\s+)?(?:new|next)\s+career|to\s+take\s+the\s+next\s+step).*|"
     r"grow\s+your\s+career\s+with.*|"
-    r"we\s+are\s+hiring!?|now\s+hiring!?|urgent\s+hiring!?|apply\s+now[:!]?|how\s+to\s+apply[:!]?|"
+    r"follow\s+.+\s+(?:on|to\s+stay|for\s+more).*|"
+    r"we(?:'re|’re|\s+are)\s+(?:currently\s+|urgently\s+|now\s+)?hiring(?:\s*[!|].*|\s*$)|"
+    r"(?:now|urgently?)\s+hiring(?:\s*[!|].*|\s*$)|"
+    r"apply\s+now[:!]?|how\s+to\s+apply[:!]?|"
+    r"(?:open|available|current)\s+(?:positions?|vacancies|openings|roles)(?:\s*[:៖\-–].*|\s*$)|"
+    r"vacancies(?:\s*[:៖\-–].*|\s*$)|"
+    r"(?:send|submit)\s+your\s+(?:cv|resume).*|"
     r"telegram\s*[:៖\-–]?.*|email\s*[:៖\-–]?.*|tel\s*[:៖\-–]?.*|phone\s*[:៖\-–]?.*|"
+    r"channel(?:\s*[:៖\-–].*|\s*$)|linkedin(?:\s*[:៖\-–].*|\s*$)|"
+    r"facebook(?:\s*[:៖\-–].*|\s*$)|website(?:\s*[:៖\-–].*|\s*$)|"
     r"contact(?:\s+us)?\s*[:៖\-–]?.*|https?://.*|"
-    r"talented\s+candidates?|motivated\s+candidates?|new\s+team\s+members?|"
-    r"ឱកាសការងារ(?:បន្ទាន់|ហាត់ការ)?.*|ដំណឹងជ្រើសរើសបុគ្គលិក.*|"
+    r"(?:(?:and|or)\s+)?(?:(?:driven|passionate|talented|motivated|ambitious|dynamic|dedicated|"
+    r"qualified|experienced|energetic|creative|enthusiastic|proactive|skilled|new)\s+(?:and\s+)?)*"
+    r"(?:candidates?|professionals?|individuals?|talents?|team\s+members?|staff|applicants?|people|employees?)|"
+    r"ឱកាសការងារ(?:បន្ទាន់|ហាត់ការ|ពី.*)?.*|ដំណឹងជ្រើសរើសបុគ្គលិក.*|សូមតាមដាន.*|"
     r"\[?\s*internship\s+opportunity\s*\]?|"
     r"looking\s+to\s+gain\s+hands[- ]on\s+experience.*)$",
     re.IGNORECASE,
@@ -435,11 +448,12 @@ def parse(raw: RawScrapedJob) -> ParsedPost:
                 cand_role = _strip_decor(m_hire.group(2))
                 cand_role = re.sub(r"^(?:to\s+hire|to\s+recruit|hiring)\s+", "", cand_role, flags=re.IGNORECASE).strip()
                 cand_role = re.sub(
-                    r"^(?:(?:an?\s+)?(?:enthusiastic|passionate|motivated|dynamic|dedicated|qualified|experienced|talented)\s+(?:and\s+)?)+",
+                    r"^(?:(?:an?\s+)?(?:enthusiastic|passionate|motivated|dynamic|dedicated|qualified|experienced|talented|driven|ambitious)\s+(?:and\s+)?)+",
                     "",
                     cand_role,
                     flags=re.IGNORECASE,
                 ).strip()
+                cand_role = re.sub(r"^(?:and|or)\s+", "", cand_role, flags=re.IGNORECASE).strip()
                 cand_role = re.sub(r"\s+candidates?$", "", cand_role, flags=re.IGNORECASE).strip()
                 if not company and len(cand_comp) >= 2:
                     company = cand_comp
@@ -451,7 +465,7 @@ def parse(raw: RawScrapedJob) -> ParsedPost:
                     title = cand_role
                 if title and company:
                     break
-            elif not title:
+            elif not title and not _GENERIC_TEASER_TITLE_RE.match(cln):
                 m_we = _WE_HIRING_ROLE_RE.match(cln)
                 if m_we:
                     cand_role = _strip_decor(m_we.group(1))
@@ -459,19 +473,30 @@ def parse(raw: RawScrapedJob) -> ParsedPost:
                     if len(cand_role) >= 3 and not _GENERIC_TEASER_TITLE_RE.match(cand_role):
                         title = cand_role
 
-    # Pass 3: Fallback short headline (strictly skips generic Khmer/English hiring banners
-    # and benefit/contact lines so random bullets never become fake job titles)
+    if not company:
+        ch_key = channel_name.lower() if channel_name.startswith("@") else f"@{channel_name.lower()}"
+        if ch_key in _OFFICIAL_CHANNEL_COMPANIES:
+            company = _OFFICIAL_CHANNEL_COMPANIES[ch_key]
+
+    # Pass 3: Fallback short headline (strictly skips generic Khmer/English hiring banners,
+    # company-only lines, and benefit/contact lines so random bullets never become fake job titles)
     if not title and clean_lines and not is_image_only and not generic_khmer_headline_seen:
+        comp_low = (company or "").strip().lower()
         for cln in clean_lines[:6]:
             if not cln:
+                continue
+            if comp_low and cln.strip().lower() == comp_low:
                 continue
             if _KHMER_GENERIC_COMPANY_HIRING_RE.match(cln) or _KHMER_INTERN_COMPANY_RE.match(cln):
                 generic_khmer_headline_seen = True
                 continue
             alnum_len = len(re.sub(r"[\W_]+", "", cln))
+            word_count = len(cln.split())
             if (
                 alnum_len >= 3
                 and len(cln) <= 95
+                and word_count <= 12
+                and not re.match(r"^(?:and|or|but|where|if|when|to\s+join|be\s+part\s+of)\b", cln, re.IGNORECASE)
                 and not _GENERIC_TEASER_TITLE_RE.match(cln)
                 and not re.match(
                     r"^(?:អត្ថប្រយោជន៍|បំណាច់ឆ្នាំ|លុយអតីតភាព|រ៉ាប់រង|លក្ខខណ្ឌ|តម្រូវការ|"
@@ -486,10 +511,6 @@ def parse(raw: RawScrapedJob) -> ParsedPost:
         m_at = _AT_COMPANY_RE.search(lines[0] if lines else text[:200])
         if m_at:
             company = m_at.group(1).strip()
-    if not company:
-        ch_key = channel_name.lower() if channel_name.startswith("@") else f"@{channel_name.lower()}"
-        if ch_key in _OFFICIAL_CHANNEL_COMPANIES:
-            company = _OFFICIAL_CHANNEL_COMPANIES[ch_key]
 
     contacts = _filter_employer_contacts(extract_contacts_list(text), channel_name)
     salary = (raw.raw_salary or "").strip() or extract_raw_salary_hint(text)
