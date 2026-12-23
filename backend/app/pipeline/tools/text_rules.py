@@ -13,7 +13,12 @@ import re
 from typing import List, Optional, Tuple
 
 CAMBODIA_PROVINCE_REGISTRY = {
-    "Phnom Penh": ["phnom penh", "phnompenh", "ភ្នំពេញ", "រាជធានីភ្នំពេញ", "pp"],
+    "Phnom Penh": [
+        "phnom penh", "phnompenh", "ភ្នំពេញ", "រាជធានីភ្នំពេញ", "pp",
+        "chamkarmon", "chamkar mon", "tonle bassac", "toul kork", "tuol kork",
+        "sen sok", "boeng keng kang", "bkk1", "daun penh", "khan meanchey",
+        "chroy changvar", "chbar ampov", "russey keo", "koh pich",
+    ],
     "Siem Reap": ["siem reap", "siemreap", "សៀមរាប", "ក្រុងសៀមរាប", "sr"],
     "Preah Sihanouk": ["sihanouk", "sihanoukville", "preah sihanouk", "ព្រះសីហនុ", "កំពង់សោម", "kompong som", "sihanoukvile"],
     "Battambang": ["battambang", "បាត់ដំបង", "ក្រុងបាត់ដំបង"],
@@ -210,17 +215,23 @@ def _parse_salary_from_text(text: str) -> Tuple[Optional[float], Optional[float]
 
 
 def _parse_openings_from_text(text: str) -> int:
+    khmer_digits = str.maketrans("០១២៣៤៥៦៧៨៩", "0123456789")
+    norm_text = (text or "").translate(khmer_digits)
     patterns = [
-        r"(\d+)\s+(?:vacancy|vacancies|opening[s]?|position[s]?|slot[s]?)",
-        r"hiring\s+(\d+)",
-        r"\((\d+)\s+(?:vacancy|vacancies|position[s]?)\)",
-        r"need[s]?\s+(\d+)",
+        r"(\d+)\s*(?:vacancy|vacancies|opening[s]?|position[s]?|slot[s]?|post[s]?|pax|pac)\b",
+        r"(\d+)\s*នាក់",
+        r"\bx\s*0?(\d+)\s*(?:pax|pac|positions?|posts?)?\b",
+        r"hiring\s+(\d+)\b",
+        r"\(\s*(\d+)\s*(?:vacancy|vacancies|position[s]?|pax|pac|post[s]?)\s*\)",
+        r"need[s]?\s+(\d+)\b",
     ]
     for pat in patterns:
-        m = re.search(pat, text or "", re.IGNORECASE)
+        m = re.search(pat, norm_text, re.IGNORECASE)
         if m:
             try:
-                return max(1, int(m.group(1)))
+                val = int(m.group(1))
+                if 1 <= val <= 500:
+                    return val
             except ValueError:
                 pass
     return 1
@@ -358,7 +369,7 @@ def extract_raw_deadline_hint(text: str) -> Optional[str]:
 
 
 _LOC_LABEL_PREFIX_RE = re.compile(
-    r"^(?:📍|\s|location|work\s*location|address|place|province|ទីតាំង|អាសយដ្ឋាន)+[:\-–]?\s*",
+    r"^(?:📍|\s|location|work\s*location|office|address|place|province|ទីតាំង|អាសយដ្ឋាន)+[:៖\-–]?\s*",
     re.IGNORECASE,
 )
 
@@ -368,8 +379,9 @@ def extract_location_hint(text: str) -> Optional[str]:
     Extract a clean location string from explicit location/address lines.
     Handles multi-line emoji headers like:
         📍
-        Location:
-        Phnom Penh
+        Office:
+        #Morgan
+        Tower No.388, Sangkat Tonle Bassac, Khan Chamkarmon
     Returns `None` if only bare labels/emojis exist (unknown stays empty).
     """
     lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
@@ -377,21 +389,27 @@ def extract_location_hint(text: str) -> Optional[str]:
         low = line.lower()
         is_loc_marker = (
             "📍" in line
-            or any(k in low for k in ("location:", "work location:", "address:", "ទីតាំង", "អាសយដ្ឋាន"))
+            or any(k in low for k in ("location:", "work location:", "address:", "office:", "ទីតាំង", "អាសយដ្ឋាន"))
         )
         if not is_loc_marker:
             continue
         cleaned = _LOC_LABEL_PREFIX_RE.sub("", line).strip(" :-–•\t")
         if cleaned and re.search(r"[A-Za-z\u1780-\u17ff]", cleaned):
             return cleaned
-        # Label-only line (e.g. "📍" or "Location:"): check the next 1-2 lines for the place value
-        for lookahead in lines[idx + 1 : idx + 3]:
+        # Label-only line (e.g. "📍" or "Office:"): gather up to 2 address lines right below
+        addr_parts: List[str] = []
+        for lookahead in lines[idx + 1 : idx + 5]:
             la_cleaned = _LOC_LABEL_PREFIX_RE.sub("", lookahead).strip(" :-–•\t")
-            if la_cleaned and re.search(r"[A-Za-z\u1780-\u17ff]", la_cleaned):
-                # Stop if lookahead is another field header like "Salary: ..."
-                if re.match(r"^(?:salary|deadline|requirements?|apply|company|position|ប្រាក់ខែ|ផុតកំណត់)\s*[:\-–]", la_cleaned, re.IGNORECASE):
+            if not la_cleaned:
+                continue
+            if re.match(r"^(?:salary|deadline|requirements?|apply|company|position|tel|phone|email|telegram|more\s+detail|ប្រាក់ខែ|ផុតកំណត់)\s*[:៖\-–]?", la_cleaned, re.IGNORECASE):
+                break
+            if re.search(r"[A-Za-z\u1780-\u17ff]", la_cleaned):
+                addr_parts.append(la_cleaned)
+                if len(" ".join(addr_parts)) >= 25 or len(addr_parts) >= 2:
                     break
-                return la_cleaned
+        if addr_parts:
+            return " ".join(addr_parts)
     return None
 
 

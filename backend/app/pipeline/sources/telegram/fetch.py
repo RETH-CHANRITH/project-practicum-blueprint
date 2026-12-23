@@ -59,8 +59,27 @@ _DOC_LINK_RE = re.compile(
 )
 
 
+_AVATAR_OR_NON_POSTER_CLASS_RE = re.compile(
+    r"tgme_widget_message_(?:user_photo|author|forwarded_from|link_preview|service)|emoji",
+    re.IGNORECASE,
+)
+
+
+def _is_inside_non_poster_container(el) -> bool:
+    cur = el
+    while cur is not None:
+        classes = cur.get("class") if hasattr(cur, "get") else None
+        if classes:
+            joined = " ".join(classes) if isinstance(classes, (list, tuple)) else str(classes)
+            if _AVATAR_OR_NON_POSTER_CLASS_RE.search(joined):
+                return True
+        cur = getattr(cur, "parent", None)
+    return False
+
+
 def _extract_poster_image_urls(wrap) -> list[str]:
-    """Extract all unique public Telegram poster image URLs from a message wrap (max 3)."""
+    """Extract all unique public Telegram poster image URLs from a message wrap (max 3).
+    Strictly ignores channel profile avatars, emojis, and link-preview thumbnails."""
     urls: list[str] = []
 
     def _push(u: str) -> None:
@@ -69,20 +88,25 @@ def _extract_poster_image_urls(wrap) -> list[str]:
             urls.append(clean)
 
     for photo_wrap in wrap.find_all(class_=re.compile(r"tgme_widget_message_photo_wrap")):
+        if _is_inside_non_poster_container(photo_wrap):
+            continue
         style = photo_wrap.get("style") or ""
         m = _BG_IMAGE_URL_RE.search(style)
         if m:
             _push(m.group(1))
     if not urls:
         for el in wrap.find_all(class_=_IMAGE_WRAP_RE):
+            if _is_inside_non_poster_container(el):
+                continue
             style = el.get("style") or ""
             m = _BG_IMAGE_URL_RE.search(style)
             if m:
                 _push(m.group(1))
     if not urls:
         for img in wrap.find_all("img"):
+            if _is_inside_non_poster_container(img):
+                continue
             src = (img.get("src") or "").strip()
-            # Skip tiny Telegram emoji/avatar icons
             if "emoji" in src.lower():
                 continue
             _push(src)
@@ -193,7 +217,7 @@ def fetch(
             raw_text = text_el.get_text(separator="\n", strip=True) if text_el else ""
             poster_image_urls = _extract_poster_image_urls(wrap)
             poster_image_url = poster_image_urls[0] if poster_image_urls else None
-            has_image = bool(poster_image_url or wrap.find(class_=_IMAGE_WRAP_RE) or wrap.find("img"))
+            has_image = bool(poster_image_url or wrap.find(class_=_IMAGE_WRAP_RE))
             documents_meta, document_urls = _extract_document_metadata(wrap, raw_text)
 
             if not raw_text or len(raw_text.strip()) < 15:

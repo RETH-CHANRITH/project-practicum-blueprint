@@ -43,10 +43,10 @@ from app.pipeline.tools.text_rules import (
 
 # Leading decorative emojis/bullets/guillemets/zero-width spaces stripped before matching
 _LEADING_DECOR_RE = re.compile(
-    r"^[\s\u200b\ufeff\u2600-\u27BF\U0001F300-\U0001FAFF•▪▫●○◆◇▶►➤✓✔✅📌📍📩📧📞☎💼📣🚀🤩🎓⚙️🔥⭐✨«»\-–—:|]+"
+    r"^[\s\u200b\ufeff\u2600-\u27BF\U0001F300-\U0001FAFF•▪▫●○◆◇▶►➤✓✔✅📌📍📩📧📞☎💼📣🚀🤩🎓⚙️🔥⭐✨«»<>«»\-–—:|]+"
 )
 _TRAILING_DECOR_RE = re.compile(
-    r"[\s\u200b\ufeff\u2600-\u27BF\U0001F300-\U0001FAFF•▪▫●○◆◇✓✔✅📌📍📣🚀🤩🎓⚙️🔥⭐✨«»!:\-–—|]+$"
+    r"[\s\u200b\ufeff\u2600-\u27BF\U0001F300-\U0001FAFF•▪▫●○◆◇✓✔✅📌📍📣🚀🤩🎓⚙️🔥⭐✨«»<>!:\-–—|]+$"
 )
 
 _POSITION_LINE_RE = re.compile(
@@ -97,15 +97,60 @@ _INVALID_LOCATION_RE = re.compile(
     re.IGNORECASE,
 )
 _KHMER_GENERIC_COMPANY_HIRING_RE = re.compile(
-    r"^([A-Za-z0-9\u1780-\u17ff][A-Za-z0-9\u1780-\u17ff&.,'’()/\-\s«»]{1,75}?)\s*"
-    r"(?:កំពុងជ្រើសរើសបុគ្គលិក|ត្រូវការ(?:ជ្រើសរើស)?បុគ្គលិក)"
-    r"(?:ថ្មី|បន្ទាន់|បន្ថែម|ជាច្រើននាក់)?(?:ផ្នែក|លើមុខតំណែងដូចខាងក្រោម)?\s*[:៖!.\s]*$",
+    r"^([A-Za-z0-9\u1780-\u17ff][A-Za-z0-9\u1780-\u17ff&.,'’()/\-\s«»]{1,85}?)\s*"
+    r"(?:កំពុងជ្រើសរើសបុគ្គលិក|ត្រូវការ(?:ជ្រើសរើស|រើស)?បុគ្គលិក)"
+    r"(?:\s*(?:ថ្មី|ជាបន្ទាន់|បន្ទាន់|បន្ថែម|ជាច្រើននាក់))*(?:\s*(?:ផ្នែក|លើមុខតំណែងដូចខាងក្រោម))?\s*[:៖!.\s]*$",
     re.IGNORECASE,
 )
 _GROW_CAREER_BANNER_RE = re.compile(
     r"^(?:grow\s+your\s+career\s+with|build\s+your\s+career\s+at|join\s+our\s+team\s+at)\s+(.+?)[!.\s]*$",
     re.IGNORECASE,
 )
+_EN_COMPANY_HIRING_HEADER_RE = re.compile(
+    r"^([A-Za-z0-9][A-Za-z0-9&.,'’()/\-\s]{1,90}?)\s+is\s+"
+    r"(?:currently\s+|urgent(?:ly)?\s+|now\s+|actively\s+)?"
+    r"(?:hiring|recruiting|seeking|looking\s+for)"
+    r"(?:\s+(?:for|the))?"
+    r"(?:\s+(?:various|following|below|qualified|experienced|talented|passionate|dedicated|motivated)\s+)*"
+    r"(?:\s*(?:positions?|vacancies|roles?|staff|candidates?|talents?|professionals?))?"
+    r"(?:\s+(?:for|as\s+below|below))?"
+    r"\s*[:៖!.\s]*$",
+    re.IGNORECASE,
+)
+_SPLIT_IS_HIRING_RE = re.compile(
+    r"^is\s+(?:currently\s+|urgent(?:ly)?\s+|now\s+|actively\s+)?"
+    r"(?:hiring|recruiting|seeking|looking\s+for)"
+    r"(?:\s+(?:for|the))?"
+    r"(?:\s+(?:various|following|below|qualified|experienced|talented|passionate|dedicated|motivated)\s+)*"
+    r"(?:\s*(?:positions?|vacancies|roles?|staff|candidates?|talents?|professionals?))?"
+    r"(?:\s+(?:for|as\s+below|below))?"
+    r"\s*[:៖!.\s]*$",
+    re.IGNORECASE,
+)
+_JOB_OPP_FROM_COMPANY_RE = re.compile(
+    r"^job\s+opportunit(?:y|ies)\s+(?:from|at|with)\s*[:៖\-–]?\s*(.*)$",
+    re.IGNORECASE,
+)
+_WE_HIRING_HEADER_RE = re.compile(
+    r"^we(?:'re|’re|\s+are)\s+(?:currently\s+|urgent(?:ly)?\s+|now\s+|actively\s+)?"
+    r"(?:hiring|recruiting|seeking|looking\s+for)\b.*?"
+    r"(?:positions?|vacancies|roles?|staff|candidates?|talents?|professionals?|below)\s*(?:for)?\s*[:៖!.\s]*$",
+    re.IGNORECASE,
+)
+_NUMBERED_ROLE_RE = re.compile(r"^(?:[0-9]{1,2}|[១-៩]{1,2})[.)]\s*(.*)$")
+_GUILLEMET_ROLE_RE = re.compile(r"^(?:[»«>]{1,2})\s*(.+?)\s*(?:[«»<]{1,2})?$")
+_ROLE_TRAILING_META_RE = re.compile(
+    r"(?:\s*[–—\-]\s*\d+\s*(?:positions?|posts?|pax|pac|vacancies|openings?)(?:\s*\([^)]*\))?|"
+    r"\s*[\(\[]\s*(?:\d+\s*(?:pax|pac|positions?|posts?|vacancies|openings?|staff)|urgent|phnom\s+penh(?:\s*&\s*provinces?)?|siem\s+reap|battambang|kandal|all\s+provinces?)\s*[\)\]]|"
+    r"\s*,\s*\d+\s*k\s*(?:up|\+)?|"
+    r"\s*\$\s*\d[\d,]*(?:\s*[-–—~]\s*\$?\s*\d[\d,]*)?)+$",
+    re.IGNORECASE,
+)
+_APPLY_SECTION_STOP_RE = re.compile(
+    r"^(?:apply\s+now|how\s+to\s+apply|contact(?:\s+us)?|tel|phone|email|telegram|address|location|more\s+detail)\b",
+    re.IGNORECASE,
+)
+_STOPWORD_ROLES = {"for", "a", "an", "to", "us", "the", "of", "in", "at", "and", "or", "with"}
 _OFFICIAL_CHANNEL_COMPANIES = {
     "@ababankcareer": "ABA Bank",
     "@lolccareers": "LOLC Cambodia",
@@ -173,7 +218,8 @@ _GENERIC_TEASER_TITLE_RE = re.compile(
     r"apply(?:\s+(?:now|via|by|at|through|here|online|email|telegram|link|form|direct(?:ly)?)\b.*|\s*[:៖\-–].*|\s*[!.:]*$)|"
     r"how\s+to\s+apply[:!]?|"
     r"(?:full[- ]?time|part[- ]?time|contract|freelance)\s*,.*|"
-    r"(?:open|available|current)\s+(?:positions?|vacancies|openings|roles)(?:\s*[:៖\-–].*|\s*$)|"
+    r"(?:open|available|current|below|following|various)\s+(?:positions?|vacancies|openings|roles)(?:\s*[:៖\-–].*|\s*$)|"
+    r"professionals?\s+for\b.*|"
     r"vacancies(?:\s*[:៖\-–].*|\s*$)|"
     r"(?:send|submit)\s+(?:your\s+)?(?:cv|resume).*|"
     r"telegram\s*[:៖\-–]?.*|email\s*[:៖\-–]?.*|tel\s*[:៖\-–]?.*|phone\s*[:៖\-–]?.*|"
@@ -285,6 +331,84 @@ def _strip_decor(line: str) -> str:
     return _TRAILING_DECOR_RE.sub("", cleaned).strip()
 
 
+def _clean_role_candidate(raw_role: str) -> str:
+    val = _strip_decor(raw_role)
+    val = _ROLE_TRAILING_META_RE.sub("", val).strip(" ,;-–—«»")
+    return val
+
+
+def _extract_roles_after_header(
+    lines: List[str],
+    clean_lines: List[str],
+    start_idx: int,
+) -> Optional[str]:
+    """
+    Collect concrete position titles listed below an English/Khmer hiring header
+    such as `<Company> is urgently looking for:` or `Job Opportunity from <Company>`:
+      - Guillemet lines (`» Head of Finance «`, `» Architect $400 - $600 «`)
+      - Numbered lists (`1. Lab Technician / Senior`, `2. Sales Executive / Senior (2 Pax)`)
+        including Telegram split-line numbering (`1.` on one line, role title on next line).
+    """
+    roles: List[str] = []
+    limit = min(len(lines), start_idx + 28)
+    j = start_idx + 1
+    while j < limit:
+        raw_ln = lines[j].strip()
+        cln_ln = clean_lines[j]
+        if not raw_ln:
+            j += 1
+            continue
+        if cln_ln and _APPLY_SECTION_STOP_RE.match(cln_ln):
+            break
+
+        # 1. Guillemet-wrapped role line ("» Head of Finance «")
+        m_g = _GUILLEMET_ROLE_RE.match(raw_ln)
+        if m_g and ("»" in raw_ln or "«" in raw_ln):
+            cand = _clean_role_candidate(m_g.group(1))
+            if (
+                3 <= len(cand) <= 85
+                and len(cand.split()) <= 10
+                and cand.lower() not in _STOPWORD_ROLES
+                and not _GENERIC_TEASER_TITLE_RE.match(cand)
+                and not _KHMER_NON_TITLE_PREFIX_RE.match(cand)
+            ):
+                if cand not in roles:
+                    roles.append(cand)
+            j += 1
+            continue
+
+        # 2. Numbered role item ("1. Lab Technician / Senior" OR standalone "1." + next line)
+        m_num = _NUMBERED_ROLE_RE.match(cln_ln)
+        if m_num:
+            role_txt = m_num.group(1).strip()
+            if not role_txt and j + 1 < limit:
+                role_txt = clean_lines[j + 1]
+                j += 1
+            cand = _clean_role_candidate(role_txt)
+            if (
+                3 <= len(cand) <= 85
+                and len(cand.split()) <= 10
+                and cand.lower() not in _STOPWORD_ROLES
+                and not _GENERIC_TEASER_TITLE_RE.match(cand)
+                and not _KHMER_NON_TITLE_PREFIX_RE.match(cand)
+            ):
+                if cand not in roles:
+                    roles.append(cand)
+            j += 1
+            continue
+
+        j += 1
+
+    if not roles:
+        return None
+    if len(roles) == 1:
+        return roles[0]
+    if len(roles) == 2:
+        combined = f"{roles[0]} & {roles[1]}"
+        return combined if len(combined) <= 88 else f"{roles[0]} & 1 Other Position"
+    return f"{roles[0]} & {len(roles) - 1} Other Positions"
+
+
 def _clean_location_candidate(raw_loc: Optional[str]) -> Optional[str]:
     val = _strip_decor(raw_loc or "")
     val = _LOCATION_LABEL_PREFIX_RE.sub("", val).strip()
@@ -364,6 +488,13 @@ def _merge_vision_extraction(
         raise NotAJob(reason[:120])
 
     v_title = (str(vision.get("title") or "").strip()) or None
+    if v_title and len(v_title) > 95 and v_title.count(",") >= 3:
+        parts = [p.strip() for p in v_title.split(",") if p.strip()]
+        if len(parts) >= 4:
+            all_roles_line = f"Open Positions: {v_title}"
+            if all_roles_line.lower() not in description.lower():
+                description = f"{description.strip()}\n\n{all_roles_line}".strip()
+            v_title = f"{parts[0]} & {len(parts) - 1} Other Positions"
     v_company = (str(vision.get("company") or "").strip()) or None
     v_location = (str(vision.get("location") or "").strip()) or None
     v_salary = (str(vision.get("salary") or "").strip()) or None
@@ -491,7 +622,10 @@ def parse(raw: RawScrapedJob) -> ParsedPost:
                 and not location
                 and nxt
                 and len(nxt) <= 90
-                and nxt.lower() not in ("location", "place", "work location", "ទីតាំង", "ទីតាំងការងារ")
+                and nxt.lower() not in (
+                    "location", "place", "work location", "office", "address",
+                    "workplace", "work place", "ទីតាំង", "ទីតាំងការងារ", "អាសយដ្ឋាន",
+                )
             ):
                 location = _clean_location_candidate(nxt)
             continue
@@ -534,6 +668,43 @@ def parse(raw: RawScrapedJob) -> ParsedPost:
         if m_grow:
             if not company:
                 company = _strip_decor(m_grow.group(1))
+            continue
+        m_en_hdr = _EN_COMPANY_HIRING_HEADER_RE.match(cln)
+        if m_en_hdr:
+            if not company:
+                company = _strip_decor(m_en_hdr.group(1))
+            if not title:
+                extracted_roles = _extract_roles_after_header(lines, clean_lines, idx)
+                if extracted_roles:
+                    title = extracted_roles
+            continue
+        if _SPLIT_IS_HIRING_RE.match(cln):
+            if not company and idx > 0:
+                prev_comp = next((c for c in reversed(clean_lines[:idx]) if c), "")
+                if prev_comp and 2 <= len(prev_comp) <= 90 and not _GENERIC_TEASER_TITLE_RE.match(prev_comp):
+                    company = prev_comp
+            if not title:
+                extracted_roles = _extract_roles_after_header(lines, clean_lines, idx)
+                if extracted_roles:
+                    title = extracted_roles
+            continue
+        m_job_from = _JOB_OPP_FROM_COMPANY_RE.match(cln)
+        if m_job_from:
+            cand_c = _strip_decor(m_job_from.group(1))
+            if not cand_c and idx + 1 < len(clean_lines):
+                cand_c = clean_lines[idx + 1]
+            if not company and cand_c and 2 <= len(cand_c) <= 90:
+                company = cand_c
+            if not title:
+                extracted_roles = _extract_roles_after_header(lines, clean_lines, idx)
+                if extracted_roles:
+                    title = extracted_roles
+            continue
+        if _WE_HIRING_HEADER_RE.match(cln):
+            if not title:
+                extracted_roles = _extract_roles_after_header(lines, clean_lines, idx)
+                if extracted_roles:
+                    title = extracted_roles
             continue
         if not title:
             m_pos = _POSITION_LINE_RE.match(cln)
@@ -579,8 +750,12 @@ def parse(raw: RawScrapedJob) -> ParsedPost:
             if not company:
                 company = _strip_decor(m_kh_gen.group(1))
             generic_khmer_headline_seen = True
-            # If the banner explicitly ends with colon (`៖` / `:`), the very next clean line
-            # often names the specific role (e.g. "» Sport Instructor (Part Time)«" or "១. ប្រធានផ្នែកលក់").
+            # Check for guillemet/numbered roles or colon-followed role directly below the Khmer banner
+            if not title:
+                extracted_kh = _extract_roles_after_header(lines, clean_lines, idx)
+                if extracted_kh:
+                    title = extracted_kh
+                    generic_khmer_headline_seen = False
             if not title and (raw_ln.rstrip().endswith("៖") or raw_ln.rstrip().endswith(":")):
                 nxt = next((c for c in clean_lines[idx + 1 : idx + 3] if c), "")
                 nxt_norm = re.sub(r"^(?:[១-៩0-9]+[.)]\s*)", "", nxt).strip()
@@ -602,6 +777,8 @@ def parse(raw: RawScrapedJob) -> ParsedPost:
         for cln in clean_lines[:10]:
             if not cln:
                 continue
+            if _EN_COMPANY_HIRING_HEADER_RE.match(cln) or _SPLIT_IS_HIRING_RE.match(cln) or _JOB_OPP_FROM_COMPANY_RE.match(cln) or _WE_HIRING_HEADER_RE.match(cln):
+                continue
             m_hire = _COMPANY_HIRING_ROLE_RE.match(cln) or _COMPANY_URGENTLY_SEEKS_RE.match(cln)
             if m_hire:
                 cand_comp = _strip_decor(m_hire.group(1))
@@ -621,6 +798,7 @@ def parse(raw: RawScrapedJob) -> ParsedPost:
                     not title
                     and 3 <= len(cand_role) <= 85
                     and len(cand_role.split()) <= 10
+                    and cand_role.lower() not in _STOPWORD_ROLES
                     and not _GENERIC_TEASER_TITLE_RE.match(cand_role)
                 ):
                     title = cand_role
@@ -634,6 +812,7 @@ def parse(raw: RawScrapedJob) -> ParsedPost:
                     if (
                         3 <= len(cand_role) <= 85
                         and len(cand_role.split()) <= 10
+                        and cand_role.lower() not in _STOPWORD_ROLES
                         and not _GENERIC_TEASER_TITLE_RE.match(cand_role)
                     ):
                         title = cand_role
@@ -654,8 +833,16 @@ def parse(raw: RawScrapedJob) -> ParsedPost:
                 continue
             if _COMPANY_LINE_RE.match(cln) or _LOCATION_LINE_RE.match(cln) or "http://" in cln.lower() or "https://" in cln.lower():
                 continue
-            if _KHMER_GENERIC_COMPANY_HIRING_RE.match(cln) or _KHMER_INTERN_COMPANY_RE.match(cln):
-                generic_khmer_headline_seen = True
+            if (
+                _KHMER_GENERIC_COMPANY_HIRING_RE.match(cln)
+                or _KHMER_INTERN_COMPANY_RE.match(cln)
+                or _EN_COMPANY_HIRING_HEADER_RE.match(cln)
+                or _SPLIT_IS_HIRING_RE.match(cln)
+                or _JOB_OPP_FROM_COMPANY_RE.match(cln)
+                or _WE_HIRING_HEADER_RE.match(cln)
+            ):
+                if _KHMER_GENERIC_COMPANY_HIRING_RE.match(cln) or _KHMER_INTERN_COMPANY_RE.match(cln):
+                    generic_khmer_headline_seen = True
                 continue
             alnum_len = len(re.sub(r"[\W_]+", "", cln))
             word_count = len(cln.split())

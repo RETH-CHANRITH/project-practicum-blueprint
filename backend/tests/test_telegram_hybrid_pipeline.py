@@ -1334,6 +1334,131 @@ def test_smart_vision_routing_prefers_personal_gemini_over_shared_free_and_cache
         tv.reset_gemini_vision_cooldowns()
 
 
+def test_camhr_english_colon_headers_numbered_roles_guillemets_and_khmer_urgent_headers():
+    # 1. CamMed Medical Laboratory (#25954): English colon header + numbered multi-position list
+    cammed = """📣 CamMed Medical Laboratory is urgently looking for:
+1. Lab Technician / Senior
+- Bachelor’s degree in Medical Laboratory Science, Pharmacy, Health Science or an equivalent qualification.
+- Minimum 1 years of experience in a medical laboratory.
+2. Sales Executive / Senior ( 2 Pax) «
+- Bachelor’s degree in Business Administration, Marketing, Sales, Medical Science, or a related field.
+- At least 1–2 years of experience in sales.
+👉 Apply Now :
+☎️ Tel: 099263626
+Telegram: https://t.me/Thona_CAMMED
+📩 Email : Admin@cammedlab.com
+📬 Address: #150, St.271, Sangkat Boeng Salang, Khan Toul Kork, Phnom Penh.
+==> More detail: https://www.camhr.com/a/company?employerId=10068896"""
+    raw1 = _make_raw(cammed, source_name="@camhrjobs", ext_id="25954")
+    with patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=False):
+        p1 = tg_parse(raw1)
+    v1 = normalize(p1, raw1)
+    assert validate_job_values(v1) is v1
+    assert v1["company"] == "CamMed Medical Laboratory"
+    assert v1["title"] == "Lab Technician / Senior & Sales Executive / Senior"
+    assert v1["location"] == "Phnom Penh"
+    assert v1["apply_email"] == "Admin@cammedlab.com"
+    assert v1["apply_phone"] == "099263626"
+    assert v1["openings"] == 2  # Parsed from "( 2 Pax)"!
+
+    # 1b. Fetcher MUST NEVER treat channel avatar `tgme_widget_message_user_photo` as a poster image
+    avatar_only_html = """
+    <div class="tgme_widget_message_wrap">
+      <div class="tgme_widget_message" data-post="Chanelnha/8168">
+        <div class="tgme_widget_message_user">
+          <a href="https://t.me/Chanelnha"><i class="tgme_widget_message_user_photo"><img src="https://cdn5.telesco.pe/file/channel_avatar.jpg"></i></a>
+        </div>
+        <div class="tgme_widget_message_text">ដំណឹងជ្រើសរើសបុគ្គលិក</div>
+      </div>
+    </div>
+    """
+    avatar_rows = list(
+        tg_fetch(channels=["Chanelnha"], http_client=_FakeHttpClient(avatar_only_html), max_posts_per_channel=5)
+    )
+    assert len(avatar_rows) == 1
+    assert avatar_rows[0].raw_payload.get("image_url") is None
+    assert avatar_rows[0].raw_payload.get("has_image") is None
+
+    # 1c. Multi-line "📍\nOffice:\n#Morgan\nTower No.388, Khan Chamkarmon" resolves to Phnom Penh (never "Office")
+    starbucks = (
+        "📣\nStarbucks Cambodia is Hiring!\n"
+        "Position: Assistant Project Manager (Project & Construction Management)\n"
+        "Requirements: 6-8 years experience, Bachelor's degree, Full-time.\n"
+        "Email: toemdavin@coffee-concepts.com.kh\n"
+        "📍\nOffice:\n#Morgan\nTower No.388, Sopheakmongkul Street, Sangkat Tonle Bassac, Khan Chamkarmon"
+    )
+    raw_sb = _make_raw(starbucks, source_name="@camhrjobs", ext_id="25952")
+    with patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=False):
+        p_sb = tg_parse(raw_sb)
+    v_sb = normalize(p_sb, raw_sb)
+    assert validate_job_values(v_sb) is v_sb
+    assert v_sb["location"] == "Phnom Penh"
+
+    # 2. Guillemet-wrapped role with inline salary ("Atelier Design & Build is urgently hiring!\n» Architect $400 - $600 «")
+    atelier = (
+        "📣 Atelier Design & Build is urgently hiring!\n"
+        "» Architect $400 - $600 «\n"
+        "Requirements: Bachelor degree in Architecture, 2+ years experience, Full-time.\n"
+        "Location: Phnom Penh\n"
+        "Email: hr@atelierdesign.com"
+    )
+    raw2 = _make_raw(atelier, source_name="@camhrjobs", ext_id="25945")
+    with patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=False):
+        p2 = tg_parse(raw2)
+    v2 = normalize(p2, raw2)
+    assert validate_job_values(v2) is v2
+    assert v2["company"] == "Atelier Design & Build"
+    assert v2["title"] == "Architect"
+    assert v2["salary_min"] == 400.0 and v2["salary_max"] == 600.0
+
+    # 3. Split-line company + "is urgent hiring for various positions as below:" + numbered roles
+    botica = (
+        "📣\nBotica (Cambodia) Co., Ltd\nis urgent hiring for various positions as below:\n"
+        "1. Pharmacist\n2. Medical Representative\n3. Sales Supervisor\n"
+        "Requirements: Bachelor degree, strong communication skills.\n"
+        "Location: Phnom Penh\nEmail: hr@botica.com.kh"
+    )
+    raw3 = _make_raw(botica, source_name="@camhrjobs", ext_id="25953")
+    with patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=False):
+        p3 = tg_parse(raw3)
+    v3 = normalize(p3, raw3)
+    assert validate_job_values(v3) is v3
+    assert v3["company"] == "Botica (Cambodia) Co., Ltd"
+    assert v3["title"] == "Pharmacist & 2 Other Positions"
+
+    # 4. Khmer urgent hiring header ("ត្រូវការរើសបុគ្គលិកបន្ទាន់ ៖") + guillemet role
+    borey = (
+        "📣 Borey Chhveang Elite ត្រូវការរើសបុគ្គលិកបន្ទាន់ ៖\n"
+        "» Sales Consultant «\n"
+        "លក្ខខណ្ឌ: បរិញ្ញាបត្រ និងបទពិសោធន៍ ១ ឆ្នាំ ពេញម៉ោង\n"
+        "ទីតាំង: ខេត្តកណ្ដាល\nTel: 012 888 777"
+    )
+    raw4 = _make_raw(borey, source_name="@camhrjobs", ext_id="25940")
+    with patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=False):
+        p4 = tg_parse(raw4)
+    v4 = normalize(p4, raw4)
+    assert validate_job_values(v4) is v4
+    assert v4["company"] == "Borey Chhveang Elite"
+    assert v4["title"] == "Sales Consultant"
+    assert v4["location"] == "Kandal"
+
+    # 5. "We are looking for talented professionals for:" + guillemet/>> role
+    we_hdr = (
+        "📣 We are looking for talented professionals for:\n"
+        "» Senior Accountant ( 1 Pax) «\n"
+        "Requirements: Bachelor degree in Accounting, 3 years experience, Full-time.\n"
+        "Location: Phnom Penh\nEmail: hr@example.com"
+    )
+    raw5 = _make_raw(we_hdr, source_name="@camhrjobs", ext_id="25939")
+    with patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=False):
+        p5 = tg_parse(raw5)
+    v5 = normalize(p5, raw5)
+    assert validate_job_values(v5) is v5
+    assert v5["title"] == "Senior Accountant"
+
+
+
+
 
 
 
