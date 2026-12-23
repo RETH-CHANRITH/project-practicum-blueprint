@@ -408,10 +408,7 @@ export function renderScrapeFeedView(container, jobs = [], filterInput = {}, han
     ? `${toLocalDateKey(latestItem.dt) === todayKey ? "Today" : formatShortCalendarDate(toLocalDateKey(latestItem.dt))} · ${formatClockTime(latestItem.dt)}`
     : "No scrapes yet";
 
-  // Preserve search focus & caret across live re-renders
-  const prevSearchEl = container.querySelector("#sf-search-input");
-  const hadSearchFocus = prevSearchEl && document.activeElement === prevSearchEl;
-  const prevCaret = hadSearchFocus ? prevSearchEl.selectionStart : null;
+  // Preserve scroll/state cleanly across live re-renders
 
   container.innerHTML = `
     <article class="card sf-shell">
@@ -493,15 +490,10 @@ export function renderScrapeFeedView(container, jobs = [], filterInput = {}, han
           ${sourcePillsHtml}
         </div>
 
-        <div class="sf-search-bar-row">
-          <div class="sf-search-box">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-            <input type="text" id="sf-search-input" value="${escapeHtml(filter.search)}" placeholder="Filter scraped feed by role, company, location, or skill…" autocomplete="off" />
-            ${filter.search ? `<button type="button" id="sf-search-clear" class="sf-search-clear" aria-label="Clear search">×</button>` : ""}
-          </div>
+        <div class="sf-search-bar-row" style="justify-content:flex-end;">
           <div class="sf-match-summary">
             Showing <strong>${visibleItems.length}</strong> of <strong>${totalMatched}</strong> matching jobs
-            ${filter.source || filter.exactDate || filter.dateRange !== "all" || filter.search ? `<button type="button" id="sf-reset-all-btn" class="raw-bulk-ghost-btn" style="margin-left:8px;">Reset filters</button>` : ""}
+            ${filter.source || filter.exactDate || filter.dateRange !== "all" ? `<button type="button" id="sf-reset-all-btn" class="raw-bulk-ghost-btn" style="margin-left:8px;">Reset filters</button>` : ""}
           </div>
         </div>
       </div>
@@ -526,16 +518,6 @@ export function renderScrapeFeedView(container, jobs = [], filterInput = {}, han
       }
     </article>
   `;
-
-  if (hadSearchFocus) {
-    const newSearchEl = container.querySelector("#sf-search-input");
-    if (newSearchEl) {
-      newSearchEl.focus();
-      if (prevCaret !== null) {
-        newSearchEl.setSelectionRange(prevCaret, prevCaret);
-      }
-    }
-  }
 
   // Bind interactions
   const update = (patch, animate = true) =>
@@ -576,16 +558,6 @@ export function renderScrapeFeedView(container, jobs = [], filterInput = {}, han
     });
   });
 
-  const searchInput = container.querySelector("#sf-search-input");
-  if (searchInput) {
-    searchInput.addEventListener("input", () => {
-      update({ search: searchInput.value, limit: 60 }, false);
-    });
-  }
-  const searchClear = container.querySelector("#sf-search-clear");
-  if (searchClear) {
-    searchClear.addEventListener("click", () => update({ search: "", limit: 60 }));
-  }
   const resetAllBtn = container.querySelector("#sf-reset-all-btn");
   if (resetAllBtn) {
     resetAllBtn.addEventListener("click", () =>
