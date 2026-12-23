@@ -13,6 +13,7 @@ import '../../profile/providers/apply_history_provider.dart';
 import '../../profile/providers/preferences_provider.dart';
 import '../../profile/screens/profile_screen.dart';
 import '../../search/screens/search_screen.dart';
+import '../../../shared/widgets/season_atmosphere_overlay.dart';
 import '../widgets/animated_nav_bar_shell.dart';
 import '../widgets/keep_alive_tab.dart';
 import '../widgets/nav_bar_visibility_scope.dart';
@@ -252,6 +253,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
         body: Stack(
           fit: StackFit.expand,
           children: [
+            const SeasonAtmosphereBackdrop(),
             NotificationListener<ScrollNotification>(
               onNotification: _handleScrollNotification,
               child: PageView(

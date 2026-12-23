@@ -17,9 +17,9 @@ Update this section whenever you work on a phase. Your advisor reads it to follo
 
 | | |
 |---|---|
-| Now working on | Phase 7 — QA, Bug Fixes & Post-Advisor Backend Upgrades complete (commit `e9d8701` live on `https://jobmatchcambodia.app`): integrated **Monid LinkedIn Cambodia** (`crawl4ai /linkedin/jobs` with advisor village/AI-gig spam filters & 4h cooldown), upgraded **Telegram 4-Stage Pipeline** across **10 individual official Cambodian channels** (including `@ababankcareer` & `@camhrjobs`, rendered separately in Admin UI) with **Hybrid Vision poster OCR**, honest `NULL` optional fields, and strict Scholarship/Exchange/Fellowship/Workshop rejection; replaced legacy Jev/`qwen3-8b` with **Groq `qwen/qwen3.8-27b`** (Primary) + **`gemini-3-flash-preview`** (Backup) while preserving **Local Bilingual Rules** & **MiniLM/BGE-M3** Matching Engine; added exact bullet-point rejection diagnostics & `VARCHAR` overflow safety (`317/317` backend pytest & `24/24` Flutter widget tests passing; `0` Critical/Major bugs). Ready for Phase 8 — Final Report & Defense! |
+| Now working on | Phase 6–7 — Backend, ETL Pipeline & Admin Dashboard live on `https://jobmatchcambodia.app` (commit `90c853e`): **Monid LinkedIn Cambodia** (`crawl4ai /linkedin/jobs` with village/AI-gig spam filters & 4h cooldown), **10 individual official Cambodian Telegram channels** with **Hybrid Vision poster OCR** (Groq `qwen/qwen3.8-27b` primary + `gemini-3-flash-preview` backup, multi-role poster & generic-banner rescue, strict non-job/tender/scholarship rejection) + **Local Bilingual Rules** & **MiniLM/BGE-M3** Matching Engine; **Raw Queue One-by-One & Batch Retry (`EP-45`)** with structured rejection diagnostics; new **Scrape Feed** chronological timeline (`Today` / `Yesterday` / exact Date & Time + dynamic per-day source counts); **Full Responsive Admin UI** (Desktop, MacBook, Tablet, Mobile) with **dynamic Left → Right topbar source logo stream** and **60fps Light ↔ Dark transition** (`5,403+` backend pytest & `25/25` Flutter widget tests passing; `0` Critical/Major bugs). |
 | Blockers | None |
-| Last updated | 2026-12-21 |
+| Last updated | 2026-12-23 |
 
 | Phase | Planned due | Status | Submitted on |
 |---|---|---|---|

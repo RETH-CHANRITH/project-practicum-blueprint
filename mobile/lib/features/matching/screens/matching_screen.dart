@@ -6,6 +6,7 @@ import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../data/models/match_recommendation.dart';
 import '../../../shared/widgets/empty_state_view.dart';
+import '../../../shared/widgets/season_atmosphere_overlay.dart';
 import '../../../shared/widgets/job_card.dart';
 import '../../../shared/widgets/scroll_to_top_button.dart';
 import '../../../shared/widgets/staggered_entrance.dart';
@@ -109,10 +110,11 @@ class _MatchingScreenState extends State<MatchingScreen>
     final p = context.palette;
 
     if (!auth.isAuthenticated) {
+      final bg = SeasonAtmosphereOverlay.scaffoldColor(context, p.background);
       return Scaffold(
-        backgroundColor: p.background,
+        backgroundColor: bg,
         appBar: AppBar(
-          backgroundColor: p.background,
+          backgroundColor: bg,
           elevation: 0,
           centerTitle: true,
           title: Text(
@@ -134,10 +136,11 @@ class _MatchingScreenState extends State<MatchingScreen>
     final allRecs = matching.recommendations;
     final filteredRecs = _applyFilter(allRecs);
 
+    final bg = SeasonAtmosphereOverlay.scaffoldColor(context, p.background);
     return Scaffold(
-      backgroundColor: p.background,
+      backgroundColor: bg,
       appBar: AppBar(
-        backgroundColor: p.background,
+        backgroundColor: bg,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: true,

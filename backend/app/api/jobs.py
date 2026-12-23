@@ -11,6 +11,7 @@ from app.schemas.schemas import (
 )
 from app.services.dedup_manager import save_job_with_dedup
 from app.services.bilingual_search import expand_bilingual_terms
+from app.services.job_search import apply_precision_search
 from app.services.logo_resolver import resolve_company_logo_url
 from app.services.job_classifier import (
     classify_job,
@@ -78,7 +79,9 @@ def list_jobs(
     search: Optional[str] = Query(None, description="Search keyword in title, company, or description"),
     source: Optional[str] = Query(None, description="Filter by source name/portal"),
     source_id: Optional[int] = Query(None, description="Filter by master source ID"),
-    experience_level: Optional[str] = Query(None, description="Filter: entry, junior, mid, senior"),
+    experience_level: Optional[str] = Query(None, description="Filter: internship, entry, junior, mid, senior, lead, manager"),
+    job_type: Optional[str] = Query(None, description="Filter: full_time, part_time, internship, contract, freelance"),
+    work_arrangement: Optional[str] = Query(None, description="Filter: on-site, hybrid, remote"),
     job_category: Optional[str] = Query(None, description="Filter by job category (e.g. Information Technology)"),
     location: Optional[str] = Query(None, description="Filter by location (e.g. Phnom Penh)"),
     min_salary: Optional[float] = Query(None, description="Minimum expected salary"),
@@ -117,53 +120,29 @@ def list_jobs(
         else:
             query = query.filter(JobListing.source.ilike(f"%{clean_source}%"))
 
-    if search:
-        cleaned_search = search.strip()
-        expanded_terms = expand_bilingual_terms(cleaned_search)
-
-        def _word_start_ilike(column, word: str):
-            """Portable case-insensitive word-start match (PostgreSQL + SQLite).
-            Prevents short queries like 'aba'/'ABA' matching 'database' or
-            'ac'/'AC' matching 'contact'/'track'."""
-            return or_(
-                column.ilike(f"{word}%"),
-                column.ilike(f"% {word}%"),
-                column.ilike(f"%({word}%"),
-                column.ilike(f"%-{word}%"),
-                column.ilike(f"%/{word}%"),
-            )
-
-        search_clauses = []
-        for raw_term in expanded_terms:
-            is_short_ascii = raw_term.isascii() and len(raw_term) <= 3
-            if is_short_ascii:
-                search_clauses.extend([
-                    _word_start_ilike(JobListing.title, raw_term),
-                    _word_start_ilike(JobListing.company, raw_term),
-                    _word_start_ilike(JobListing.job_category, raw_term),
-                    _word_start_ilike(JobListing.job_subcategory, raw_term),
-                    _word_start_ilike(JobListing.location, raw_term),
-                    JobListing.skills.any(
-                        JobSkill.skill.has(_word_start_ilike(Skill.name, raw_term))
-                    ),
-                ])
-            else:
-                term = f"%{raw_term}%"
-                search_clauses.extend([
-                    JobListing.title.ilike(term),
-                    JobListing.company.ilike(term),
-                    JobListing.description.ilike(term),
-                    JobListing.job_category.ilike(term),
-                    JobListing.job_subcategory.ilike(term),
-                    JobListing.location.ilike(term),
-                    JobListing.skills.any(JobSkill.skill.has(Skill.name.ilike(term))),
-                ])
-        if search_clauses:
-            query = query.filter(or_(*search_clauses))
+    relevance_expr = None
+    if search and search.strip():
+        query, relevance_expr = apply_precision_search(query, search, db)
 
     if experience_level:
         exp_key = canonicalize_experience_level(experience_level.strip().lower(), fallback=experience_level.strip().lower())
-        query = query.filter(func.lower(JobListing.experience_level) == exp_key)
+        if exp_key == "internship":
+            query = query.filter(
+                or_(
+                    func.lower(JobListing.experience_level) == "internship",
+                    func.lower(JobListing.job_type) == "internship",
+                )
+            )
+        else:
+            query = query.filter(func.lower(JobListing.experience_level) == exp_key)
+
+    if job_type:
+        jt_key = normalize_job_type(job_type.strip()) or job_type.strip().lower().replace("-", "_").replace(" ", "_")
+        query = query.filter(func.lower(JobListing.job_type) == jt_key)
+
+    if work_arrangement:
+        wa_key = normalize_work_arrangement(work_arrangement.strip()) or work_arrangement.strip().lower()
+        query = query.filter(func.lower(JobListing.work_arrangement) == wa_key)
 
     if job_category:
         query = query.filter(JobListing.job_category.ilike(f"%{job_category.strip()}%"))
@@ -188,27 +167,9 @@ def list_jobs(
         )
 
     total = query.count()
-    if search and search.strip():
-        q_clean = search.strip()
-        relevance = case(
-            (
-                or_(
-                    JobListing.company.ilike(f"{q_clean}%"),
-                    JobListing.title.ilike(f"{q_clean}%"),
-                ),
-                0,
-            ),
-            (
-                or_(
-                    JobListing.company.ilike(f"% {q_clean}%"),
-                    JobListing.title.ilike(f"% {q_clean}%"),
-                ),
-                1,
-            ),
-            else_=2,
-        )
+    if relevance_expr is not None:
         jobs = (
-            query.order_by(relevance.asc(), JobListing.created_at.desc())
+            query.order_by(relevance_expr.asc(), JobListing.created_at.desc())
             .offset(skip)
             .limit(limit)
             .all()

@@ -12,6 +12,7 @@ import '../../../data/repositories/jobs_repository.dart';
 import '../../../data/utils/job_feed_rotator.dart';
 import '../../../shared/widgets/empty_state_view.dart';
 import '../../../shared/widgets/job_card.dart';
+import '../../../shared/widgets/season_atmosphere_overlay.dart';
 import '../../../shared/widgets/staggered_entrance.dart';
 import '../../bookmarks/providers/bookmarks_provider.dart';
 import '../../home/widgets/filter_bottom_sheet.dart';
@@ -323,10 +324,12 @@ class _AllJobsScreenState extends State<AllJobsScreen> {
     final bookmarksProvider = context.watch<BookmarksProvider>();
     final matchScores = _matchScores(context);
 
+    final isSeasonOn = SeasonAtmosphereOverlay.isVisible(context);
     return Scaffold(
       backgroundColor: p.background,
+      extendBodyBehindAppBar: isSeasonOn,
       appBar: AppBar(
-        backgroundColor: p.background,
+        backgroundColor: isSeasonOn ? Colors.transparent : p.background,
         elevation: 0,
         scrolledUnderElevation: 0,
         leading: IconButton(
@@ -354,8 +357,18 @@ class _AllJobsScreenState extends State<AllJobsScreen> {
           ],
         ),
       ),
-      body: Column(
+      body: Stack(
+        fit: StackFit.expand,
         children: [
+          const SeasonAtmosphereBackdrop(),
+          Padding(
+            padding: EdgeInsets.only(
+              top: isSeasonOn
+                  ? MediaQuery.paddingOf(context).top + kToolbarHeight
+                  : 0,
+            ),
+            child: Column(
+              children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 6, 20, 14),
             child: HomeSearchBar(
@@ -476,6 +489,9 @@ class _AllJobsScreenState extends State<AllJobsScreen> {
                           },
                         ),
             ),
+          ),
+        ],
+      ),
           ),
         ],
       ),

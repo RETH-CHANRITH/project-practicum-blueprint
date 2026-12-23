@@ -11,6 +11,7 @@ import '../../../data/models/job_model.dart';
 import '../../../data/repositories/companies_repository.dart';
 import '../../../shared/widgets/company_avatar.dart';
 import '../../../shared/widgets/press_scale.dart';
+import '../../../shared/widgets/season_atmosphere_overlay.dart';
 import '../../../shared/widgets/source_badge_pill.dart';
 import '../../../shared/widgets/staggered_entrance.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -150,6 +151,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       body: Stack(
         fit: StackFit.expand,
         children: [
+          const SeasonAtmosphereBackdrop(),
           SafeArea(
             bottom: false,
             child: Column(

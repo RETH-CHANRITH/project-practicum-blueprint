@@ -8,6 +8,7 @@ import '../../../data/models/job_model.dart';
 import '../../../shared/widgets/empty_state_view.dart';
 import '../../../shared/widgets/job_card.dart';
 import '../../../shared/widgets/scroll_to_top_button.dart';
+import '../../../shared/widgets/season_atmosphere_overlay.dart';
 import '../../../shared/widgets/staggered_entrance.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../bookmarks/providers/bookmarks_provider.dart';
@@ -226,7 +227,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
     final showEyeFlashlight = isDarkMode && _isSearchFocused;
     return Scaffold(
-      backgroundColor: p.background,
+      backgroundColor:
+          SeasonAtmosphereOverlay.scaffoldColor(context, p.background),
       body: Stack(
         children: [
           SafeArea(

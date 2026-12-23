@@ -27,6 +27,9 @@ class JobsRepository {
       if (location != null && location.isNotEmpty && location != 'All') 'location': location,
       if (category != null && category.isNotEmpty && category != 'All') 'job_category': category,
       if (level != null && level.isNotEmpty && level != 'All') 'experience_level': level,
+      if (type != null && type.isNotEmpty && type != 'All') 'job_type': type,
+      if (workArrangement != null && workArrangement.isNotEmpty && workArrangement != 'All')
+        'work_arrangement': workArrangement,
       'skip': skip,
       'limit': pageSize,
     };

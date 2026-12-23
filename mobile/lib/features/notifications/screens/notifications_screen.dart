@@ -8,6 +8,7 @@ import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../data/models/app_notification.dart';
 import '../../../shared/widgets/press_scale.dart';
+import '../../../shared/widgets/season_atmosphere_overlay.dart';
 import '../../../shared/widgets/staggered_entrance.dart';
 import '../../matching/providers/matching_provider.dart';
 import '../../profile/providers/preferences_provider.dart';
@@ -107,22 +108,31 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
     return Scaffold(
       backgroundColor: p.background,
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            // Clean Sticky Header with scroll-aware hairline divider
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              decoration: BoxDecoration(
-                color: p.background,
-                border: Border(
-                  bottom: BorderSide(
-                    color: _isScrolled ? p.divider : Colors.transparent,
-                    width: 1,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          const SeasonAtmosphereBackdrop(),
+          SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                // Clean Sticky Header with scroll-aware hairline divider
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  decoration: BoxDecoration(
+                    color: _isScrolled
+                        ? p.background.withValues(alpha: 0.92)
+                        : SeasonAtmosphereOverlay.scaffoldColor(
+                            context,
+                            p.background,
+                          ),
+                    border: Border(
+                      bottom: BorderSide(
+                        color: _isScrolled ? p.divider : Colors.transparent,
+                        width: 1,
+                      ),
+                    ),
                   ),
-                ),
-              ),
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
               child: Column(
                 children: [
@@ -458,6 +468,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             ),
           ],
         ),
+      ),
+        ],
       ),
     );
   }

@@ -1058,3 +1058,4 @@ The API test collection is exported as a standard Postman/Bruno collection locat
 | EP-42 | EP-42 Remove Custom Schedule Source | status 200 for admin removing custom URL/channel; status 404 on unknown custom key; status 403 for candidate |
 | EP-43 | EP-43 List All Admin Jobs (Active/Hidden/Trash) | status 200 for admin with `active_count`/`hidden_count`/`trash_count`/`jobs`; status 403 for candidate |
 | EP-44 | EP-44 Admin Real-Time SSE Event Stream | status 200 `text/event-stream` for admin delivering `connected` and live `admin_event` payloads; status 401/403 for non-admin |
+| EP-45 | EP-45 Batch Retry Raw Scraped Jobs | status 200 for admin resetting explicit `raw_ids` or `status_filter` (`rejected`/`failed`/`pending`/`all_retryable`) and re-running Stage 2–4 ETL; status 400 when neither provided; status 403 for candidate |

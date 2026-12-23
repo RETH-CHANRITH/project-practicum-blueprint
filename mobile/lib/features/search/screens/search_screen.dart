@@ -11,6 +11,7 @@ import '../../../shared/widgets/empty_state_view.dart';
 import '../../../shared/widgets/job_card.dart';
 import '../../../shared/widgets/press_scale.dart';
 import '../../../shared/widgets/scroll_to_top_button.dart';
+import '../../../shared/widgets/season_atmosphere_overlay.dart';
 import '../../../shared/widgets/snow_cap_overlay.dart';
 import '../../../shared/widgets/staggered_entrance.dart';
 import '../../bookmarks/providers/bookmarks_provider.dart';
@@ -43,10 +44,15 @@ class _SearchScreenState extends State<SearchScreen> {
   String? _level;
 
   bool _isLoading = false;
+  bool _isLoadingMore = false;
   String? _errorMessage;
   List<JobModel> _results = [];
   int _total = 0;
+  int _page = 1;
+  static const int _pageSize = 30;
   final List<String> _recentSearches = [];
+
+  bool get _hasMore => _results.length < _total;
 
   static const List<({String value, String label})> _quickLocations = [
     (value: 'All', label: 'All Locations'),
@@ -63,8 +69,23 @@ class _SearchScreenState extends State<SearchScreen> {
       (_level != null && _level != 'All');
 
   @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    if (pos.pixels >= pos.maxScrollExtent - 280) {
+      _loadMore();
+    }
+  }
+
+  @override
   void dispose() {
     _debounce?.cancel();
+    _scrollController.removeListener(_onScroll);
     _searchController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -115,8 +136,10 @@ class _SearchScreenState extends State<SearchScreen> {
     }
 
     final seq = ++_requestSeq;
+    _page = 1;
     setState(() {
       _isLoading = true;
+      _isLoadingMore = false;
       _errorMessage = null;
     });
 
@@ -126,21 +149,59 @@ class _SearchScreenState extends State<SearchScreen> {
         location: _location,
         category: _category,
         level: _level,
-        pageSize: 30,
+        page: 1,
+        pageSize: _pageSize,
       );
       // Ignore stale responses if the user kept typing
       if (!mounted || seq != _requestSeq) return;
       setState(() {
         _results = res.jobs;
         _total = res.total;
+        _page = 1;
         _isLoading = false;
       });
+      if (_scrollController.hasClients && _scrollController.offset > 0) {
+        _scrollController.jumpTo(0);
+      }
     } catch (_) {
       if (!mounted || seq != _requestSeq) return;
       setState(() {
         _isLoading = false;
         _errorMessage = 'Could not search jobs right now. Please try again.';
       });
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (_isLoading || _isLoadingMore || !_hasMore || !_hasQueryOrFilters) return;
+    final seq = _requestSeq;
+    final nextPage = _page + 1;
+    setState(() => _isLoadingMore = true);
+    try {
+      final keyword = _searchController.text.trim();
+      final res = await _jobsRepository.getJobs(
+        keyword: keyword.isEmpty ? null : keyword,
+        location: _location,
+        category: _category,
+        level: _level,
+        page: nextPage,
+        pageSize: _pageSize,
+      );
+      if (!mounted || seq != _requestSeq) return;
+      final existingIds = _results.map((j) => j.id).toSet();
+      final merged = [
+        ..._results,
+        ...res.jobs.where((j) => existingIds.add(j.id)),
+      ];
+      setState(() {
+        _results = merged;
+        _total = res.total;
+        _page = nextPage;
+        _isLoadingMore = false;
+      });
+    } catch (_) {
+      if (!mounted || seq != _requestSeq) return;
+      setState(() => _isLoadingMore = false);
     }
   }
 
@@ -154,7 +215,9 @@ class _SearchScreenState extends State<SearchScreen> {
       _level = null;
       _results = [];
       _total = 0;
+      _page = 1;
       _isLoading = false;
+      _isLoadingMore = false;
       _errorMessage = null;
     });
   }
@@ -193,7 +256,8 @@ class _SearchScreenState extends State<SearchScreen> {
 
     final p = context.palette;
     return Scaffold(
-      backgroundColor: p.background,
+      backgroundColor:
+          SeasonAtmosphereOverlay.scaffoldColor(context, p.background),
       body: Stack(
         children: [
           SafeArea(
@@ -301,46 +365,31 @@ class _SearchScreenState extends State<SearchScreen> {
                 },
               ),
             ),
-            if (_category != null && _category != 'All') ...[
+            if ((_category != null && _category != 'All') ||
+                (_level != null && _level != 'All')) ...[
               const SizedBox(height: 10),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Row(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 5,
+                    if (_category != null && _category != 'All')
+                      _ActiveFilterChip(
+                        label: _category!,
+                        onRemove: () {
+                          setState(() => _category = null);
+                          _runSearch(recordHistory: false);
+                        },
                       ),
-                      decoration: BoxDecoration(
-                        color: p.accentSoft,
-                        borderRadius: BorderRadius.circular(12),
+                    if (_level != null && _level != 'All')
+                      _ActiveFilterChip(
+                        label: _level!,
+                        onRemove: () {
+                          setState(() => _level = null);
+                          _runSearch(recordHistory: false);
+                        },
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            _category!,
-                            style: AppTextStyles.caption.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: p.accent,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          GestureDetector(
-                            onTap: () {
-                              setState(() => _category = null);
-                              _runSearch(recordHistory: false);
-                            },
-                            child: Icon(
-                              Icons.close_rounded,
-                              size: 15,
-                              color: p.accent,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -407,57 +456,91 @@ class _SearchScreenState extends State<SearchScreen> {
                                     key: const ValueKey('results'),
                                     opacity: _isLoading ? 0.65 : 1.0,
                                     duration: const Duration(milliseconds: 160),
-                                    child: ListView.builder(
-                                      controller: _scrollController,
-                                      physics: const BouncingScrollPhysics(),
-                                      padding: const EdgeInsets.fromLTRB(
-                                        20,
-                                        4,
-                                        20,
-                                        108,
-                                      ),
-                                      itemCount: _results.length + 1,
-                                      itemBuilder: (context, index) {
-                                        if (index == 0) {
-                                          return Padding(
-                                            padding: const EdgeInsets.only(
-                                              bottom: 12,
-                                            ),
-                                            child: Text(
-                                              context.l10n.jobsFoundCount(_total),
-                                              style: AppTextStyles.caption
-                                                  .copyWith(
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w700,
-                                                color: p.textSecondary,
+                                    child: RefreshIndicator(
+                                      color: p.accent,
+                                      onRefresh: () =>
+                                          _runSearch(recordHistory: false),
+                                      child: ListView.builder(
+                                        controller: _scrollController,
+                                        keyboardDismissBehavior:
+                                            ScrollViewKeyboardDismissBehavior
+                                                .onDrag,
+                                        physics: const BouncingScrollPhysics(
+                                          parent:
+                                              AlwaysScrollableScrollPhysics(),
+                                        ),
+                                        padding: const EdgeInsets.fromLTRB(
+                                          20,
+                                          4,
+                                          20,
+                                          108,
+                                        ),
+                                        itemCount: _results.length +
+                                            1 +
+                                            (_isLoadingMore ? 1 : 0),
+                                        itemBuilder: (context, index) {
+                                          if (index == 0) {
+                                            return Padding(
+                                              padding: const EdgeInsets.only(
+                                                bottom: 12,
                                               ),
+                                              child: Text(
+                                                context.l10n
+                                                    .jobsFoundCount(_total),
+                                                style: AppTextStyles.caption
+                                                    .copyWith(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: p.textSecondary,
+                                                ),
+                                              ),
+                                            );
+                                          }
+                                          if (index > _results.length) {
+                                            return Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                vertical: 16,
+                                              ),
+                                              child: Center(
+                                                child: SizedBox(
+                                                  width: 22,
+                                                  height: 22,
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                    strokeWidth: 2.4,
+                                                    color: p.accent,
+                                                  ),
+                                                ),
+                                              ),
+                                            );
+                                          }
+                                          final job = _results[index - 1];
+                                          return StaggeredEntrance(
+                                            key: ValueKey('job-${job.id}'),
+                                            index: index - 1,
+                                            child: JobCard(
+                                              job: job,
+                                              matchScore: matchScores[job.id],
+                                              isBookmarked: bookmarks
+                                                  .isBookmarked(job.id),
+                                              onTap: () => Navigator.pushNamed(
+                                                context,
+                                                AppRouter.jobDetail,
+                                                arguments: job,
+                                              ),
+                                              onApply: () =>
+                                                  Navigator.pushNamed(
+                                                context,
+                                                AppRouter.jobDetail,
+                                                arguments: job,
+                                              ),
+                                              onBookmarkToggle: () =>
+                                                  bookmarks.toggleBookmark(job),
                                             ),
                                           );
-                                        }
-                                        final job = _results[index - 1];
-                                        return StaggeredEntrance(
-                                          key: ValueKey('job-${job.id}'),
-                                          index: index - 1,
-                                          child: JobCard(
-                                            job: job,
-                                            matchScore: matchScores[job.id],
-                                            isBookmarked:
-                                                bookmarks.isBookmarked(job.id),
-                                            onTap: () => Navigator.pushNamed(
-                                              context,
-                                              AppRouter.jobDetail,
-                                              arguments: job,
-                                            ),
-                                            onApply: () => Navigator.pushNamed(
-                                              context,
-                                              AppRouter.jobDetail,
-                                              arguments: job,
-                                            ),
-                                            onBookmarkToggle: () =>
-                                                bookmarks.toggleBookmark(job),
-                                          ),
-                                        );
-                                      },
+                                        },
+                                      ),
                                     ),
                                   ),
               ),
@@ -466,6 +549,49 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
       ),
           ScrollToTopButton(controller: _scrollController),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActiveFilterChip extends StatelessWidget {
+  final String label;
+  final VoidCallback onRemove;
+
+  const _ActiveFilterChip({
+    required this.label,
+    required this.onRemove,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      decoration: BoxDecoration(
+        color: p.accentSoft,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: AppTextStyles.caption.copyWith(
+              fontWeight: FontWeight.w700,
+              color: p.accent,
+            ),
+          ),
+          const SizedBox(width: 6),
+          GestureDetector(
+            onTap: onRemove,
+            child: Icon(
+              Icons.close_rounded,
+              size: 15,
+              color: p.accent,
+            ),
+          ),
         ],
       ),
     );

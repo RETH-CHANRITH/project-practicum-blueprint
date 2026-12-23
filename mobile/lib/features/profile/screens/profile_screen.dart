@@ -11,6 +11,7 @@ import '../../../data/models/user_model.dart';
 import '../../../data/services/secure_storage_service.dart';
 import '../../../shared/models/season_atmosphere_mode.dart';
 import '../../../shared/widgets/empty_state_view.dart';
+import '../../../shared/widgets/season_atmosphere_overlay.dart';
 import '../../../shared/widgets/staggered_entrance.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../bookmarks/providers/bookmarks_provider.dart';
@@ -287,10 +288,11 @@ class _ProfileScreenState extends State<ProfileScreen>
 
     if (!auth.isAuthenticated) {
       final p = context.palette;
+      final bg = SeasonAtmosphereOverlay.scaffoldColor(context, p.background);
       return Scaffold(
-        backgroundColor: p.background,
+        backgroundColor: bg,
         appBar: AppBar(
-          backgroundColor: p.background,
+          backgroundColor: bg,
           elevation: 0,
           centerTitle: true,
           title: Text(
@@ -393,7 +395,10 @@ class _ProfileScreenState extends State<ProfileScreen>
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        backgroundColor: SeasonAtmosphereOverlay.scaffoldColor(
+          context,
+          Theme.of(context).scaffoldBackgroundColor,
+        ),
         body: RefreshIndicator(
           color: Colors.white,
           backgroundColor: heroGradient.first,
