@@ -3351,13 +3351,13 @@
   background: #ffe4e6;
 }
 
-@media (max-width: 1520px) {
+@media (max-width: 1080px) {
   #topbar-source-stack {
     display: none;
   }
 }
 
-@media (max-width: 1320px) {
+@media (max-width: 1240px) {
   .admin-profile-info {
     display: none;
   }
@@ -5827,15 +5827,61 @@
 }
 
 @media (max-width: 720px) {
+  .sources-grid {
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 12px;
+  }
+  .sf-controls {
+    padding: 12px;
+  }
+  .sf-day-header {
+    padding: 11px 13px;
+  }
+  .sf-day-list {
+    padding: 10px 12px 14px;
+  }
   .sf-entry {
-    grid-template-columns: 54px 14px minmax(0, 1fr);
+    grid-template-columns: 52px 14px minmax(0, 1fr);
     gap: 8px;
+  }
+  .sf-card {
+    padding: 10px 12px;
   }
   .sf-card-top {
     flex-direction: column;
   }
   .sf-card-title {
     white-space: normal;
+  }
+  .raw-bulk-bar {
+    padding: 10px 12px;
+  }
+  .raw-bulk-right {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 520px) {
+  .sources-grid {
+    grid-template-columns: 1fr;
+  }
+  .jobs-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .sf-entry {
+    grid-template-columns: 1fr;
+  }
+  .sf-time-col {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    padding-top: 0;
+  }
+  .sf-rail-col {
+    display: none;
   }
 }
 
