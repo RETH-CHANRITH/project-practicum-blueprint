@@ -51,27 +51,83 @@ def _resolve_client(http_client: Optional[HttpClient]) -> HttpClient:
 
 _IMAGE_WRAP_RE = re.compile(r"tgme_widget_message_(?:photo|document|media)")
 _BG_IMAGE_URL_RE = re.compile(r"background-image\s*:\s*url\(['\"]?(https?://[^'\")\s]+)['\"]?\)", re.IGNORECASE)
+_DOC_LINK_RE = re.compile(
+    r"https?://(?:docs\.google\.com/document/d/[A-Za-z0-9_-]+[^\s<>'\"()]*|"
+    r"drive\.google\.com/(?:file/d/|open\?id=|uc\?[^\s<>'\"()]*id=)[A-Za-z0-9_-]+[^\s<>'\"()]*|"
+    r"[^\s<>'\"()]+?\.(?:pdf|docx)(?:\?[^\s<>'\"()]*)?)",
+    re.IGNORECASE,
+)
 
 
-def _extract_poster_image_url(wrap) -> Optional[str]:
-    """Extract the public Telegram poster image URL from a message wrap, if present."""
-    photo_wrap = wrap.find(class_=re.compile(r"tgme_widget_message_photo_wrap"))
-    if photo_wrap is not None:
+def _extract_poster_image_urls(wrap) -> list[str]:
+    """Extract all unique public Telegram poster image URLs from a message wrap (max 3)."""
+    urls: list[str] = []
+
+    def _push(u: str) -> None:
+        clean = (u or "").strip()
+        if clean.startswith(("http://", "https://")) and clean not in urls:
+            urls.append(clean)
+
+    for photo_wrap in wrap.find_all(class_=re.compile(r"tgme_widget_message_photo_wrap")):
         style = photo_wrap.get("style") or ""
         m = _BG_IMAGE_URL_RE.search(style)
         if m:
-            return m.group(1).strip()
-    for el in wrap.find_all(class_=_IMAGE_WRAP_RE):
-        style = el.get("style") or ""
-        m = _BG_IMAGE_URL_RE.search(style)
-        if m:
-            return m.group(1).strip()
-    img = wrap.find("img")
-    if img is not None:
-        src = (img.get("src") or "").strip()
-        if src.startswith(("http://", "https://")):
-            return src
-    return None
+            _push(m.group(1))
+    if not urls:
+        for el in wrap.find_all(class_=_IMAGE_WRAP_RE):
+            style = el.get("style") or ""
+            m = _BG_IMAGE_URL_RE.search(style)
+            if m:
+                _push(m.group(1))
+    if not urls:
+        for img in wrap.find_all("img"):
+            src = (img.get("src") or "").strip()
+            # Skip tiny Telegram emoji/avatar icons
+            if "emoji" in src.lower():
+                continue
+            _push(src)
+    return urls[:3]
+
+
+def _extract_poster_image_url(wrap) -> Optional[str]:
+    """Backward-compatible helper returning the primary poster image URL if present."""
+    urls = _extract_poster_image_urls(wrap)
+    return urls[0] if urls else None
+
+
+def _extract_document_metadata(wrap, raw_text: str) -> tuple[list[dict], list[str]]:
+    """Capture Telegram native document widgets AND public JD links (.pdf/.docx/Google Docs/Drive)."""
+    docs: list[dict] = []
+    doc_urls: list[str] = []
+
+    def _push_url(u: str) -> None:
+        clean = (u or "").strip().rstrip(".,;)>]")
+        if clean.startswith(("http://", "https://")) and clean not in doc_urls:
+            doc_urls.append(clean)
+
+    for doc_el in wrap.find_all(class_="tgme_widget_message_document"):
+        title_el = doc_el.find(class_="tgme_widget_message_document_title")
+        extra_el = doc_el.find(class_="tgme_widget_message_document_extra")
+        href = doc_el.get("href") if doc_el.name == "a" else None
+        if not href:
+            a_tag = doc_el.find("a", href=True)
+            href = a_tag.get("href") if a_tag else None
+        doc_title = title_el.get_text(strip=True) if title_el else None
+        doc_extra = extra_el.get_text(strip=True) if extra_el else None
+        if doc_title or href:
+            docs.append({"title": doc_title, "extra": doc_extra, "url": href})
+            if href and _DOC_LINK_RE.search(href):
+                _push_url(href)
+
+    for a_tag in wrap.find_all("a", href=True):
+        href = (a_tag.get("href") or "").strip()
+        if _DOC_LINK_RE.search(href):
+            _push_url(href)
+
+    for m in _DOC_LINK_RE.finditer(raw_text or ""):
+        _push_url(m.group(0))
+
+    return docs[:4], doc_urls[:4]
 
 
 def _clean_handle(channel: str) -> str:
@@ -135,13 +191,15 @@ def fetch(
 
             text_el = wrap.find("div", class_="tgme_widget_message_text")
             raw_text = text_el.get_text(separator="\n", strip=True) if text_el else ""
-            poster_image_url = _extract_poster_image_url(wrap)
+            poster_image_urls = _extract_poster_image_urls(wrap)
+            poster_image_url = poster_image_urls[0] if poster_image_urls else None
             has_image = bool(poster_image_url or wrap.find(class_=_IMAGE_WRAP_RE) or wrap.find("img"))
+            documents_meta, document_urls = _extract_document_metadata(wrap, raw_text)
 
             if not raw_text or len(raw_text.strip()) < 15:
-                if has_image:
-                    # Keep image-only posters so Stage 2 explicitly rejects with "image only"
-                    raw_text = raw_text.strip() or "[image only]"
+                if has_image or documents_meta or document_urls:
+                    # Keep image/document-only posts so Stage 2 Vision / Document Extractor can rescue or reject explicitly
+                    raw_text = raw_text.strip() or ("[document only]" if (documents_meta or document_urls) and not has_image else "[image only]")
                 else:
                     continue
 
@@ -180,6 +238,12 @@ def fetch(
                 payload["has_image"] = True
             if poster_image_url:
                 payload["image_url"] = poster_image_url
+            if len(poster_image_urls) > 1:
+                payload["image_urls"] = poster_image_urls
+            if documents_meta:
+                payload["documents"] = documents_meta
+            if document_urls:
+                payload["document_urls"] = document_urls
 
             yield RawScrapedJob(
                 source_platform="telegram",

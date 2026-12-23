@@ -26,8 +26,14 @@ from app.core.config import settings
 logger = logging.getLogger(__name__)
 
 _GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
-_DEFAULT_MODEL = "gemini-flash-lite-latest"
-_FALLBACK_MODELS = ("gemini-flash-lite-latest", "gemini-flash-latest", "gemini-3-flash-preview")
+_DEFAULT_MODEL = "gemini-3.5-flash-lite"
+_FALLBACK_MODELS = (
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite-preview",
+    "gemini-flash-lite-latest",
+    "gemini-3-flash-preview",
+    "gemini-flash-latest",
+)
 _RATE_LIMIT_COOLDOWN_SECONDS = 60.0
 _cooldown_until: float = 0.0
 

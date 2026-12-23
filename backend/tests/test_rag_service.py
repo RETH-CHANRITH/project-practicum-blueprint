@@ -155,7 +155,7 @@ def test_qwen3_openai_compatible_client_strips_think_tags():
     cfg = Settings(
         _env_file=None,
         RAG_LLM_PROVIDER="openai_compatible",
-        RAG_LLM_API_URL="https://openrouter.ai/api/v1/chat/completions",
+        RAG_LLM_API_URL="https://api.groq.com/openai/v1/chat/completions",
         RAG_LLM_API_KEY="sk-test-key",
         RAG_LLM_MODEL="qwen/qwen3-8b",
     )
@@ -208,7 +208,7 @@ def test_chat_service_uses_rag_retrieval_and_qwen3_end_to_end(test_db):
         RAG_ENABLED=True,
         RAG_TOP_K=5,
         RAG_LLM_PROVIDER="openai_compatible",
-        RAG_LLM_API_URL="https://openrouter.ai/api/v1/chat/completions",
+        RAG_LLM_API_URL="https://api.groq.com/openai/v1/chat/completions",
         RAG_LLM_API_KEY="sk-test",
         RAG_LLM_MODEL="qwen/qwen3-8b",
     )
@@ -329,7 +329,7 @@ def test_chat_service_isolates_prompt_injection_in_job_description(test_db):
         RAG_ENABLED=True,
         RAG_TOP_K=3,
         RAG_LLM_PROVIDER="openai_compatible",
-        RAG_LLM_API_URL="https://openrouter.ai/api/v1/chat/completions",
+        RAG_LLM_API_URL="https://api.groq.com/openai/v1/chat/completions",
         RAG_LLM_API_KEY="sk-test",
         RAG_LLM_MODEL="qwen/qwen3-8b",
     )

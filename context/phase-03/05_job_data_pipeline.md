@@ -2,7 +2,7 @@
 
 **Objective:** Document the end-to-end Extract, Transform, Load (ETL) data pipeline that ingests, cleans, standardizes, deduplicates, and stores Cambodian recruitment posts for the AI recommendation engine.
 
-**Status:** Submitted · **Last updated:** 2026-12-07
+**Status:** Submitted · **Last updated:** 2026-12-23
 
 > [!IMPORTANT]
 > **2026-12-06 Modular 4-Stage Pipeline & Schema Hardening Update (`000000000001` → `m3h4c5d6e7f8`):**
@@ -538,3 +538,89 @@ Apply CV to: @aba_recruitment or hr@ababank.com
 | **6. Standalone Worker** | 2-hour loop, manual `--once`, and `--rerun` without re-scraping | `backend/app/worker.py` (`SOURCES = [telegram, bongthom, jobnet]`) |
 | **7. Evaluation & Contracts** | Offline parser samples, fresh-DB API contract tests, 100-row accuracy sheet | `backend/tests/{conftest,test_pipeline_modules,test_api_contracts}.py`, `backend/scripts/labelling_sheet.py` |
 | **8. Storage & Recommender** | Relational persistence (`m3h4c5d6e7f8`) & Hybrid Skill (70%) + MiniLM Semantic (30%) | `backend/app/models/models.py`, `backend/app/services/matching_engine.py` |
+
+---
+
+## 11. Multi-Format Telegram Poster Vision & Document Extraction Flow (2026-12-23)
+
+Following Advisor Sopheak's feedback (*"Good use case for poster. For document attachment, i think it's less common."*), Stage 1–4 of the modular pipeline was upgraded to rescue real Cambodian job announcements published inside **Telegram poster images** (including multi-slide carousels and Khmer/English banners) and lightweight **public job documents** (`.docx`, `.pdf`, Google Docs) without introducing heavy OCR binaries or extra database migrations.
+
+### 11.1 End-to-End 4-Stage Multi-Format Flow
+
+![Multi-Format Telegram Poster Vision & 4-Stage Pipeline Flow](../assets/multi_format_pipeline_flow.png)
+
+```mermaid
+flowchart TD
+    TRIG["Trigger: Render 2-hr Cron / Admin Trigger Scrape / Raw Queue Retry (EP-45)"] --> S1
+
+    subgraph S1["STAGE 1 — FETCH & IMMUTABLE RAW STORAGE"]
+        F1["telegram/fetch.py: Scrape public t.me/s channels"]
+        F2["Capture raw_text, image_url / image_urls (up to 3 slides), document_urls (.docx, .pdf, Google Docs)"]
+        F3["Persist into raw_scraped_jobs (status=pending, raw_text immutable, idempotent content_hash)"]
+        F1 --> F2 --> F3
+    end
+
+    S1 --> S2_GATE
+
+    subgraph S2["STAGE 2 — MULTI-FORMAT EXTRACTION & BILINGUAL UNDERSTANDING"]
+        S2_GATE["Step 2.1: Early Non-Job Reject (Scholarships, Youth Programs, Volunteering, Ceremonies, Incubation Cohorts, Promo CTAs)"]
+        S2_RULES["Step 2.2: Deterministic Khmer + English Rules (Pass 1 Labels / Khmer Inline / O4C Brackets, Pass 2 Hiring Sentences, Pass 3 Safe Headline)"]
+        S2_DOC["Step 2.3: Document Attachment Rescue (url_safety.py SSRF Guard -> Google Docs Export / DOCX Paragraphs & Tables / Scanned PDF -> Auto-Skip Blank Forms)"]
+        S2_VIS["Step 2.4: Hybrid Poster Vision Rescue (Triggered ONLY when title/details missing; SSRF Guard + Multi-Slide Fallback + 256-item sha256 Cache)"]
+        S2_GATE -->|"Hiring candidate"| S2_RULES
+        S2_RULES -->|"Doc URL present"| S2_DOC
+        S2_DOC --> S2_VIS
+        S2_RULES -->|"No doc URL"| S2_VIS
+    end
+
+    S2_GATE -->|"Non-Job"| REJ["raw_scraped_jobs: status=rejected + clear rejection_reason"]
+
+    S2_VIS --> S3
+
+    subgraph S3["STAGE 3 — NORMALIZE, LINK & QUALITY GATE"]
+        N1["normalize.py: Clean title, company, 25 Cambodia provinces (strip Google Maps / Location:), salary, deadline, contacts"]
+        L1["link.py: Resolve canonical Company + Skills + MiniLM Semantic Category"]
+        V1["validate.py: Quality Gate (valid title, substance signals, apply channel, never fabricate missing salary/deadline)"]
+        N1 --> L1 --> V1
+    end
+
+    V1 -->|"Fails Quality Gate"| REJ
+    V1 -->|"Passes Quality Gate"| S4
+
+    subgraph S4["STAGE 4 — DEDUPLICATE, SAVE & REAL-TIME PUBLISH"]
+        D1["dedup.py: Match canonical company + title + location + dedup_hash (never merge distinct roles at same company)"]
+        SV1["save.py: Atomic PostgreSQL transaction into job_listings (safe gap-fill merge on duplicates)"]
+        SSE1["realtime_events.py: Emit SSE event ONLY after DB commit"]
+        D1 --> SV1 --> SSE1
+    end
+
+    SSE1 --> OUT1["Admin Dashboard (Scrape Feed, Jobs, Raw Queue Retry)"]
+    SSE1 --> OUT2["Flutter Mobile App API (Search, Feed, MiniLM Recommendations)"]
+    REJ -.->|"Admin One-Click / Batch Retry (EP-45)"| S2_GATE
+```
+
+### 11.2 Multi-Tier AI Provider & Automatic Failover Flow
+
+```mermaid
+flowchart LR
+    REQ["Poster Image / Bilingual Extraction Request"] --> CACHE{"sha256 Poster Cache Hit?"}
+    CACHE -->|"Yes (0ms, 0 AI calls)"| HIT["Return Cached JSON"]
+    CACHE -->|"No"| ROUTE{"Groq Key Configured?"}
+    ROUTE -->|"Yes (Primary)"| GROQ["Groq API: qwen/qwen3.8-27b (60s 429 Circuit-Breaker)"]
+    GROQ -->|"Success"| SAVE_C["Cache & Return JSON"]
+    GROQ -->|"429 / Error"| GEM
+    ROUTE -->|"No / Empty Key"| GEM
+    GEM["Gemini Flash 5-Model Pool: 3.5-flash-lite -> 3.1-flash-lite-preview -> flash-lite-latest -> 3-flash-preview -> flash-latest (4s pacing, 60s 429 / 15s 503 cooldown)"]
+    GEM -->|"Success"| SAVE_C
+    GEM -->|"All Models Unavailable"| FALLBACK["Graceful Fallback: Deterministic Bilingual Rules + Local MiniLM (Zero Crash)"]
+```
+
+### 11.3 Security, Reliability & Traceability Summary
+
+| Capability | Implementation | Key Module(s) |
+|---|---|---|
+| **SSRF Protection** | Blocks `localhost`, `127.0.0.1`, `::1`, private RFC1918 (`10.x`, `172.16.x`, `192.168.x`), cloud metadata (`169.254.169.254`), DNS rebinding, `file://`, and unsafe HTTP redirects (stdlib only) | `backend/app/pipeline/tools/url_safety.py` |
+| **Multi-Format Documents** | Stdlib `.docx` paragraphs & `<w:tbl>` tables in reading order, Google Docs plain-text export + private-link handling, `.pdf` text extraction + scanned PDF Gemini Vision handoff, automatic blank application form skip | `backend/app/pipeline/tools/document_extractor.py` |
+| **Hybrid Poster Vision** | Multi-slide poster fallback (up to 2 slides), Khmer + English poster JSON extraction (`maxOutputTokens=4096`), `sha256` 256-item LRU cache, Groq `qwen/qwen3.8-27b` primary → Gemini 5-model auto-failover | `backend/app/pipeline/tools/telegram_vision.py`, `backend/app/services/rag_llm_client.py`, `backend/app/services/gemini_client.py` |
+| **Bilingual Parsing & Quality Gate** | Khmer inline hiring (`<Company> កំពុងត្រូវការជ្រើស <Title>`), O4C `[Role: Company]` header parsing, bogus location cleanup (`Google Maps`, `Location:` prefix), strict rejection of scholarships/ceremonies/incubation cohorts/promo CTAs | `backend/app/pipeline/sources/telegram/{fetch,parse}.py`, `backend/app/pipeline/{normalize,validate}.py` |
+| **Automated & Live Verification** | **5,427 / 5,427** backend pytest passing (`38/38` in `test_telegram_hybrid_pipeline.py` covering all 20 multi-format scenarios + `25/25` strict 4-stage architectural tests); **12/12** live multi-channel Telegram accuracy (`9` real jobs rescued, `3` non-jobs rejected, `0` failed, `100%` immutable `raw_text`) | `backend/tests/test_telegram_hybrid_pipeline.py`, `backend/tests/test_four_stage_pipeline.py`, `backend/tests/test_pipeline_modules.py` |

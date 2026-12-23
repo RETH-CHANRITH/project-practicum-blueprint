@@ -24,14 +24,18 @@ Strict rules:
 from __future__ import annotations
 
 import base64
+from collections import OrderedDict
+import hashlib
 import json
 import logging
 import re
+import time
 from typing import Any, Dict, Optional
 from urllib.error import URLError
-from urllib.request import Request, urlopen
+from urllib.request import Request
 
 from app.core.config import settings
+from app.pipeline.tools.url_safety import is_safe_public_url, safe_urlopen
 from app.services.rag_llm_client import (
     generate_qwen_vision_json,
     is_openai_compatible_configured,
@@ -42,6 +46,74 @@ logger = logging.getLogger(__name__)
 _MAX_IMAGE_BYTES = 4 * 1024 * 1024  # 4 MB cap
 _ALLOWED_MIME = ("image/jpeg", "image/jpg", "image/png", "image/webp")
 _JSON_FENCE_RE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL | re.IGNORECASE)
+_GEMINI_VISION_FALLBACK_MODELS = (
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite-preview",
+    "gemini-flash-lite-latest",
+    "gemini-3-flash-preview",
+    "gemini-flash-latest",
+)
+_GEMINI_429_COOLDOWN_SECONDS = 60.0
+_GEMINI_503_COOLDOWN_SECONDS = 15.0
+_POSTER_CACHE_MAX_ITEMS = 256
+_gemini_model_cooldown_until: Dict[str, float] = {}
+_poster_extraction_cache: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
+_last_gemini_vision_call_at: float = 0.0
+
+
+def reset_gemini_vision_cooldowns() -> None:
+    """Clear per-model Gemini Vision cooldowns and poster cache (used by unit tests)."""
+    global _last_gemini_vision_call_at
+    _gemini_model_cooldown_until.clear()
+    _poster_extraction_cache.clear()
+    _last_gemini_vision_call_at = 0.0
+
+
+def _poster_cache_key(caption: str, image_pair: Optional[tuple[str, str]]) -> str:
+    h = hashlib.sha256()
+    h.update((caption or "").strip()[:300].encode("utf-8", errors="ignore"))
+    h.update(b"|")
+    if image_pair is not None:
+        h.update(image_pair[0].encode("ascii", errors="ignore"))
+        h.update(b"|")
+        h.update(image_pair[1].encode("ascii", errors="ignore"))
+    return h.hexdigest()
+
+
+def _cache_get(key: str) -> Optional[Dict[str, Any]]:
+    hit = _poster_extraction_cache.get(key)
+    if hit is not None:
+        _poster_extraction_cache.move_to_end(key)
+        return dict(hit)
+    return None
+
+
+def _cache_put(key: str, value: Dict[str, Any]) -> None:
+    _poster_extraction_cache[key] = dict(value)
+    _poster_extraction_cache.move_to_end(key)
+    while len(_poster_extraction_cache) > _POSTER_CACHE_MAX_ITEMS:
+        _poster_extraction_cache.popitem(last=False)
+
+
+def _should_prefer_gemini_over_openai() -> bool:
+    """
+    Smart provider routing:
+      - Respect explicit `RAG_LLM_PROVIDER=gemini` (skip Groq / OpenAI-compatible).
+      - In `auto` mode, prefer dedicated Groq (`qwen/qwen3.8-27b`) when configured,
+        falling back to personal Gemini Flash (and skip shared `:free` pools when
+        a personal Gemini key is available).
+    """
+    if not _is_gemini_vision_ready():
+        return False
+    provider = (getattr(settings, "RAG_LLM_PROVIDER", "auto") or "auto").strip().lower()
+    if provider == "gemini":
+        return True
+    if provider == "openai_compatible":
+        return False
+    model = (getattr(settings, "RAG_LLM_MODEL", "") or "").strip().lower()
+    if model.endswith(":free"):
+        return True
+    return False
 
 _EXTRACTION_PROMPT = """You are a strict bilingual (Khmer + English) job data extractor for JobMatch Cambodia.
 Read BOTH the Telegram caption and the attached job poster image (if provided).
@@ -94,9 +166,9 @@ def is_telegram_vision_available() -> bool:
 
 
 def _download_image_b64(image_url: str, timeout: int) -> Optional[tuple[str, str]]:
-    """Fetch a public poster image and return `(mime_type, base64_data)` or None."""
+    """Fetch a public poster image safely (with SSRF guard) and return `(mime_type, base64_data)` or None."""
     url = (image_url or "").strip()
-    if not url.startswith(("http://", "https://")):
+    if not url.startswith(("http://", "https://")) or not is_safe_public_url(url):
         return None
     try:
         req = Request(
@@ -106,7 +178,7 @@ def _download_image_b64(image_url: str, timeout: int) -> Optional[tuple[str, str
                 "Accept": "image/jpeg,image/png,image/webp,*/*;q=0.5",
             },
         )
-        with urlopen(req, timeout=timeout) as resp:
+        with safe_urlopen(req, timeout=timeout) as resp:
             ctype = (resp.headers.get("Content-Type") or "image/jpeg").split(";")[0].strip().lower()
             if ctype == "image/jpg":
                 ctype = "image/jpeg"
@@ -145,10 +217,30 @@ def _call_gemini_vision(
     image_pair: Optional[tuple[str, str]],
     timeout: int,
 ) -> Optional[Dict[str, Any]]:
+    global _last_gemini_vision_call_at
     if not _is_gemini_vision_ready():
         return None
 
-    from app.services.gemini_client import _extract_text, _post_generate_content
+    import requests
+    from app.services.gemini_client import (
+        _GEMINI_BASE_URL,
+        _extract_text,
+        get_gemini_config,
+    )
+
+    enabled, api_key, primary_model = get_gemini_config()
+    if not enabled or not api_key:
+        return None
+
+    candidates: list[str] = [primary_model]
+    for fb in _GEMINI_VISION_FALLBACK_MODELS:
+        if fb not in candidates:
+            candidates.append(fb)
+
+    now = time.monotonic()
+    active_candidates = [m for m in candidates if now >= _gemini_model_cooldown_until.get(m, 0.0)]
+    if not active_candidates:
+        return None
 
     parts: list[Dict[str, Any]] = [
         {"text": _EXTRACTION_PROMPT},
@@ -162,47 +254,152 @@ def _call_gemini_vision(
         "contents": [{"parts": parts}],
         "generationConfig": {
             "temperature": 0.0,
-            "maxOutputTokens": 2048,
+            "maxOutputTokens": 4096,
             "responseMimeType": "application/json",
         },
     }
 
-    try:
-        data = _post_generate_content(payload, timeout=float(timeout))
-        combined = _extract_text(data)
-        return _parse_json_object(combined or "")
-    except Exception as exc:
-        logger.warning("Telegram Gemini Vision fallback failed: %s", exc)
+    min_interval = max(0.0, float(getattr(settings, "TELEGRAM_VISION_MIN_INTERVAL_SECONDS", 4.0) or 0.0))
+    if min_interval > 0.0 and _last_gemini_vision_call_at > 0.0:
+        elapsed = time.monotonic() - _last_gemini_vision_call_at
+        if elapsed < min_interval:
+            time.sleep(min_interval - elapsed)
+    _last_gemini_vision_call_at = time.monotonic()
+
+    for model_name in active_candidates:
+        url = f"{_GEMINI_BASE_URL}/{model_name}:generateContent"
+        try:
+            resp = requests.post(
+                url,
+                headers={
+                    "x-goog-api-key": api_key,
+                    "Content-Type": "application/json",
+                },
+                json=payload,
+                timeout=float(timeout),
+            )
+            if resp.status_code == 200:
+                combined = _extract_text(resp.json())
+                parsed = _parse_json_object(combined or "")
+                if parsed:
+                    return parsed
+                return None
+
+            logger.warning(
+                "Telegram Gemini Vision returned HTTP %s on model '%s'",
+                resp.status_code,
+                model_name,
+            )
+            if resp.status_code in (429, 404, 503):
+                cd = _GEMINI_503_COOLDOWN_SECONDS if resp.status_code == 503 else _GEMINI_429_COOLDOWN_SECONDS
+                _gemini_model_cooldown_until[model_name] = time.monotonic() + cd
+                continue
+            return None
+        except Exception as exc:
+            logger.warning("Telegram Gemini Vision failed on '%s' (%s)", model_name, type(exc).__name__)
+            continue
+    return None
+
+
+def extract_telegram_job_from_pdf_b64(
+    caption: str,
+    pdf_b64: str,
+) -> Optional[Dict[str, Any]]:
+    """
+    Extract structured job fields from an attached/linked PDF job document
+    (including scanned Khmer/English PDFs) using Gemini Flash native PDF support.
+    """
+    if not pdf_b64 or not is_telegram_vision_available():
         return None
+    timeout = max(6, int(getattr(settings, "TELEGRAM_VISION_TIMEOUT_SECONDS", 14)))
+    return _call_gemini_vision(caption, ("application/pdf", pdf_b64), timeout=timeout)
+
+
+def _extract_single_poster(
+    caption: str,
+    image_url: Optional[str],
+    timeout: int,
+) -> Optional[Dict[str, Any]]:
+    image_pair = _download_image_b64(image_url, timeout=min(timeout, 8)) if image_url else None
+    cache_key = _poster_cache_key(caption, image_pair) if image_pair is not None else None
+    if cache_key:
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return cached
+
+    provider_pref = (getattr(settings, "RAG_LLM_PROVIDER", "auto") or "auto").strip().lower()
+    use_gemini_first = _should_prefer_gemini_over_openai()
+    result: Optional[Dict[str, Any]] = None
+
+    if use_gemini_first:
+        # 1. Personal Gemini Flash multi-model pool first
+        result = _call_gemini_vision(caption, image_pair, timeout=timeout)
+        # 2. Backup: Groq / OpenAI-compatible (unless user explicitly locked RAG_LLM_PROVIDER=gemini)
+        if not result and provider_pref != "gemini" and is_openai_compatible_configured():
+            mime_type, b64_data = image_pair if image_pair is not None else ("image/jpeg", None)
+            result = generate_qwen_vision_json(
+                prompt=_EXTRACTION_PROMPT,
+                caption=caption,
+                image_b64=b64_data,
+                mime_type=mime_type,
+                timeout=timeout,
+            )
+    else:
+        # 1. Primary: Groq Qwen 3.8 27B Vision (personal free quota)
+        if is_openai_compatible_configured():
+            mime_type, b64_data = image_pair if image_pair is not None else ("image/jpeg", None)
+            result = generate_qwen_vision_json(
+                prompt=_EXTRACTION_PROMPT,
+                caption=caption,
+                image_b64=b64_data,
+                mime_type=mime_type,
+                timeout=timeout,
+            )
+        # 2. Automatic backup: Gemini Flash multi-model Vision
+        if not result:
+            result = _call_gemini_vision(caption, image_pair, timeout=timeout)
+
+    if result and cache_key:
+        _cache_put(cache_key, result)
+    return result
 
 
 def extract_telegram_job_with_vision(
     caption: str,
     image_url: Optional[str] = None,
+    image_urls: Optional[list[str]] = None,
 ) -> Optional[Dict[str, Any]]:
     """
-    Extract structured job fields from Telegram caption + optional poster image.
+    Extract structured job fields from Telegram caption + poster image(s).
     Tries Qwen 27B native multimodal Vision first, then Gemini Flash backup.
-    Returns parsed JSON dict or `None` on disabled/failure.
+    For multi-slide poster carousels (up to 2 slides), if slide #1 is only a
+    cover banner with no concrete title, automatically checks slide #2.
     """
     if not is_telegram_vision_available():
         return None
 
-    timeout = max(4, int(getattr(settings, "TELEGRAM_VISION_TIMEOUT_SECONDS", 12)))
-    image_pair = _download_image_b64(image_url, timeout=min(timeout, 8)) if image_url else None
+    timeout = max(6, int(getattr(settings, "TELEGRAM_VISION_TIMEOUT_SECONDS", 20)))
+    candidates: list[Optional[str]] = []
+    for u in (image_urls or []):
+        clean = (u or "").strip()
+        if clean and clean not in candidates:
+            candidates.append(clean)
+    if image_url and image_url.strip() and image_url.strip() not in candidates:
+        candidates.insert(0, image_url.strip())
+    if not candidates:
+        candidates = [None]
 
-    # 1. Primary: Qwen 3.8 27B (qwen/qwen3.8-27b) native multimodal Vision
-    if is_openai_compatible_configured():
-        mime_type, b64_data = image_pair if image_pair is not None else ("image/jpeg", None)
-        qwen_result = generate_qwen_vision_json(
-            prompt=_EXTRACTION_PROMPT,
-            caption=caption,
-            image_b64=b64_data,
-            mime_type=mime_type,
-            timeout=timeout,
-        )
-        if qwen_result:
-            return qwen_result
-
-    # 2. Automatic backup: Gemini Flash Vision
-    return _call_gemini_vision(caption, image_pair, timeout=timeout)
+    last_result: Optional[Dict[str, Any]] = None
+    for idx, img_u in enumerate(candidates[:2]):
+        res = _extract_single_poster(caption, img_u, timeout)
+        if not res:
+            continue
+        last_result = res
+        has_title = bool(str(res.get("title") or "").strip())
+        if res.get("is_job") is True and has_title:
+            return res
+        # If slide #1 was a cover banner and another slide exists, try slide #2
+        if idx == 0 and len(candidates) > 1:
+            continue
+        return res
+    return last_result

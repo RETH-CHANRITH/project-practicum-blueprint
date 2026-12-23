@@ -29,12 +29,13 @@ class Settings(BaseSettings):
     # Optional Google Gemini API (OFF by default so demos run cleanly without external AI keys)
     GEMINI_ENABLED: bool = False
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-3-flash-preview"
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
 
     # Telegram AI Extraction Mode: "rule" (regex only) | "hybrid" (rules first, Gemini Flash Vision
     # only on uncertain/poster Telegram posts when GEMINI_ENABLED+GEMINI_API_KEY are set) | "ai_full"
     TELEGRAM_AI_MODE: str = "hybrid"
-    TELEGRAM_VISION_TIMEOUT_SECONDS: int = 12
+    TELEGRAM_VISION_TIMEOUT_SECONDS: int = 20
+    TELEGRAM_VISION_MIN_INTERVAL_SECONDS: float = 4.0
 
     # Email & OTP Settings
     SMTP_HOST: str = "smtp.gmail.com"
@@ -55,6 +56,8 @@ class Settings(BaseSettings):
     TELEGRAM_BOT_TOKEN: str = ""
     # Optional dynamic comma-separated Telegram channels for the telegram source plug-in
     TELEGRAM_CHANNELS: str = ""
+    # Enable automatic text/PDF extraction from public job document links (Google Docs, .docx, .pdf)
+    TELEGRAM_DOC_EXTRACT_ENABLED: bool = True
 
     # Optional Per-Source HTTP/HTTPS Proxy (OFF by default; direct HTTP is default)
     PROXY_ENABLED: bool = False

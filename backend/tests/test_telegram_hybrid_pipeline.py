@@ -345,6 +345,7 @@ Chinese Channel: @CamboJobchinese | Explore Jobs: www.cambojob.com
         "ASEAN Youth Exchange Program 2026 in Tokyo — Fully funded cultural exchange for Cambodian students. Deadline: May 15, 2026. Apply: https://opportunityforcambodia.com/exchange",
         "YSEALI Academic Fellowship 2026 — 5-week leadership fellowship in the United States. Who can apply: Cambodian youth 18-25. Apply: https://opportunityforcambodia.com/yseali",
         "National Business Plan Competition 2026 — Win $2,000 prize! Open to university teams. Deadline: June 1, 2026. Register: https://example.com/compete",
+        "[ACTSmart Incubation Cohort 3: Smart — Opportunity for Cambodia]\nStartup incubation program offering $8,000 seed grant in Phnom Penh. Apply: https://opportunityforcambodia.com/actsmart",
         "សិក្ខាសាលាឥតគិតថ្លៃ ២ ថ្ងៃ (Free 2-Day Workshop on Digital Marketing) — Register now via https://example.com/workshop",
     ],
 )
@@ -388,29 +389,38 @@ def test_telegram_vision_prefers_qwen_27b_and_falls_back_to_gemini():
     }
 
     # 1. Qwen 27B primary succeeds -> Gemini is NOT called
-    with (
-        patch.object(tv, "get_telegram_ai_mode", return_value="hybrid"),
-        patch.object(tv, "is_openai_compatible_configured", return_value=True),
-        patch.object(tv, "_download_image_b64", return_value=("image/jpeg", "ZmFrZQ==")),
-        patch.object(tv, "generate_qwen_vision_json", return_value=qwen_payload) as mock_qwen,
-        patch.object(tv, "_call_gemini_vision", return_value=gemini_payload) as mock_gemini,
-    ):
-        out = tv.extract_telegram_job_with_vision("LESSO hiring", "https://cdn.example.com/lesso.jpg")
-        assert out == qwen_payload
-        mock_qwen.assert_called_once()
-        mock_gemini.assert_not_called()
+    tv.reset_gemini_vision_cooldowns()
+    try:
+        with (
+            patch.object(tv.settings, "RAG_LLM_PROVIDER", "auto"),
+            patch.object(tv.settings, "RAG_LLM_MODEL", "qwen/qwen3.8-27b"),
+            patch.object(tv, "get_telegram_ai_mode", return_value="hybrid"),
+            patch.object(tv, "is_openai_compatible_configured", return_value=True),
+            patch.object(tv, "_download_image_b64", return_value=("image/jpeg", "ZmFrZQ==")),
+            patch.object(tv, "generate_qwen_vision_json", return_value=qwen_payload) as mock_qwen,
+            patch.object(tv, "_call_gemini_vision", return_value=gemini_payload) as mock_gemini,
+        ):
+            out = tv.extract_telegram_job_with_vision("LESSO hiring", "https://cdn.example.com/lesso.jpg")
+            assert out == qwen_payload
+            mock_qwen.assert_called_once()
+            mock_gemini.assert_not_called()
 
-    # 2. Qwen 27B fails (None) -> automatically falls back to Gemini Flash Vision
-    with (
-        patch.object(tv, "get_telegram_ai_mode", return_value="hybrid"),
-        patch.object(tv, "is_openai_compatible_configured", return_value=True),
-        patch.object(tv, "_download_image_b64", return_value=("image/jpeg", "ZmFrZQ==")),
-        patch.object(tv, "generate_qwen_vision_json", return_value=None),
-        patch.object(tv, "_call_gemini_vision", return_value=gemini_payload) as mock_gemini_fb,
-    ):
-        out_fb = tv.extract_telegram_job_with_vision("LESSO hiring", "https://cdn.example.com/lesso.jpg")
-        assert out_fb == gemini_payload
-        mock_gemini_fb.assert_called_once()
+        # 2. Qwen 27B fails (None) -> automatically falls back to Gemini Flash Vision
+        tv.reset_gemini_vision_cooldowns()
+        with (
+            patch.object(tv.settings, "RAG_LLM_PROVIDER", "auto"),
+            patch.object(tv.settings, "RAG_LLM_MODEL", "qwen/qwen3.8-27b"),
+            patch.object(tv, "get_telegram_ai_mode", return_value="hybrid"),
+            patch.object(tv, "is_openai_compatible_configured", return_value=True),
+            patch.object(tv, "_download_image_b64", return_value=("image/jpeg", "ZmFrZQ==")),
+            patch.object(tv, "generate_qwen_vision_json", return_value=None),
+            patch.object(tv, "_call_gemini_vision", return_value=gemini_payload) as mock_gemini_fb,
+        ):
+            out_fb = tv.extract_telegram_job_with_vision("LESSO hiring", "https://cdn.example.com/lesso.jpg")
+            assert out_fb == gemini_payload
+            mock_gemini_fb.assert_called_once()
+    finally:
+        tv.reset_gemini_vision_cooldowns()
 
 
 def test_chip_mong_generic_hiring_banner_triggers_hybrid_vision_and_rejects_without_vision():
@@ -506,6 +516,828 @@ def test_generic_hr_teasers_and_social_follow_captions_never_become_fake_titles(
             with pytest.raises(NotAJob) as exc:
                 tg_parse(raw)
             assert exc.value.reason == "missing_job_title"
+
+
+def test_docx_extractor_reads_real_jd_and_skips_blank_application_form():
+    import io
+    import zipfile
+    from app.pipeline.tools.document_extractor import (
+        extract_docx_bytes,
+        is_blank_application_form,
+    )
+
+    def _make_docx(paragraphs: list[str]) -> bytes:
+        body = "".join(
+            f"<w:p><w:r><w:t>{p}</w:t></w:r></w:p>" for p in paragraphs
+        )
+        xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            f"<w:body>{body}</w:body></w:document>"
+        )
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("word/document.xml", xml.encode("utf-8"))
+        return buf.getvalue()
+
+    # 1. Real bilingual JD .docx -> extracted cleanly & NOT flagged as blank form
+    jd_bytes = _make_docx([
+        "Job Description: Software Engineer (Backend)",
+        "Responsibilities: Build FastAPI microservices and PostgreSQL pipelines.",
+        "Requirements: Bachelor degree in CS, 2+ years Python experience.",
+        "Salary: $900 - $1,300 / month, Full-time, Phnom Penh.",
+    ])
+    jd_text = extract_docx_bytes(jd_bytes)
+    assert "Build FastAPI microservices" in jd_text
+    assert is_blank_application_form(jd_text, "https://example.com/jd.docx") is False
+
+    # 2. Blank Khmer application form (like LOLC hrd-007-.docx) -> detected & skipped!
+    blank_bytes = _make_docx([
+        "ព្រះរាជាណាចក្រកម្ពុជា ពាក្យសុំចូលបម្រើការងារ",
+        "ឈ្មោះ ៖ .................... ភេទ ៖ ............",
+        "ថ្ងៃខែឆ្នាំកំណើត ៖ ......... ខែ............. ឆ្នាំ...........",
+        "ទីកន្លែងកំណើត ៖ ភូមិ ............ ឃុំ ............",
+    ])
+    blank_text = extract_docx_bytes(blank_bytes)
+    assert is_blank_application_form(blank_text, "https://www.lolc.com.kh/storage/documents/hrd-007-.docx") is True
+
+
+def test_short_caption_with_title_and_poster_triggers_hybrid_vision_for_missing_details():
+    """Post has a real title in caption, but requirements/salary live inside the poster image."""
+    text = (
+        "Position: Life Consultant\n"
+        "Company: AIA Cambodia\n"
+        "Apply now: hr@aia.com.kh"
+    )
+    raw = _make_raw(
+        text,
+        source_name="@JobNetCambodia",
+        ext_id="9201",
+        image_url="https://cdn.example.com/aia_poster.jpg",
+    )
+    mock_vision = {
+        "is_job": True,
+        "title": "Life Consultant",
+        "company": "AIA Cambodia",
+        "location": "Phnom Penh",
+        "salary": "$600 - $1,000",
+        "job_type": "full_time",
+        "skills": ["Sales", "Customer Service"],
+        "contacts": ["hr@aia.com.kh"],
+        "extra_details": "Responsibilities: Advise clients on insurance plans. Requirements: Bachelor degree, strong communication.",
+    }
+    with (
+        patch.object(tg_parse_mod, "get_telegram_ai_mode", return_value="hybrid"),
+        patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=True),
+        patch.object(tg_parse_mod, "extract_telegram_job_with_vision", return_value=mock_vision) as mock_vis,
+    ):
+        parsed = tg_parse(raw)
+
+    mock_vis.assert_called_once()
+    values = normalize(parsed, raw)
+    assert validate_job_values(values) is values
+    assert values["title"] == "Life Consultant"
+    assert values["salary_min"] == 600.0
+    assert "Phnom Penh" in values["location"]
+
+
+def test_attached_google_doc_and_scanned_pdf_rescue_short_telegram_posts():
+    # 1. Google Doc JD attached to short caption -> rescues full requirements & passes Stage 3c
+    text_gdoc = (
+        "Position: Career Center Intern\n"
+        "Company: Svay Rieng University\n"
+        "Read full JD: https://docs.google.com/document/d/1QpwuLpcCOroDyUe5VL0-OmXLxcCmdyggEPwgNqVnR54/edit\n"
+        "Email: career@sru.edu.kh"
+    )
+    raw_gdoc = _make_raw(text_gdoc, source_name="@internshipscambodia", ext_id="9202")
+    mock_doc_res = {
+        "kind": "gdoc",
+        "text": (
+            "Career Center Internship Job Description\n"
+            "Responsibilities: Assist students with CV preparation and career workshops.\n"
+            "Requirements: Year 3 or Year 4 university student, strong Khmer and English.\n"
+            "Location: Svay Rieng, Full-time internship."
+        ),
+        "pdf_b64": None,
+        "skipped_reason": None,
+    }
+    with (
+        patch.object(tg_parse_mod, "is_document_extraction_enabled", return_value=True),
+        patch.object(tg_parse_mod, "extract_document_content", return_value=mock_doc_res),
+    ):
+        parsed = tg_parse(raw_gdoc)
+    values = normalize(parsed, raw_gdoc)
+    assert validate_job_values(values) is values
+    assert "[Attached Job Document]" in values["description"]
+    assert "Svay Rieng" in values["location"]
+
+    # 2. Scanned PDF JD link -> falls back to Gemini native PDF Vision cleanly
+    text_pdf = (
+        "Company: Wing Bank\n"
+        "Full job announcement PDF: https://wingbank.com.kh/jobs/devops_jd.pdf\n"
+        "Email: jobs@wingbank.com.kh"
+    )
+    raw_pdf = _make_raw(text_pdf, source_name="@camhrjobs", ext_id="9203")
+    mock_pdf_doc = {"kind": "pdf", "text": "", "pdf_b64": "JVBERi0xLjQ=", "skipped_reason": None}
+    mock_pdf_vision = {
+        "is_job": True,
+        "title": "DevOps Engineer",
+        "company": "Wing Bank",
+        "location": "Phnom Penh",
+        "salary": "$1,500 - $2,200",
+        "job_type": "full_time",
+        "skills": ["Docker", "Kubernetes", "Linux"],
+        "contacts": ["jobs@wingbank.com.kh"],
+        "extra_details": "Responsibilities: Maintain CI/CD pipelines. Requirements: 3+ years DevOps experience.",
+    }
+    with (
+        patch.object(tg_parse_mod, "is_document_extraction_enabled", return_value=True),
+        patch.object(tg_parse_mod, "extract_document_content", return_value=mock_pdf_doc),
+        patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=True),
+        patch.object(tg_parse_mod, "extract_telegram_job_from_pdf_b64", return_value=mock_pdf_vision) as mock_pdf_fn,
+    ):
+        parsed_pdf = tg_parse(raw_pdf)
+    mock_pdf_fn.assert_called_once()
+    values_pdf = normalize(parsed_pdf, raw_pdf)
+    assert validate_job_values(values_pdf) is values_pdf
+    assert values_pdf["title"] == "DevOps Engineer"
+    assert values_pdf["salary_min"] == 1500.0
+
+
+def test_multi_slide_poster_carousel_falls_back_to_second_slide_and_ceremony_rejected():
+    from app.pipeline.tools import telegram_vision as tv
+
+    # 1. Multi-slide poster: slide #1 is cover banner (no title), slide #2 has actual role
+    slide1 = {"is_job": True, "title": None, "company": "Chip Mong"}
+    slide2 = {"is_job": True, "title": "Accountant", "company": "Chip Mong", "location": "Phnom Penh"}
+    with (
+        patch.object(tv, "is_telegram_vision_available", return_value=True),
+        patch.object(tv, "_extract_single_poster", side_effect=[slide1, slide2]) as mock_single,
+    ):
+        out = tv.extract_telegram_job_with_vision(
+            "WE'RE HIRING",
+            image_urls=["https://cdn.example.com/slide1.jpg", "https://cdn.example.com/slide2.jpg"],
+        )
+    assert mock_single.call_count == 2
+    assert out["title"] == "Accountant"
+
+    # 2. Grand opening celebration album (no hiring signal, no contact) -> rejected immediately
+    ceremony_raw = _make_raw(
+        "🎉 អបអរសាទរក្នុងឱកាសដ៏វិសេសវិសាលនៃពិធីបើកសម្ពោធជាផ្លូវការផ្សារជីប ម៉ុង សាខាទី២០!",
+        source_name="@cmsmcareers",
+        ext_id="9204",
+        image_url="https://cdn.example.com/opening.jpg",
+    )
+    with pytest.raises(NotAJob) as exc:
+        tg_parse(ceremony_raw)
+    assert exc.value.reason == "non_job_announcement"
+
+
+def test_jobnet_khmer_inline_hiring_format_rescued_deterministically():
+    text = (
+        "True Money Cambodia កំពុងត្រូវការជ្រើស Lead Database Administrator "
+        "ឱកាសការងារពេញម៉ោង ប្រាក់ខែល្អ លក្ខខណ្ឌ: បរិញ្ញាបត្រ IT និងបទពិសោធន៍ ៣ ឆ្នាំ។\n"
+        "ទីតាំង: ភ្នំពេញ\n"
+        "ដាក់ពាក្យតាមរយៈ: https://www.jobnet.com.kh/jobs/lead-database-administrator-12345"
+    )
+    raw = _make_raw(text, source_name="@JobNetCambodia", ext_id="2480")
+    with patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=False):
+        parsed = tg_parse(raw)
+    values = normalize(parsed, raw)
+    assert validate_job_values(values) is values
+    assert values["title"] == "Lead Database Administrator"
+    assert values["company"] == "True Money Cambodia"
+    assert "Phnom Penh" in values["location"]
+
+    # Vorasak Trading inline Khmer staff hiring + specific role
+    text2 = (
+        "📣 Vorasak Trading កំពុងជ្រើសរើសបុគ្គលិក ផ្នែកលក់ខាងក្រៅ\n"
+        "ប្រាក់ខែ: $350 - $500 / ខែ, ពេញម៉ោង\n"
+        "ទីតាំង: ភ្នំពេញ\n"
+        "តេលេក្រាម: 012 345 678"
+    )
+    raw2 = _make_raw(text2, source_name="@CBjobopportunity", ext_id="21010")
+    with patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=False):
+        parsed2 = tg_parse(raw2)
+    values2 = normalize(parsed2, raw2)
+    assert validate_job_values(values2) is values2
+    assert values2["title"] == "ផ្នែកលក់ខាងក្រៅ"
+    assert values2["company"] == "Vorasak Trading"
+    assert "Phnom Penh" in values2["location"]
+
+
+def test_o4c_bracket_header_extracts_role_and_company_and_rejects_youth_program():
+    # 1. Real O4C internship post -> extracts role & company cleanly, never uses "Format: ..." as title
+    real_o4c = (
+        "[Field Communications & Multimedia Intern: WWF-Cambodia — Opportunity for Cambodia]\n"
+        "Format: Part-Time Internship\n"
+        "Location: Phnom Penh\n"
+        "Responsibilities: Produce photo and video stories supporting conservation projects.\n"
+        "Requirements: University student or fresh graduate in Media or Communications.\n"
+        "Apply: https://opportunityforcambodia.com/opportunities/wwf-intern"
+    )
+    raw = _make_raw(real_o4c, source_name="@opportunityforcambodia", ext_id="213")
+    with patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=False):
+        parsed = tg_parse(raw)
+    values = normalize(parsed, raw)
+    assert validate_job_values(values) is values
+    assert values["title"] == "Field Communications & Multimedia Intern"
+    assert values["company"] == "WWF-Cambodia"
+    assert values["job_type"] == "internship"
+    assert not values["title"].lower().startswith("format:")
+
+    # 2. Youth Program format -> rejected cleanly
+    youth_o4c = (
+        "[Youth Leadership Fellowship: The NGO Forum on Cambodia — Opportunity for Cambodia]\n"
+        "Format: Youth Program\n"
+        "Location: Cambodia\n"
+        "Apply: https://opportunityforcambodia.com/opportunities/ngo-youth"
+    )
+    raw_youth = _make_raw(youth_o4c, source_name="@opportunityforcambodia", ext_id="214")
+    with pytest.raises(NotAJob) as exc_y:
+        tg_parse(raw_youth)
+    assert exc_y.value.reason == "non_job_opportunity"
+
+    # 3. Category digest -> rejected cleanly
+    digest_o4c = (
+        "[Jobs With Impact — Opportunity for Cambodia]\n"
+        "Weekly roundup of NGO roles across Cambodia.\n"
+        "https://opportunityforcambodia.com/jobs"
+    )
+    raw_digest = _make_raw(digest_o4c, source_name="@opportunityforcambodia", ext_id="216")
+    with pytest.raises(NotAJob) as exc_d:
+        tg_parse(raw_digest)
+    assert exc_d.value.reason == "non_job_opportunity"
+
+
+def test_junk_titles_marketing_sentences_and_bogus_locations_are_cleaned():
+    from app.pipeline.normalize import normalize_location_value
+
+    # 1. Bare domain & Khmer attachment notice cannot become titles (both Stage 2 & Stage 3c)
+    for bad_text in (
+        "JobNet.com.kh\nApply via email: jobs@jobnet.com.kh\nFull-time, Bachelor degree, $500/month.",
+        "សម្រាប់ព័ត៌មានលម្អិត សូមមើលឯកសារភ្ជាប់មកជាមួយ។\nApply: hr@example.com\nFull-time, $400/month, Bachelor degree.",
+    ):
+        raw = _make_raw(bad_text, source_name="@JobNetCambodia", ext_id="9300")
+        with patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=False):
+            with pytest.raises(NotAJob) as exc:
+                tg_parse(raw)
+            assert exc.value.reason == "missing_job_title"
+
+    for bad_title in (
+        "JobNet.com.kh",
+        "Format: Internship",
+        "សម្រាប់ព័ត៌មានលម្អិត សូមមើលឯកសារភ្ជាប់មកជាមួយ។",
+        "ផ្តល់ជូននូវឱកាសការងារថ្មីៗទាំងអស់ នៅលើគេហទំព័រតែមួយ។",
+        "សូមចុច Like និង Follow ផេក ដើម្បីទទួលបានព័ត៌មានអំពីឱកាសការងារនៅ អិលអូអិលស៊ី បានឆាប់រហ័ស",
+    ):
+        with pytest.raises(NotAJob) as exc_v:
+            validate_job_values(
+                {
+                    "title": bad_title,
+                    "company": "Acme Cambodia",
+                    "description": "Full-time position in Phnom Penh. Requirements: Bachelor degree, 2 years experience. Salary $500.",
+                    "apply_email": "hr@acme.com",
+                }
+            )
+        assert exc_v.value.reason == "incomplete:invalid_title"
+
+    # 2. Long marketing sentence "strong retail leaders who are passionate..." -> rejected without Vision
+    marketing = (
+        "Chip Mong Supermarket is looking for strong retail leaders who are passionate about "
+        "operational excellence, team development, and driving business performance across multiple stores.\n"
+        "Email: hr@chipmong.com"
+    )
+    raw_m = _make_raw(marketing, source_name="@cmsmcareers", ext_id="455", image_url="https://cdn.example.com/455.jpg")
+    with patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=False):
+        with pytest.raises(NotAJob) as exc_m:
+            tg_parse(raw_m)
+        assert exc_m.value.reason == "missing_job_title"
+
+    # 3. Pass 2 trims "to lead operations..." -> clean "General Manager"
+    clean_gm = (
+        "BYD Khiev Auto is seeking a General Manager to lead operations across our 3 showrooms in Phnom Penh.\n"
+        "Requirements: 5+ years automotive management experience, Full-time.\n"
+        "Apply: hr@bydkhiev.com"
+    )
+    raw_gm = _make_raw(clean_gm, source_name="@CBjobopportunity", ext_id="9301")
+    with patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=False):
+        parsed_gm = tg_parse(raw_gm)
+    assert parsed_gm.title == "General Manager"
+    assert parsed_gm.company == "BYD Khiev Auto"
+
+    # 4. Bogus locations ("Google Maps", "Location: Cambodia", "Address: ...") cleaned properly
+    assert normalize_location_value("Google Maps") == ("", None)
+    assert normalize_location_value("https://maps.app.goo.gl/abc") == ("", None)
+    assert normalize_location_value("Location: Cambodia") == ("Cambodia", "Cambodia")
+    assert normalize_location_value("Address: BYD Cambodia, City Mall on Road 217 (1F)") == (
+        "BYD Cambodia, City Mall on Road 217 (1F)",
+        "BYD Cambodia, City Mall on Road 217 (1F)",
+    )
+
+
+def test_qwen_openai_compatible_429_activates_cooldown_circuit_breaker():
+    from unittest.mock import MagicMock
+    from app.services import rag_llm_client as rlc
+
+    rlc.reset_openai_cooldown()
+    resp_429 = MagicMock(status_code=429)
+    try:
+        with (
+            patch.object(rlc, "_resolve_openai_compatible_url", return_value="https://api.groq.com/openai/v1/chat/completions"),
+            patch("app.services.rag_llm_client.requests.post", return_value=resp_429) as mock_post,
+        ):
+            assert rlc.generate_qwen_vision_json("prompt", "caption", "ZmFrZQ==") is None
+            assert rlc.generate_qwen_vision_json("prompt", "caption", "ZmFrZQ==") is None
+            assert rlc.generate_qwen_json("prompt") is None
+            assert mock_post.call_count == 1
+    finally:
+        rlc.reset_openai_cooldown()
+
+
+def test_gemini_vision_rotates_to_fallback_model_on_429_and_caches_per_model_cooldown():
+    from unittest.mock import MagicMock
+    from app.pipeline.tools import telegram_vision as tv
+    from app.services import gemini_client as gc
+
+    tv.reset_gemini_vision_cooldowns()
+    resp_429 = MagicMock(status_code=429)
+    resp_200 = MagicMock(status_code=200)
+    resp_200.json.return_value = {
+        "candidates": [
+            {"content": {"parts": [{"text": '{"is_job": true, "title": "Supervisor, Wholesale", "company": "Chip Mong Supermarket"}'}]}}
+        ]
+    }
+    try:
+        with (
+            patch.object(tv, "_is_gemini_vision_ready", return_value=True),
+            patch.object(gc, "get_gemini_config", return_value=(True, "fake-key", "gemini-3-flash-preview")),
+            patch("requests.post", side_effect=[resp_429, resp_200, resp_200]) as mock_post,
+        ):
+            # Call 1: primary returns 429 -> automatically fails over to gemini-3.5-flash-lite and succeeds!
+            res1 = tv._call_gemini_vision("WE'RE HIRING", ("image/jpeg", "ZmFrZQ=="), timeout=10)
+            assert res1 is not None and res1["title"] == "Supervisor, Wholesale"
+            assert mock_post.call_count == 2
+            assert "gemini-3-flash-preview" in mock_post.call_args_list[0].args[0]
+            assert "gemini-3.5-flash-lite" in mock_post.call_args_list[1].args[0]
+
+            # Call 2: primary is skipped automatically (in cooldown), goes straight to gemini-3.5-flash-lite!
+            res2 = tv._call_gemini_vision("WE'RE HIRING", ("image/jpeg", "ZmFrZQ=="), timeout=10)
+            assert res2 is not None and res2["title"] == "Supervisor, Wholesale"
+            assert mock_post.call_count == 3
+            assert "gemini-3.5-flash-lite" in mock_post.call_args_list[2].args[0]
+    finally:
+        tv.reset_gemini_vision_cooldowns()
+
+
+def test_ssrf_guard_blocks_internal_and_metadata_urls_and_allows_public_https():
+    from app.pipeline.tools import document_extractor as de
+    from app.pipeline.tools import telegram_vision as tv
+    from app.pipeline.tools import url_safety as us
+
+    blocked_urls = [
+        "http://127.0.0.1:8000/api/v1/jobs",
+        "http://localhost/admin",
+        "http://[::1]/secret",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://10.0.0.1/internal.pdf",
+        "http://192.168.1.10/jd.docx",
+        "http://172.16.0.5/poster.jpg",
+        "http://metadata.google.internal/computeMetadata/v1/",
+        "http://user:pass@example.com/jd.pdf",
+        "file:///etc/passwd",
+        "ftp://example.com/jd.pdf",
+    ]
+    for bad in blocked_urls:
+        assert us.is_safe_public_url(bad) is False, f"Expected SSRF guard to block {bad}"
+
+    # Document extractor & Vision image downloader refuse internal URLs without network calls
+    doc_res = de.extract_document_content("http://169.254.169.254/latest/meta-data/iam.pdf")
+    assert doc_res["skipped_reason"] == "blocked_unsafe_url"
+    assert tv._download_image_b64("http://127.0.0.1:8000/poster.jpg", timeout=5) is None
+
+    # Public hostname resolving to a real public IP passes (DNS mocked so test is 100% offline)
+    fake_public_dns = [(2, 1, 6, "", ("149.154.167.99", 443))]
+    with patch.object(us.socket, "getaddrinfo", return_value=fake_public_dns):
+        assert us.is_safe_public_url("https://cdn4.cdn-telegram.org/file/poster.jpg") is True
+
+    # DNS rebinding to a private IP is blocked too
+    fake_private_dns = [(2, 1, 6, "", ("10.0.0.42", 443))]
+    with patch.object(us.socket, "getaddrinfo", return_value=fake_private_dns):
+        assert us.is_safe_public_url("https://rebind.example.com/poster.jpg") is False
+
+
+def test_docx_extractor_preserves_paragraphs_and_table_rows_in_reading_order():
+    import io
+    import zipfile
+    from app.pipeline.tools.document_extractor import extract_docx_bytes
+
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        "<w:body>"
+        "<w:p><w:r><w:t>ABA Bank — Job Announcement</w:t></w:r></w:p>"
+        "<w:tbl>"
+        "<w:tr>"
+        "<w:tc><w:p><w:r><w:t>Position</w:t></w:r></w:p></w:tc>"
+        "<w:tc><w:p><w:r><w:t>Location</w:t></w:r></w:p></w:tc>"
+        "<w:tc><w:p><w:r><w:t>Salary</w:t></w:r></w:p></w:tc>"
+        "</w:tr>"
+        "<w:tr>"
+        "<w:tc><w:p><w:r><w:t>Senior Flutter Developer</w:t></w:r></w:p></w:tc>"
+        "<w:tc><w:p><w:r><w:t>ភ្នំពេញ (Phnom Penh)</w:t></w:r></w:p></w:tc>"
+        "<w:tc><w:p><w:r><w:t>$1,500 - $2,200</w:t></w:r></w:p></w:tc>"
+        "</w:tr>"
+        "</w:tbl>"
+        "<w:p><w:r><w:t>Apply via email: careers@ababank.com</w:t></w:r></w:p>"
+        "</w:body></w:document>"
+    )
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("word/document.xml", xml.encode("utf-8"))
+
+    extracted = extract_docx_bytes(buf.getvalue())
+    lines = extracted.splitlines()
+    assert lines[0] == "ABA Bank — Job Announcement"
+    assert lines[1] == "Position | Location | Salary"
+    assert lines[2] == "Senior Flutter Developer | ភ្នំពេញ (Phnom Penh) | $1,500 - $2,200"
+    assert lines[3] == "Apply via email: careers@ababank.com"
+
+
+def test_spec05_image_only_poster_rescued_by_vision_and_rejected_without_vision():
+    raw = _make_raw(
+        "[image only]",
+        source_name="@CBjobopportunity",
+        ext_id="9405",
+        image_url="https://cdn.example.com/poster_only.jpg",
+        has_image=True,
+    )
+    # 1. Without Vision -> strictly rejected with explicit "image only" reason
+    with patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=False):
+        with pytest.raises(NotAJob) as exc:
+            tg_parse(raw)
+        assert exc.value.reason == "image only"
+
+    # 2. With Vision -> rescues full vacancy cleanly from poster image
+    mock_vision = {
+        "is_job": True,
+        "title": "Graphic Designer",
+        "company": "Brown Coffee Cambodia",
+        "location": "Phnom Penh",
+        "salary": "$500 - $700",
+        "job_type": "full_time",
+        "skills": ["Photoshop", "Illustrator"],
+        "contacts": ["hr@browncoffee.com.kh"],
+        "extra_details": "Responsibilities: Design marketing posters. Requirements: 1+ year experience.",
+    }
+    with (
+        patch.object(tg_parse_mod, "get_telegram_ai_mode", return_value="hybrid"),
+        patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=True),
+        patch.object(tg_parse_mod, "extract_telegram_job_with_vision", return_value=mock_vision),
+    ):
+        parsed = tg_parse(raw)
+    values = normalize(parsed, raw)
+    assert validate_job_values(values) is values
+    assert values["title"] == "Graphic Designer"
+    assert values["company"] == "Brown Coffee Cambodia"
+    assert values["salary_min"] == 500.0
+
+
+def test_spec08_pdf_with_selectable_text_extracts_jd_and_skips_blank_pdf():
+    from app.pipeline.tools import document_extractor as de
+
+    fake_pdf = b"%PDF-1.4 fake selectable pdf bytes"
+    jd_text = (
+        "Job Title: Data Analyst\n"
+        "Company: Smart Axiata\n"
+        "Responsibilities: Build SQL dashboards and KPI reports.\n"
+        "Requirements: Bachelor degree in Statistics or CS, 2 years SQL experience.\n"
+        "Location: Phnom Penh, Full-time."
+    )
+    with (
+        patch.object(de, "is_safe_public_url", return_value=True),
+        patch.object(de, "_download_bytes", return_value=("application/pdf", fake_pdf)),
+        patch.object(de, "extract_pdf_bytes_text", return_value=jd_text),
+    ):
+        res = de.extract_document_content("https://example.com/data_analyst_jd.pdf")
+    assert res["kind"] == "pdf"
+    assert "Build SQL dashboards" in res["text"]
+    assert res["pdf_b64"] is None  # No Vision call needed when selectable text exists!
+    assert res["skipped_reason"] is None
+
+    # Blank PDF application form -> skipped cleanly
+    blank_pdf_text = (
+        "ពាក្យសុំចូលបម្រើការងារ\n"
+        "ឈ្មោះ ៖ ................ ថ្ងៃខែឆ្នាំកំណើត ៖ ..........\n"
+        "ទីកន្លែងកំណើត ៖ ............. លេខទូរសព្ទ ៖ ............"
+    )
+    with (
+        patch.object(de, "is_safe_public_url", return_value=True),
+        patch.object(de, "_download_bytes", return_value=("application/pdf", fake_pdf)),
+        patch.object(de, "extract_pdf_bytes_text", return_value=blank_pdf_text),
+    ):
+        res_blank = de.extract_document_content("https://example.com/application_form.pdf")
+    assert res_blank["text"] == ""
+    assert res_blank["skipped_reason"] == "blank_application_form"
+
+
+def test_spec10_google_docs_private_or_inaccessible_link_handled_gracefully():
+    from app.pipeline.tools import document_extractor as de
+
+    # Google returns a text/html sign-in page for private/restricted Google Docs
+    with (
+        patch.object(de, "is_safe_public_url", return_value=True),
+        patch.object(de, "_download_bytes", return_value=("text/html", b"<html>Sign in - Google Accounts</html>")),
+    ):
+        res = de.extract_document_content(
+            "https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQrStUvWxYz/edit"
+        )
+    assert res["kind"] == "gdoc"
+    assert res["text"] == ""
+    assert res["skipped_reason"] == "private_or_unavailable"
+
+
+def test_spec11_document_with_multiple_job_vacancies_extracts_all_positions():
+    import io
+    import zipfile
+    from app.pipeline.tools.document_extractor import extract_docx_bytes
+
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        "<w:body>"
+        "<w:p><w:r><w:t>Wing Bank — Open IT Positions (Q4)</w:t></w:r></w:p>"
+        "<w:tbl>"
+        "<w:tr>"
+        "<w:tc><w:p><w:r><w:t>1. Backend Python Developer</w:t></w:r></w:p></w:tc>"
+        "<w:tc><w:p><w:r><w:t>2 positions</w:t></w:r></w:p></w:tc>"
+        "<w:tc><w:p><w:r><w:t>Phnom Penh</w:t></w:r></w:p></w:tc>"
+        "</w:tr>"
+        "<w:tr>"
+        "<w:tc><w:p><w:r><w:t>2. QA Automation Engineer</w:t></w:r></w:p></w:tc>"
+        "<w:tc><w:p><w:r><w:t>1 position</w:t></w:r></w:p></w:tc>"
+        "<w:tc><w:p><w:r><w:t>Phnom Penh</w:t></w:r></w:p></w:tc>"
+        "</w:tr>"
+        "<w:tr>"
+        "<w:tc><w:p><w:r><w:t>3. DevOps Engineer</w:t></w:r></w:p></w:tc>"
+        "<w:tc><w:p><w:r><w:t>1 position</w:t></w:r></w:p></w:tc>"
+        "<w:tc><w:p><w:r><w:t>Hybrid</w:t></w:r></w:p></w:tc>"
+        "</w:tr>"
+        "</w:tbl>"
+        "</w:body></w:document>"
+    )
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("word/document.xml", xml.encode("utf-8"))
+
+    extracted = extract_docx_bytes(buf.getvalue())
+    assert "1. Backend Python Developer | 2 positions | Phnom Penh" in extracted
+    assert "2. QA Automation Engineer | 1 position | Phnom Penh" in extracted
+    assert "3. DevOps Engineer | 1 position | Hybrid" in extracted
+
+
+def test_spec15_missing_application_contact_and_url_is_rejected():
+    # Valid title + description, but ZERO email/phone/telegram AND ZERO application/source URL
+    values = {
+        "title": "Senior Accountant",
+        "company": "Acme Cambodia",
+        "location": "Phnom Penh",
+        "normalized_location": "Phnom Penh, Cambodia",
+        "description": (
+            "Responsibilities: Prepare monthly financial statements and tax declarations. "
+            "Requirements: Bachelor degree in Accounting, 3 years experience, Full-time."
+        ),
+        "apply_email": None,
+        "apply_phone": None,
+        "apply_telegram": None,
+        "application_url": None,
+        "source_url": "",
+    }
+    with pytest.raises(NotAJob) as exc:
+        validate_job_values(values)
+    assert exc.value.reason == "incomplete:no_apply_channel"
+
+
+def test_spec16_ai_provider_total_failure_falls_back_gracefully_without_crash():
+    # 1. Complete caption + poster where BOTH Qwen & Gemini return None -> rules still succeed!
+    complete_text = (
+        "Position: QA Engineer\n"
+        "Company: Wing Bank\n"
+        "Location: Phnom Penh\n"
+        "Responsibilities: Write automated API and Flutter tests.\n"
+        "Requirements: 2+ years QA experience, Bachelor degree, Full-time.\n"
+        "Apply: jobs@wingbank.com.kh"
+    )
+    raw_ok = _make_raw(complete_text, ext_id="9416", image_url="https://cdn.example.com/qa.jpg")
+    with (
+        patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=True),
+        patch.object(tg_parse_mod, "extract_telegram_job_with_vision", return_value=None),
+    ):
+        parsed = tg_parse(raw_ok)
+    values = normalize(parsed, raw_ok)
+    assert validate_job_values(values) is values
+    assert values["title"] == "QA Engineer"
+
+    # 2. Poster-only banner where BOTH AI providers fail (return None) -> cleanly rejected, never crashes
+    banner_raw = _make_raw(
+        "📣 WE'RE HIRING | CHIP MONG SUPERMARKET\nSend CV: hr@chipmong.com",
+        source_name="@cmsmcareers",
+        ext_id="9417",
+        image_url="https://cdn.example.com/banner.jpg",
+    )
+    with (
+        patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=True),
+        patch.object(tg_parse_mod, "extract_telegram_job_with_vision", return_value=None),
+    ):
+        with pytest.raises(NotAJob) as exc:
+            tg_parse(banner_raw)
+        assert exc.value.reason == "missing_job_title"
+
+
+def test_spec17_18_dedup_merges_duplicates_but_keeps_different_roles_at_same_company(test_db):
+    from app.models.models import JobListing
+    from app.pipeline.run import process_pending
+    from app.pipeline.sources import telegram as tg_source
+
+    # 1. Same vacancy posted twice (1st without salary, 2nd reposted WITH salary) -> 1 JobListing, gap-filled!
+    r1 = _make_raw(
+        "Position: Senior Security Architect\nCompany: ABA Bank\nLocation: Phnom Penh\n"
+        "Responsibilities: Design cloud and AI security architecture.\n"
+        "Requirements: 5+ years cybersecurity experience, Full-time.\n"
+        "Apply: careers@ababank.com",
+        source_name="@ababankcareer",
+        ext_id="9501",
+    )
+    r2 = _make_raw(
+        "Position: Senior Security Architect\nCompany: ABA Bank\nLocation: Phnom Penh\n"
+        "Responsibilities: Design cloud and AI security architecture.\n"
+        "Requirements: 5+ years cybersecurity experience, Full-time.\n"
+        "Salary: $2,500 - $3,500 / month\n"
+        "Apply: careers@ababank.com",
+        source_name="@CBjobopportunity",
+        ext_id="9502",
+    )
+    # 2. Different role at the SAME company (ABA Bank) -> MUST NOT merge!
+    r3 = _make_raw(
+        "Position: Small Business Loan Officer\nCompany: ABA Bank\nLocation: Phnom Penh\n"
+        "Responsibilities: Acquire SME loan clients and perform credit assessment.\n"
+        "Requirements: Bachelor degree in Finance, 1+ year banking sales, Full-time.\n"
+        "Apply: careers@ababank.com",
+        source_name="@ababankcareer",
+        ext_id="9503",
+    )
+    test_db.add_all([r1, r2, r3])
+    test_db.commit()
+
+    with patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=False):
+        res = process_pending(test_db, [tg_source], limit=10)
+
+    assert res["processed"] == 2
+    assert res["duplicates"] == 1
+    assert res["failed"] == 0
+
+    jobs = test_db.query(JobListing).order_by(JobListing.id.asc()).all()
+    assert len(jobs) == 2
+    titles = {j.title for j in jobs}
+    assert "Senior Security Architect" in titles
+    assert "Small Business Loan Officer" in titles
+    sec_job = next(j for j in jobs if j.title == "Senior Security Architect")
+    loan_job = next(j for j in jobs if j.title == "Small Business Loan Officer")
+    # Same canonical company_id, two distinct job rows, and salary gap-filled from duplicate repost
+    assert sec_job.company_id == loan_job.company_id
+    assert float(sec_job.salary_min) == 2500.0
+
+
+def test_spec19_worker_retry_and_recovery_preserves_immutable_raw_text(test_db):
+    from app.models.models import JobListing
+    from app.pipeline.run import process_pending, reset_to_pending
+    from app.pipeline.sources import telegram as tg_source
+
+    original_text = (
+        "📣 WE'RE HIRING | CHIP MONG SUPERMARKET\n"
+        "Send your CV to: hr@chipmong.com"
+    )
+    raw = _make_raw(
+        original_text,
+        source_name="@cmsmcareers",
+        ext_id="9601",
+        image_url="https://cdn.example.com/cmsm_retry.jpg",
+    )
+    test_db.add(raw)
+    test_db.commit()
+
+    # Pass 1: AI unavailable -> rejected cleanly with reason, raw_text untouched
+    with patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=False):
+        res1 = process_pending(test_db, [tg_source], limit=10)
+    assert res1["rejected"] == 1
+    test_db.refresh(raw)
+    assert raw.processing_status == "rejected"
+    assert raw.raw_text == original_text
+
+    # Pass 2: Worker resets rejected row back to pending and retries once Vision recovers
+    reset_count = reset_to_pending(test_db, source_platform="telegram", include_rejected=True)
+    assert reset_count == 1
+    mock_vision = {
+        "is_job": True,
+        "title": "Store Supervisor",
+        "company": "Chip Mong Supermarket",
+        "location": "Phnom Penh",
+        "job_type": "full_time",
+        "contacts": ["hr@chipmong.com"],
+        "extra_details": "Responsibilities: Supervise daily store operations. Requirements: 2+ years retail management.",
+    }
+    with (
+        patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=True),
+        patch.object(tg_parse_mod, "extract_telegram_job_with_vision", return_value=mock_vision),
+    ):
+        res2 = process_pending(test_db, [tg_source], limit=10)
+
+    assert res2["processed"] == 1
+    assert res2["failed"] == 0
+    test_db.refresh(raw)
+    assert raw.processing_status == "processed"
+    assert raw.raw_text == original_text  # Immutable!
+    saved_job = test_db.query(JobListing).filter(JobListing.id == raw.processed_job_id).first()
+    assert saved_job is not None and saved_job.title == "Store Supervisor"
+
+
+def test_spec20_sse_event_published_only_after_database_commit(test_db):
+    from unittest.mock import MagicMock
+    from app.api import admin as admin_api
+    from app.models.models import JobListing, User
+    from app.schemas.schemas import ProcessRawJobsRequest
+
+    raw = _make_raw(
+        "Position: Flutter Developer\nCompany: Codingate\nLocation: Phnom Penh\n"
+        "Responsibilities: Build cross-platform Flutter mobile apps.\n"
+        "Requirements: 2+ years Dart/Flutter experience, Full-time.\n"
+        "Apply: jobs@codingate.com",
+        source_name="@jobifyworks",
+        ext_id="9701",
+    )
+    test_db.add(raw)
+    test_db.commit()
+
+    observed_committed_jobs: list[int] = []
+
+    def _capture_sse(**kwargs):
+        # At the exact moment SSE fires, the new JobListing MUST ALREADY be committed in DB!
+        observed_committed_jobs.append(test_db.query(JobListing).count())
+        return kwargs
+
+    fake_admin = MagicMock(spec=User)
+    fake_admin.id = 1
+    with (
+        patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=False),
+        patch.object(admin_api, "publish_admin_event", side_effect=_capture_sse) as mock_sse,
+    ):
+        resp = admin_api.trigger_process_raw_jobs(
+            request=ProcessRawJobsRequest(limit=10, source_platform="telegram"),
+            admin=fake_admin,
+            db=test_db,
+        )
+
+    assert resp.processed == 1
+    mock_sse.assert_called_once()
+    assert observed_committed_jobs == [1]  # Job was already committed BEFORE SSE event fired!
+
+
+def test_smart_vision_routing_prefers_personal_gemini_over_shared_free_and_caches_posters():
+    from app.pipeline.tools import telegram_vision as tv
+
+    tv.reset_gemini_vision_cooldowns()
+    gemini_payload = {"is_job": True, "title": "Store Manager", "company": "Chip Mong Supermarket"}
+    try:
+        # 1. When RAG_LLM_MODEL points to a shared `:free` pool model and personal Gemini is ready,
+        #    Vision skips the shared `:free` pool and calls personal Gemini FIRST!
+        with (
+            patch.object(tv.settings, "RAG_LLM_PROVIDER", "auto"),
+            patch.object(tv.settings, "RAG_LLM_MODEL", "shared/model:free"),
+            patch.object(tv, "_is_gemini_vision_ready", return_value=True),
+            patch.object(tv, "is_openai_compatible_configured", return_value=True),
+            patch.object(tv, "get_telegram_ai_mode", return_value="hybrid"),
+            patch.object(tv, "_download_image_b64", return_value=("image/jpeg", "U0FNRV9JTUFHRQ==")),
+            patch.object(tv, "_call_gemini_vision", return_value=gemini_payload) as mock_gem,
+            patch.object(tv, "generate_qwen_vision_json", return_value=None) as mock_qwen,
+        ):
+            out1 = tv.extract_telegram_job_with_vision("WE'RE HIRING", "https://cdn.example.com/same_poster.jpg")
+            assert out1 == gemini_payload
+            mock_gem.assert_called_once()
+            mock_qwen.assert_not_called()
+
+            # 2. Second repost of the EXACT same poster image bytes -> served from in-memory cache (0 AI calls!)
+            out2 = tv.extract_telegram_job_with_vision("WE'RE HIRING", "https://cdn.example.com/repost_same_poster.jpg")
+            assert out2 == gemini_payload
+            assert mock_gem.call_count == 1  # Still 1 — second call was a 0ms cache hit!
+            mock_qwen.assert_not_called()
+    finally:
+        tv.reset_gemini_vision_cooldowns()
+
+
+
+
+
+
 
 
 

@@ -4,11 +4,11 @@ backend/app/services/rag_llm_client.py
 Provider-agnostic LLM client for JobMatch Cambodia's Bilingual RAG Chatbot.
 
 Supports:
-  - Qwen 3 (4B / 8B) or any OpenAI-compatible `/chat/completions` endpoint
-    (OpenRouter, Groq, Together, Ollama, vLLM) via:
+  - **Groq (`qwen/qwen3.8-27b`)** or any OpenAI-compatible `/chat/completions` endpoint
+    (Groq, Together, Ollama, vLLM) via:
       `RAG_LLM_PROVIDER="openai_compatible"` (or `"auto"`),
       `RAG_LLM_API_URL`, `RAG_LLM_API_KEY`, `RAG_LLM_MODEL`
-  - Gemini via existing `gemini_client.py` when `GEMINI_ENABLED=true`
+  - **Gemini** via existing `gemini_client.py` when `GEMINI_ENABLED=true`
   - Clean `None` return on failure so `chat_service.py` falls back safely
     to deterministic offline replies without crashing.
 
@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 from typing import Any, Dict, List, Optional, Tuple
 import requests
 
@@ -33,18 +34,40 @@ logger = logging.getLogger(__name__)
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>\s*", re.DOTALL | re.IGNORECASE)
 _JSON_FENCE_RE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL | re.IGNORECASE)
 _DEFAULT_GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
-_DEFAULT_OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 DEFAULT_QWEN_MODEL = "qwen/qwen3.8-27b"
+_OPENAI_RATE_LIMIT_COOLDOWN_SECONDS = 60.0
+_openai_cooldown_until: float = 0.0
+
+
+def reset_openai_cooldown() -> None:
+    """Reset the in-memory 429 cooldown (used by unit tests)."""
+    global _openai_cooldown_until
+    _openai_cooldown_until = 0.0
+
+
+def _is_openai_in_cooldown() -> bool:
+    return time.monotonic() < _openai_cooldown_until
+
+
+def _trigger_openai_cooldown(caller: str) -> None:
+    global _openai_cooldown_until
+    _openai_cooldown_until = time.monotonic() + _OPENAI_RATE_LIMIT_COOLDOWN_SECONDS
+    logger.warning(
+        "%s returned HTTP 429; cooling down OpenAI-compatible provider for %.0fs",
+        caller,
+        _OPENAI_RATE_LIMIT_COOLDOWN_SECONDS,
+    )
 
 
 def _resolve_openai_compatible_url() -> str:
     url = (settings.RAG_LLM_API_URL or "").strip()
-    if url:
-        return url
-    # Auto-detect provider URL from API key prefix when RAG_LLM_API_URL is omitted
     api_key = (settings.RAG_LLM_API_KEY or "").strip()
-    if api_key.startswith("sk-or-"):
-        return _DEFAULT_OPENROUTER_URL
+    if url:
+        # Require an API key for cloud Groq endpoints so an empty key cleanly skips to Gemini
+        if "api.groq.com" in url.lower() and not api_key:
+            return ""
+        return url
+    # Default to Groq when RAG_LLM_API_KEY is configured and RAG_LLM_API_URL is omitted
     if api_key:
         return _DEFAULT_GROQ_URL
     return ""
@@ -77,16 +100,14 @@ def _call_openai_compatible(
     history: Optional[List[Dict[str, str]]] = None,
     temperature: float = 0.3,
 ) -> Optional[Tuple[str, str]]:
-    """Call an OpenAI-compatible `/chat/completions` API (Qwen 27B via OpenRouter, etc.)."""
+    """Call Groq (`qwen/qwen3.8-27b`) or any configured OpenAI-compatible `/chat/completions` API."""
     url = _resolve_openai_compatible_url()
-    if not url:
+    if not url or _is_openai_in_cooldown():
         return None
 
     model = (settings.RAG_LLM_MODEL or DEFAULT_QWEN_MODEL).strip()
     headers = {
         "Content-Type": "application/json",
-        "HTTP-Referer": "https://jobmatchcambodia.app",
-        "X-Title": "JobMatch Cambodia",
     }
     api_key = (settings.RAG_LLM_API_KEY or "").strip()
     if api_key:
@@ -112,6 +133,9 @@ def _call_openai_compatible(
     timeout = max(3, int(getattr(settings, "RAG_LLM_TIMEOUT_SECONDS", 20)))
     try:
         resp = requests.post(url, json=payload, headers=headers, timeout=timeout)
+        if resp.status_code == 429:
+            _trigger_openai_cooldown("RAG LLM API")
+            return None
         if resp.status_code != 200:
             logger.warning("RAG LLM API returned HTTP %s", resp.status_code)
             return None
@@ -156,14 +180,12 @@ def generate_qwen_json(
 ) -> Optional[Dict[str, Any]]:
     """Call Qwen 27B (or configured OpenAI-compatible endpoint) and parse a strict JSON dict."""
     url = _resolve_openai_compatible_url()
-    if not url:
+    if not url or _is_openai_in_cooldown():
         return None
 
     model = (settings.RAG_LLM_MODEL or DEFAULT_QWEN_MODEL).strip()
     headers = {
         "Content-Type": "application/json",
-        "HTTP-Referer": "https://jobmatchcambodia.app",
-        "X-Title": "JobMatch Cambodia",
     }
     api_key = (settings.RAG_LLM_API_KEY or "").strip()
     if api_key:
@@ -181,6 +203,9 @@ def generate_qwen_json(
     req_timeout = max(3, int(timeout or getattr(settings, "RAG_LLM_TIMEOUT_SECONDS", 16)))
     try:
         resp = requests.post(url, json=payload, headers=headers, timeout=req_timeout)
+        if resp.status_code == 429:
+            _trigger_openai_cooldown("Qwen JSON API")
+            return None
         if resp.status_code != 200:
             logger.warning("Qwen JSON API returned HTTP %s", resp.status_code)
             return None
@@ -205,14 +230,12 @@ def generate_qwen_vision_json(
 ) -> Optional[Dict[str, Any]]:
     """Call Qwen 27B native multimodal vision endpoint with caption + optional base64 image."""
     url = _resolve_openai_compatible_url()
-    if not url:
+    if not url or _is_openai_in_cooldown():
         return None
 
     model = (settings.RAG_LLM_MODEL or DEFAULT_QWEN_MODEL).strip()
     headers = {
         "Content-Type": "application/json",
-        "HTTP-Referer": "https://jobmatchcambodia.app",
-        "X-Title": "JobMatch Cambodia",
     }
     api_key = (settings.RAG_LLM_API_KEY or "").strip()
     if api_key:
@@ -238,6 +261,9 @@ def generate_qwen_vision_json(
     req_timeout = max(4, int(timeout or getattr(settings, "TELEGRAM_VISION_TIMEOUT_SECONDS", 14)))
     try:
         resp = requests.post(url, json=payload, headers=headers, timeout=req_timeout)
+        if resp.status_code == 429:
+            _trigger_openai_cooldown("Qwen Vision API")
+            return None
         if resp.status_code != 200:
             logger.warning("Qwen Vision API returned HTTP %s", resp.status_code)
             return None

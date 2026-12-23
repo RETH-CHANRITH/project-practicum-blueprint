@@ -28,6 +28,8 @@ os.environ["MONID_ENABLED"] = "false"
 os.environ["GEMINI_ENABLED"] = "false"
 os.environ["RAG_LLM_API_KEY"] = ""
 os.environ["RAG_LLM_API_URL"] = ""
+os.environ["TELEGRAM_DOC_EXTRACT_ENABLED"] = "false"
+os.environ["TELEGRAM_VISION_MIN_INTERVAL_SECONDS"] = "0"
 
 from app.core.database import Base, get_db, engine as _global_engine
 import app.models  # noqa: F401  (register all tables)

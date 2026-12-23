@@ -15,6 +15,7 @@ Strict module rules:
 
 from __future__ import annotations
 
+import re
 from typing import Any, Dict, Optional, Tuple
 
 from app.models.models import RawScrapedJob
@@ -36,17 +37,33 @@ from app.services.job_classifier import (
 )
 from app.services.job_cleaner import clean_company_name, clean_job_title
 
+_LOCATION_PREFIX_RE = re.compile(
+    r"^(?:location|work\s*location|place|address|ទីតាំង(?:រោងចក្រ|ការងារ)?)\s*[:៖\-–]\s*",
+    re.IGNORECASE,
+)
+_BOGUS_LOCATION_RE = re.compile(
+    r"^(?:google\s*maps?|maps?|map\s+link|link|click\s+here|see\s+(?:poster|map|below)|tba|tbd|n/?a|none|null|unknown)$",
+    re.IGNORECASE,
+)
+
 
 def normalize_location_value(raw_location: Optional[str]) -> Tuple[str, Optional[str]]:
     """
     Normalize a location ONLY when the post explicitly names a place.
     Unknown stays empty (`""`, `None`) — never fakes `'Phnom Penh'`.
     """
-    raw = (raw_location or "").strip()
+    raw = _LOCATION_PREFIX_RE.sub("", (raw_location or "").strip()).strip()
     if not raw:
         return "", None
 
     low = raw.lower()
+    if (
+        _BOGUS_LOCATION_RE.match(raw)
+        or low.startswith(("http://", "https://"))
+        or "maps.app.goo.gl" in low
+        or "goo.gl/maps" in low
+    ):
+        return "", None
     explicit_cambodia_match = False
     for variations in CAMBODIA_PROVINCE_REGISTRY.values():
         if any(v in low for v in variations):
