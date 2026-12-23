@@ -1601,3 +1601,27 @@ html[data-theme="dark"] .orbit-pop-bar {
 html[data-theme="dark"] .orbit-pop-foot {
   color: #60a5fa;
 }
+
+/* Topbar Background Left -> Right Logo Stream in Dark Mode */
+html[data-theme="dark"] .topbar-bg-item {
+  background: #ffffff;
+  border-color: color-mix(in srgb, var(--bg-src-color, #60a5fa) 55%, #1e293b);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--bg-src-color, #60a5fa) 38%, rgba(0, 0, 0, 0.5));
+  opacity: 0.9;
+}
+
+html[data-theme="dark"] .topbar .topbar-search-pill,
+html[data-theme="dark"] .topbar .source-orbit-pill,
+html[data-theme="dark"] .topbar .btn-primary-pill:not(.solid),
+html[data-theme="dark"] .topbar .icon-circle,
+html[data-theme="dark"] .topbar .admin-profile-pill {
+  background: rgba(11, 19, 38, 0.94);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+html[data-theme="dark"] .topbar .topbar-live-badge {
+  background: rgba(6, 42, 34, 0.95);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}

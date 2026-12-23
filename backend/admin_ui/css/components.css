@@ -7125,6 +7125,88 @@
   to { transform: rotate(-360deg); }
 }
 
+/* ============================================================
+   TOPBAR BACKGROUND LAYER — AMBIENT LEFT -> RIGHT LOGO STREAM
+   ============================================================ */
+.topbar-bg-marquee {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+  display: flex;
+  align-items: center;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 7%, #000 93%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 7%, #000 93%, transparent 100%);
+}
+
+.topbar-bg-track {
+  display: inline-flex;
+  align-items: center;
+  width: max-content;
+  will-change: transform;
+  animation: topbarBgSlideLR 34s linear infinite;
+}
+
+.topbar-bg-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 38px;
+  padding-right: 38px;
+  flex-shrink: 0;
+}
+
+.topbar-bg-item {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 1.5px solid color-mix(in srgb, var(--bg-src-color, #2563eb) 36%, #ffffff);
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--bg-src-color, #2563eb) 22%, rgba(15, 23, 42, 0.08));
+  padding: 2px;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.92;
+  flex-shrink: 0;
+  image-rendering: -webkit-optimize-contrast;
+}
+
+.topbar-bg-item .orbit-logo-img,
+.topbar-bg-item .orbit-logo-fallback {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+
+/* Crisp frosted foreground topbar controls so text/icons stay 100% sharp over the vivid logo stream */
+.topbar .topbar-search-pill,
+.topbar .source-orbit-pill,
+.topbar .btn-primary-pill:not(.solid),
+.topbar .icon-circle,
+.topbar .admin-profile-pill {
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.topbar .topbar-live-badge {
+  background: #ecfdf5;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+@keyframes topbarBgSlideLR {
+  from {
+    transform: translate3d(-50%, 0, 0);
+  }
+  to {
+    transform: translate3d(0%, 0, 0);
+  }
+}
+
 @media (max-width: 1180px) {
   .topbar-live-badge .live-badge-text {
     display: none;

@@ -98,7 +98,8 @@ function buildLastDays(count = 12) {
 let _sourceCycleTimer = null;
 
 export function renderSourceStack(container, stats, sources = [], scheduleData = null) {
-  if (!container) return;
+  const bgHost = document.getElementById("topbar-bg-marquee");
+  if (!container && !bgHost) return;
   const counts = stats?.jobs_by_source || {};
   const mergedCounts = {};
   const sourceObjByKey = {};
@@ -116,9 +117,18 @@ export function renderSourceStack(container, stats, sources = [], scheduleData =
     mergedCounts[k] = (mergedCounts[k] || 0) + Number(cnt || 0);
   });
 
-  // Also reflect newly added custom scheduled sources (even if 0 jobs yet)
+  // Also include every active/registered scraper from `/admin/sources` + custom scheduled sources
+  for (const srcObj of sources || []) {
+    if (srcObj?.is_active === false) continue;
+    const mode = String(srcObj?.mode || srcObj?.status || "").toLowerCase();
+    if (mode.includes("import")) continue;
+    const k = normalizeSourceKey(srcObj.code || srcObj.name || srcObj.base_url);
+    if (k && k !== "other" && !(k in mergedCounts)) {
+      mergedCounts[k] = 0;
+    }
+  }
   for (const sc of scheduleData?.available_sources || []) {
-    if (!sc?.is_custom) continue;
+    if (!sc?.is_custom && !sc?.enabled) continue;
     const k = normalizeSourceKey(sc.key || sc.label);
     if (k && k !== "other") {
       if (!(k in mergedCounts)) mergedCounts[k] = 0;
@@ -133,12 +143,44 @@ export function renderSourceStack(container, stats, sources = [], scheduleData =
 
   const keys = Object.keys(mergedCounts).sort((a, b) => (mergedCounts[b] || 0) - (mergedCounts[a] || 0));
   const sig = keys.map((k) => `${k}:${mergedCounts[k]}`).join("|");
+  const orbitKeys = keys.slice(0, 8);
+  const bgKeys = keys; // Include ALL live + newly added custom sources automatically!
+
+  const renderLogoMarkup = (k) => {
+    const meta = buildDynamicMeta(k, sourceObjByKey[k]);
+    if (meta.logoUrl) {
+      return `<img src="${escapeHtml(meta.logoUrl)}" alt="${escapeHtml(meta.label)}" class="orbit-logo-img" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex';" /><span class="orbit-logo-fallback" style="display:none;background:${meta.color};">${escapeHtml(meta.abbr)}</span>`;
+    }
+    return `<span class="orbit-logo-fallback" style="background:${meta.color};">${escapeHtml(meta.abbr)}</span>`;
+  };
+
+  // Populate ambient Left -> Right logo stream in the topbar background layer (auto-adds new sources live!)
+  if (bgHost && bgKeys.length) {
+    const bgSig = bgKeys.join("|");
+    if (bgHost.getAttribute("data-bg-sig") !== bgSig) {
+      bgHost.setAttribute("data-bg-sig", bgSig);
+      const repeatCount = Math.max(3, Math.ceil(20 / Math.max(1, bgKeys.length)));
+      const oneGroup = [];
+      for (let r = 0; r < repeatCount; r++) {
+        for (const k of bgKeys) {
+          const meta = buildDynamicMeta(k, sourceObjByKey[k]);
+          oneGroup.push(
+            `<span class="topbar-bg-item" style="--bg-src-color:${meta.color};">${renderLogoMarkup(k)}</span>`
+          );
+        }
+      }
+      const durationSec = Math.max(26, Math.min(54, Math.round(oneGroup.length * 1.45)));
+      const groupHtml = `<div class="topbar-bg-group">${oneGroup.join("")}</div>`;
+      bgHost.innerHTML = `<div class="topbar-bg-track" style="animation-duration:${durationSec}s;">${groupHtml}${groupHtml}</div>`;
+    }
+  }
+
+  if (!container) return;
   if (container.dataset.orbitSig === sig && container.childElementCount > 0) {
     return; // Skip DOM rebuild so orbital animation never resets when counts are unchanged
   }
   container.dataset.orbitSig = sig;
 
-  const orbitKeys = keys.slice(0, 8);
   const totalSources = keys.length;
   const totalJobs = Object.values(mergedCounts).reduce((a, b) => a + b, 0) || 1;
 
@@ -156,14 +198,6 @@ export function renderSourceStack(container, stats, sources = [], scheduleData =
     container.innerHTML = `<span class="source-orbit-pill"><span class="orbit-pill-meta"><strong>0</strong><small>Sources</small></span></span>`;
     return;
   }
-
-  const renderLogoMarkup = (k) => {
-    const meta = buildDynamicMeta(k, sourceObjByKey[k]);
-    if (meta.logoUrl) {
-      return `<img src="${escapeHtml(meta.logoUrl)}" alt="${escapeHtml(meta.label)}" class="orbit-logo-img" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex';" /><span class="orbit-logo-fallback" style="display:none;background:${meta.color};">${escapeHtml(meta.abbr)}</span>`;
-    }
-    return `<span class="orbit-logo-fallback" style="background:${meta.color};">${escapeHtml(meta.abbr)}</span>`;
-  };
 
   // Topbar sleek rotating logo frames (cycles smoothly inside the luminous spinning ring)
   const pillFrames = orbitKeys

@@ -138,6 +138,7 @@
       <main class="main-area">
         <!-- Top Pill Bar -->
         <header class="topbar">
+          <div id="topbar-bg-marquee" class="topbar-bg-marquee" aria-hidden="true"></div>
           <div class="topbar-left">
             <div class="search-wrap topbar-search-wrap">
               <div class="search-pill topbar-search-pill">
@@ -151,7 +152,6 @@
           </div>
 
           <div class="topbar-right">
-            <div id="topbar-source-stack" class="source-stack" data-view="sources"></div>
             <button id="open-scrape-btn" class="btn-primary-pill">+ Trigger Scrape</button>
             <span id="topbar-live-badge" class="topbar-live-badge connecting" title="Connecting real-time SSE stream…" aria-live="polite">
               <i class="live-pulse-dot" aria-hidden="true"></i>
