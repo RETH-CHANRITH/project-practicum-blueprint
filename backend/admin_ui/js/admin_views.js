@@ -3,6 +3,7 @@
  */
 
 import { escapeHtml, getApiBase } from "./api.js";
+import { animateDynamicPillCounts, renderDynamicCountBadge } from "./pill_counter.js";
 
 const ROLE_COLORS = {
   admin: "#7c3aed",
@@ -24,11 +25,15 @@ export function renderUsersView(
   const withSkills = items.filter((u) => (u.skills || []).length > 0).length;
   const denom = Math.max(1, total);
 
-  const pills = ["", "user", "admin"]
-    .map((r) => {
-      const label = r === "" ? `All (${total})` : r === "user" ? `Candidates (${candidates})` : `Admins (${admins})`;
-      return `<button type="button" class="filter-pill ${roleFilter === r ? "active" : ""}" data-role-pill="${escapeHtml(r)}">${escapeHtml(label)}</button>`;
-    })
+  const pills = [
+    { role: "", label: "All", count: total },
+    { role: "user", label: "Candidates", count: candidates },
+    { role: "admin", label: "Admins", count: admins },
+  ]
+    .map(
+      (item) =>
+        `<button type="button" class="filter-pill ${roleFilter === item.role ? "active" : ""}" data-role-pill="${escapeHtml(item.role)}"><span class="filter-pill-label">${escapeHtml(item.label)}</span>${renderDynamicCountBadge(`users:${item.role || "all"}`, item.count)}</button>`
+    )
     .join("");
 
   const cards = items
@@ -152,6 +157,7 @@ export function renderUsersView(
   container.querySelectorAll("[data-role-pill]").forEach((btn) => {
     btn.addEventListener("click", () => onRoleChange(btn.getAttribute("data-role-pill") || ""));
   });
+  animateDynamicPillCounts(container);
   if (typeof onToggleUserRole === "function") {
     container.querySelectorAll("[data-user-role-id]").forEach((btn) => {
       btn.addEventListener("click", () => {

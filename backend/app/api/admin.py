@@ -224,11 +224,12 @@ def list_raw_scraped_jobs(
     EP-29: Inspect the strict raw staging table (`raw_scraped_jobs`) with status counts and pagination.
     Admin privileges required.
     """
-    counts_rows = (
-        db.query(RawScrapedJob.processing_status, func.count(RawScrapedJob.id))
-        .group_by(RawScrapedJob.processing_status)
-        .all()
-    )
+    counts_q = db.query(RawScrapedJob.processing_status, func.count(RawScrapedJob.id))
+    if source_platform:
+        counts_q = counts_q.filter(
+            RawScrapedJob.source_platform == normalize_source_platform(source_platform)
+        )
+    counts_rows = counts_q.group_by(RawScrapedJob.processing_status).all()
     counts_by_status = {st: 0 for st in sorted(ALLOWED_STATUSES)}
     for st, cnt in counts_rows:
         counts_by_status[st] = cnt

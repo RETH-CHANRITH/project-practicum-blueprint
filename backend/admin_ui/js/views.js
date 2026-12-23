@@ -4,6 +4,7 @@
 
 import { escapeHtml } from "./api.js";
 import { formatJobDescription } from "./job_description_formatter.js";
+import { animateDynamicPillCounts, renderDynamicCountBadge } from "./pill_counter.js";
 
 const JOBS_PAGE_SIZE = 12;
 
@@ -86,14 +87,18 @@ export function renderJobsView(
     trash_count: allJobs.filter((j) => j.status === "expired").length,
   };
   const lifecycleTabsHtml = [
-    { key: "active", label: `Active (${lcCounts.active_count || 0})` },
-    { key: "hidden", label: `Hidden (${lcCounts.hidden_count || 0})` },
-    { key: "trash", label: `Trash (${lcCounts.trash_count || 0})` },
-    { key: "all", label: `All (${(lcCounts.active_count || 0) + (lcCounts.hidden_count || 0) + (lcCounts.trash_count || 0)})` },
+    { key: "active", label: "Active", count: lcCounts.active_count || 0 },
+    { key: "hidden", label: "Hidden", count: lcCounts.hidden_count || 0 },
+    { key: "trash", label: "Trash", count: lcCounts.trash_count || 0 },
+    {
+      key: "all",
+      label: "All",
+      count: (lcCounts.active_count || 0) + (lcCounts.hidden_count || 0) + (lcCounts.trash_count || 0),
+    },
   ]
     .map(
       (t) =>
-        `<button type="button" class="env-btn ${lifecycle === t.key ? "active" : ""}" data-job-lifecycle="${t.key}">${escapeHtml(t.label)}</button>`
+        `<button type="button" class="env-btn ${lifecycle === t.key ? "active" : ""}" data-job-lifecycle="${t.key}"><span>${escapeHtml(t.label)}</span> ${renderDynamicCountBadge(`jobs:lc:${t.key}`, t.count)}</button>`
     )
     .join("");
 
@@ -300,6 +305,7 @@ export function renderJobsView(
     });
   }
   attachSwipeHandler(container.querySelector(".jobs-cards-grid"), goNext, goPrev);
+  animateDynamicPillCounts(container);
 }
 
 function formatRawLocalTime(iso) {
@@ -528,8 +534,10 @@ export function renderRawQueueView(
   const statuses = ["", "pending", "processed", "duplicate", "rejected", "failed"];
   const pills = statuses
     .map((st) => {
-      const label = st ? `${st} (${counts[st] || 0})` : `All (${totalAll})`;
-      return `<button type="button" class="filter-pill ${statusFilter === st ? "active" : ""}" data-raw-status="${escapeHtml(st)}">${escapeHtml(label)}</button>`;
+      const key = `raw:${st || "all"}`;
+      const val = st ? Number(counts[st] || 0) : totalAll;
+      const titleLabel = st ? st : "All";
+      return `<button type="button" class="filter-pill ${statusFilter === st ? "active" : ""}" data-raw-status="${escapeHtml(st)}"><span class="filter-pill-label">${escapeHtml(titleLabel)}</span>${renderDynamicCountBadge(key, val)}</button>`;
     })
     .join("");
 
@@ -805,6 +813,7 @@ export function renderRawQueueView(
   container.querySelectorAll("[data-raw-status]").forEach((btn) => {
     btn.addEventListener("click", () => onStatusChange(btn.getAttribute("data-raw-status") || ""));
   });
+  animateDynamicPillCounts(container);
   const goNext = () => {
     if (currentPage < totalPages) onPageChange(currentPage + 1, "next");
   };

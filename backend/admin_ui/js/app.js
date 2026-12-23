@@ -585,6 +585,7 @@ function renderCurrentView() {
 async function refreshRawOnly() {
   try {
     state.rawData = await getRawJobs({ status: state.rawStatusFilter, limit: 50 });
+    state.lastDataSignature = computeDataSignature();
     renderCurrentView();
   } catch (err) {
     if (err.status === 401) showLoginOverlay("Session expired. Please sign in again.");
@@ -597,7 +598,12 @@ function isTypingInActivePanel() {
     return true;
   }
   const active = document.activeElement;
-  if (!active || !active.matches("input, textarea, select")) return false;
+  if (
+    !active ||
+    !active.matches('input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]), textarea, select')
+  ) {
+    return false;
+  }
   return Boolean(active.closest(".view-panel"));
 }
 

@@ -7,6 +7,7 @@
  */
 
 import { escapeHtml } from "./api.js";
+import { animateDynamicPillCounts, renderDynamicCountBadge } from "./pill_counter.js";
 import { renderSourceLogoBox, sourceBrandMeta } from "./views.js";
 
 function parseJobDate(job) {
@@ -256,17 +257,19 @@ export function renderScrapeFeedView(container, jobs = [], filterInput = {}, han
     : "All Dates";
 
   const dateTabs = [
-    { id: "all", label: `All Dates (${enriched.length})` },
-    { id: "today", label: `Today (${todayTotal})` },
-    { id: "yesterday", label: `Yesterday (${yesterdayTotal})` },
-    { id: "7d", label: `Last 7 Days (${last7Total})` },
-    { id: "30d", label: "Last 30 Days" },
+    { id: "all", label: "All Dates", count: enriched.length },
+    { id: "today", label: "Today", count: todayTotal },
+    { id: "yesterday", label: "Yesterday", count: yesterdayTotal },
+    { id: "7d", label: "Last 7 Days", count: last7Total },
+    { id: "30d", label: "Last 30 Days", count: null },
   ];
 
   const datePillsHtml = dateTabs
     .map((tab) => {
       const active = !filter.exactDate && filter.dateRange === tab.id;
-      return `<button type="button" class="filter-pill ${active ? "active" : ""}" data-sf-date="${escapeHtml(tab.id)}">${escapeHtml(tab.label)}</button>`;
+      const countBadge =
+        tab.count != null ? renderDynamicCountBadge(`sf:date:${tab.id}`, tab.count) : "";
+      return `<button type="button" class="filter-pill ${active ? "active" : ""}" data-sf-date="${escapeHtml(tab.id)}"><span class="filter-pill-label">${escapeHtml(tab.label)}</span>${countBadge}</button>`;
     })
     .join("");
 
@@ -274,7 +277,7 @@ export function renderScrapeFeedView(container, jobs = [], filterInput = {}, han
     `<button type="button" class="sf-src-pill ${!filter.source ? "active" : ""}" data-sf-source="">
       <span class="sf-src-dot" style="background:var(--accent-blue);"></span>
       <span>All (${escapeHtml(activePeriodLabel)})</span>
-      <span class="sf-src-count">${dateScoped.length}</span>
+      ${renderDynamicCountBadge(`sf:src:all`, dateScoped.length, "sf-src-count")}
     </button>`,
     ...portalSources.map((s) => {
       const brand = sourceBrandMeta(s.key);
@@ -282,7 +285,7 @@ export function renderScrapeFeedView(container, jobs = [], filterInput = {}, han
       return `<button type="button" class="sf-src-pill ${active ? "active" : ""}" data-sf-source="${escapeHtml(s.key)}">
         <span class="sf-src-dot" style="background:${brand.color};"></span>
         <span>${escapeHtml(s.label)}</span>
-        <span class="sf-src-count">${s.count}</span>
+        ${renderDynamicCountBadge(`sf:src:${s.key}`, s.count, "sf-src-count")}
       </button>`;
     }),
     ...(telegramAllCount > 0
@@ -612,4 +615,5 @@ export function renderScrapeFeedView(container, jobs = [], filterInput = {}, han
       update({ limit: filter.limit + 60 });
     });
   }
+  animateDynamicPillCounts(container);
 }
