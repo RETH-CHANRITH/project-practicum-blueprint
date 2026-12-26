@@ -223,50 +223,30 @@ class PreferencesProvider extends ChangeNotifier {
   Future<void> load() async {
     if (_loaded) return;
     _loaded = true;
-    try {
-      final notifRaw = await _storage.read(key: _notifKey);
-      if (notifRaw != null) _jobNotificationsEnabled = notifRaw == 'true';
-
-      final langRaw = await _storage.read(key: _langKey);
-      if (langRaw == 'en' || langRaw == 'km') _languageCode = langRaw!;
-
-      final themeRaw = await _storage.read(key: _themeKey);
-      if (themeRaw == 'dark') {
-        _themeMode = ThemeMode.dark;
-      } else if (themeRaw == 'system') {
-        _themeMode = ThemeMode.system;
-      } else if (themeRaw == 'light') {
-        _themeMode = ThemeMode.light;
-      }
-      _syncAutoThemeTimer();
-
-      final accentRaw = await _storage.read(key: _accentKey);
-      if (accentRaw != null && accentOptions.any((o) => o.key == accentRaw)) {
-        _accentColorKey = accentRaw;
-      }
-
-      final scaleRaw = await _storage.read(key: _scaleKey);
-      final parsedScale = double.tryParse(scaleRaw ?? '');
-      if (parsedScale != null && parsedScale >= 0.85 && parsedScale <= 1.30) {
-        _textScale = parsedScale;
-      }
-
-      final seasonRaw = await _storage.read(key: _seasonKey);
-      if (seasonRaw != null) {
-        _seasonMode = SeasonAtmosphereMode.fromKey(seasonRaw);
-      }
-      notifyListeners();
-    } catch (_) {
-      // Safe fallback in isolated widget tests.
-    }
+    // Clean neutral defaults before any account is authenticated.
+    // Every preference is strictly user-scoped via [loadForUser(userId)].
+    _syncAutoThemeTimer();
   }
+
+  String _notifKeyFor(int? userId) =>
+      userId != null && userId > 0 ? '${_notifKey}_user_$userId' : _notifKey;
+
+  String _langKeyFor(int? userId) =>
+      userId != null && userId > 0 ? '${_langKey}_user_$userId' : _langKey;
+
+  String _scaleKeyFor(int? userId) =>
+      userId != null && userId > 0 ? '${_scaleKey}_user_$userId' : _scaleKey;
 
   Future<void> setJobNotifications(bool enabled) async {
     if (_jobNotificationsEnabled == enabled) return;
     _jobNotificationsEnabled = enabled;
     notifyListeners();
+    if (_activeBannerUserId == null || _activeBannerUserId! <= 0) return;
     try {
-      await _storage.write(key: _notifKey, value: enabled.toString());
+      await _storage.write(
+        key: _notifKeyFor(_activeBannerUserId),
+        value: enabled.toString(),
+      );
     } catch (_) {}
   }
 
@@ -275,8 +255,12 @@ class PreferencesProvider extends ChangeNotifier {
     if (_languageCode == code) return;
     _languageCode = code;
     notifyListeners();
+    if (_activeBannerUserId == null || _activeBannerUserId! <= 0) return;
     try {
-      await _storage.write(key: _langKey, value: code);
+      await _storage.write(
+        key: _langKeyFor(_activeBannerUserId),
+        value: code,
+      );
     } catch (_) {}
   }
 
@@ -285,13 +269,17 @@ class PreferencesProvider extends ChangeNotifier {
     _themeMode = mode;
     _syncAutoThemeTimer();
     notifyListeners();
+    if (_activeBannerUserId == null || _activeBannerUserId! <= 0) return;
     final value = switch (mode) {
       ThemeMode.dark => 'dark',
       ThemeMode.system => 'system',
       ThemeMode.light => 'light',
     };
     try {
-      await _storage.write(key: _themeKey, value: value);
+      await _storage.write(
+        key: _themeKeyFor(_activeBannerUserId),
+        value: value,
+      );
     } catch (_) {}
   }
 
@@ -303,10 +291,20 @@ class PreferencesProvider extends ChangeNotifier {
     if (_accentColorKey == key) return;
     _accentColorKey = key;
     notifyListeners();
+    if (_activeBannerUserId == null || _activeBannerUserId! <= 0) return;
     try {
-      await _storage.write(key: _accentKey, value: key);
+      await _storage.write(
+        key: _accentKeyFor(_activeBannerUserId),
+        value: key,
+      );
     } catch (_) {}
   }
+
+  String _themeKeyFor(int? userId) =>
+      userId != null && userId > 0 ? '${_themeKey}_user_$userId' : _themeKey;
+
+  String _accentKeyFor(int? userId) =>
+      userId != null && userId > 0 ? '${_accentKey}_user_$userId' : _accentKey;
 
   String _bannerKeyFor(int? userId) =>
       userId != null && userId > 0 ? '${_bannerKey}_user_$userId' : _bannerKey;
@@ -318,27 +316,95 @@ class PreferencesProvider extends ChangeNotifier {
   String _seasonKeyFor(int? userId) =>
       userId != null && userId > 0 ? '${_seasonKey}_user_$userId' : _seasonKey;
 
-  /// Loads the Profile Background (template + optional custom photo) strictly
-  /// for [userId], preventing any banner bleed across different accounts.
-  Future<void> loadBannerForUser(int userId) async {
+  /// Syncs preferences whenever the authenticated user changes (login,
+  /// registration, session restore, or logout).
+  void syncWithUserId(int? userId) {
+    if (userId == null || userId <= 0) {
+      if (_activeBannerUserId != null) {
+        clearBannerMemory();
+      }
+      return;
+    }
+    if (_activeBannerUserId != userId) {
+      loadForUser(userId);
+    }
+  }
+
+  /// Backward-compatible alias for [loadForUser].
+  Future<void> loadBannerForUser(int userId) => loadForUser(userId);
+
+  /// Loads ALL per-user preferences strictly for [userId]:
+  /// notifications, language, theme, accent color, font scale, season, and
+  /// profile cover. Brand-new accounts always start with clean defaults
+  /// (Light Mode, Blue, Off, English, 1.0x, Notifications ON, Aurora) with
+  /// zero bleed from any prior account on the device.
+  Future<void> loadForUser(int userId) async {
     if (userId <= 0 || _activeBannerUserId == userId) return;
     _activeBannerUserId = userId;
+    _jobNotificationsEnabled = true;
+    _languageCode = 'en';
+    _themeMode = ThemeMode.light;
+    _accentColorKey = 'blue';
+    _textScale = 1.00;
+    _seasonMode = SeasonAtmosphereMode.off;
+    _previewSeasonMode = null;
     _profileBannerKey = 'aurora';
     _customBannerBytes = null;
+    _syncAutoThemeTimer();
     notifyListeners();
 
     try {
-      final bannerRaw = await _storage.read(key: _bannerKeyFor(userId));
-      final customB64 = await _storage.read(key: _customBannerKeyFor(userId));
-      final userSeasonRaw = await _storage.read(key: _seasonKeyFor(userId));
+      final results = await Future.wait([
+        _storage.read(key: _notifKeyFor(userId)),
+        _storage.read(key: _langKeyFor(userId)),
+        _storage.read(key: _themeKeyFor(userId)),
+        _storage.read(key: _accentKeyFor(userId)),
+        _storage.read(key: _scaleKeyFor(userId)),
+        _storage.read(key: _seasonKeyFor(userId)),
+        _storage.read(key: _bannerKeyFor(userId)),
+        _storage.read(key: _customBannerKeyFor(userId)),
+      ]);
       if (_activeBannerUserId != userId) return;
 
-      if (userSeasonRaw != null && userSeasonRaw.isNotEmpty) {
-        _seasonMode = SeasonAtmosphereMode.fromKey(userSeasonRaw);
-      }
+      final notifRaw = results[0];
+      _jobNotificationsEnabled = notifRaw == null ? true : notifRaw == 'true';
 
+      final langRaw = results[1];
+      _languageCode = (langRaw == 'en' || langRaw == 'km') ? langRaw! : 'en';
+
+      final userThemeRaw = results[2];
+      if (userThemeRaw == 'dark') {
+        _themeMode = ThemeMode.dark;
+      } else if (userThemeRaw == 'system') {
+        _themeMode = ThemeMode.system;
+      } else {
+        _themeMode = ThemeMode.light;
+      }
+      _syncAutoThemeTimer();
+
+      final userAccentRaw = results[3];
+      _accentColorKey = (userAccentRaw != null &&
+              accentOptions.any((o) => o.key == userAccentRaw))
+          ? userAccentRaw
+          : 'blue';
+
+      final scaleRaw = results[4];
+      final parsedScale = double.tryParse(scaleRaw ?? '');
+      _textScale =
+          (parsedScale != null && parsedScale >= 0.85 && parsedScale <= 1.30)
+              ? parsedScale
+              : 1.00;
+
+      final userSeasonRaw = results[5];
+      _seasonMode = (userSeasonRaw != null && userSeasonRaw.isNotEmpty)
+          ? SeasonAtmosphereMode.fromKey(userSeasonRaw)
+          : SeasonAtmosphereMode.off;
+
+      final bannerRaw = results[6];
       _profileBannerKey =
           (bannerRaw != null && bannerRaw.isNotEmpty) ? bannerRaw : 'aurora';
+
+      final customB64 = results[7];
       if (customB64 != null && customB64.isNotEmpty) {
         try {
           _customBannerBytes = base64Decode(customB64);
@@ -352,12 +418,21 @@ class PreferencesProvider extends ChangeNotifier {
     } catch (_) {}
   }
 
-  /// Clears in-memory Profile Background on logout while keeping each user's
-  /// saved background safely persisted under their own userId key.
+  /// Clears in-memory user preferences on logout (resetting back to clean
+  /// defaults for Login/Register & any new account) while preserving each
+  /// user's saved preferences under their own `userId` keys.
   void clearBannerMemory() {
     _activeBannerUserId = null;
+    _jobNotificationsEnabled = true;
+    _languageCode = 'en';
+    _themeMode = ThemeMode.light;
+    _accentColorKey = 'blue';
+    _textScale = 1.00;
+    _seasonMode = SeasonAtmosphereMode.off;
+    _previewSeasonMode = null;
     _profileBannerKey = 'aurora';
     _customBannerBytes = null;
+    _syncAutoThemeTimer();
     notifyListeners();
   }
 
@@ -422,8 +497,12 @@ class PreferencesProvider extends ChangeNotifier {
     final changed = (_textScale - clamped).abs() >= 0.005;
     _textScale = clamped;
     if (changed) notifyListeners();
+    if (_activeBannerUserId == null || _activeBannerUserId! <= 0) return;
     try {
-      await _storage.write(key: _scaleKey, value: clamped.toStringAsFixed(2));
+      await _storage.write(
+        key: _scaleKeyFor(_activeBannerUserId),
+        value: clamped.toStringAsFixed(2),
+      );
     } catch (_) {}
   }
 
@@ -443,14 +522,12 @@ class PreferencesProvider extends ChangeNotifier {
     }
     _seasonMode = mode;
     notifyListeners();
+    if (_activeBannerUserId == null || _activeBannerUserId! <= 0) return;
     try {
-      await Future.wait([
-        _storage.write(
-          key: _seasonKeyFor(_activeBannerUserId),
-          value: mode.key,
-        ),
-        _storage.write(key: _seasonKey, value: mode.key),
-      ]);
+      await _storage.write(
+        key: _seasonKeyFor(_activeBannerUserId),
+        value: mode.key,
+      );
     } catch (_) {}
   }
 }

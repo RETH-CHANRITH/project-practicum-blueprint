@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../../app/app_router.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../bookmarks/providers/bookmarks_provider.dart';
 import '../../bookmarks/screens/bookmarks_screen.dart';
+import '../../home/providers/jobs_provider.dart';
+import '../../home/providers/location_provider.dart';
 import '../../home/screens/home_screen.dart';
 import '../../matching/providers/matching_provider.dart';
 import '../../matching/screens/matching_screen.dart';
@@ -38,8 +42,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
   double _accumulatedScrollDelta = 0.0;
   MatchingProvider? _matchingProvider;
   NotificationsProvider? _notificationsProvider;
+  PreferencesProvider? _preferencesProvider;
+  bool? _lastNotifEnabledPref;
+  bool? _lastIsKhmerPref;
   final ValueNotifier<int> _profileVisitNotifier = ValueNotifier<int>(0);
   int _lastNotifiedPageIndex = 0;
+  SystemUiOverlayStyle? _lastOverlayStyle;
 
   static const double _toggleThreshold = 14.0;
 
@@ -91,27 +99,106 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
     try {
       _notificationsProvider = context.read<NotificationsProvider>();
       _matchingProvider = context.read<MatchingProvider>();
+      _preferencesProvider = context.read<PreferencesProvider>();
       await _notificationsProvider!.loadForUser(userId);
       if (!mounted) return;
 
       _matchingProvider!.addListener(_onMatchingUpdated);
+      _preferencesProvider!.addListener(_onPreferencesUpdated);
+      _lastNotifEnabledPref = _preferencesProvider!.jobNotificationsEnabled;
+      _lastIsKhmerPref = _preferencesProvider!.isKhmer;
       _onMatchingUpdated();
 
-      _notificationsProvider!.startRealtimePolling(
-        onPoll: _pollHighMatchJobs,
+      await _notificationsProvider!.startRealtimeStream(
+        onJobsUpdated: _refreshRealtimeFeeds,
+        notificationsEnabled: _preferencesProvider!.jobNotificationsEnabled,
+        isKhmer: _preferencesProvider!.isKhmer,
+        userId: userId,
       );
+
+      // Handle cold-launch notification tap safely after MainNavigationScreen mounts.
+      final pendingPayload = _notificationsProvider!.consumePendingTapPayload();
+      if (pendingPayload != null && mounted) {
+        final match = _notificationsProvider!.findByPayload(pendingPayload);
+        if (match != null) {
+          _notificationsProvider!.markAsRead(match.id);
+          if (match.job != null) {
+            Navigator.pushNamed(
+              context,
+              AppRouter.jobDetail,
+              arguments: match.job,
+            );
+            return;
+          }
+        }
+        final jobId = int.tryParse(pendingPayload);
+        if (jobId != null) {
+          final fetched = await context.read<JobsProvider>().getJobDetail(jobId);
+          if (mounted && fetched != null) {
+            Navigator.pushNamed(context, AppRouter.jobDetail, arguments: fetched);
+            return;
+          }
+        }
+        if (mounted) {
+          Navigator.pushNamed(context, AppRouter.notifications);
+        }
+      }
     } catch (_) {
       // Safe no-op in isolated widget tests.
     }
   }
 
-  Future<void> _pollHighMatchJobs() async {
+  void _onPreferencesUpdated() {
+    if (!mounted) return;
+    final prefs = _preferencesProvider;
+    final notifications = _notificationsProvider;
+    if (prefs == null || notifications == null) return;
+
+    final notifChanged = _lastNotifEnabledPref != prefs.jobNotificationsEnabled;
+    final langChanged = _lastIsKhmerPref != prefs.isKhmer;
+    if (!notifChanged && !langChanged) return;
+
+    _lastNotifEnabledPref = prefs.jobNotificationsEnabled;
+    _lastIsKhmerPref = prefs.isKhmer;
+
+    try {
+      final auth = context.read<AuthProvider>();
+      final uid = auth.currentUser?.id;
+      if (!auth.isAuthenticated || uid == null) return;
+      if (prefs.jobNotificationsEnabled) {
+        notifications.startRealtimeStream(
+          onJobsUpdated: _refreshRealtimeFeeds,
+          notificationsEnabled: true,
+          isKhmer: prefs.isKhmer,
+          userId: uid,
+        );
+      } else {
+        notifications.stopRealtimeStream();
+        notifications.syncBackgroundAlerts(
+          enabled: false,
+          isKhmer: prefs.isKhmer,
+          userId: uid,
+        );
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _refreshRealtimeFeeds() async {
     if (!mounted) return;
     try {
       final auth = context.read<AuthProvider>();
       final prefs = context.read<PreferencesProvider>();
+      final jobsProvider = context.read<JobsProvider>();
       if (!auth.isAuthenticated || !prefs.jobNotificationsEnabled) return;
-      await _matchingProvider?.fetchRecommendations();
+      await _notificationsProvider?.mergeNativeNotifiedJobIds(
+        userId: auth.currentUser?.id,
+      );
+      if (!mounted) return;
+      await Future.wait([
+        if (_matchingProvider != null)
+          _matchingProvider!.fetchRecommendations(force: true),
+        jobsProvider.refreshSilently(),
+      ]);
     } catch (_) {}
   }
 
@@ -137,7 +224,31 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _pollHighMatchJobs();
+      try {
+        context.read<LocationProvider>().startLiveTracking();
+      } catch (_) {}
+      try {
+        final auth = context.read<AuthProvider>();
+        final prefs = context.read<PreferencesProvider>();
+        final uid = auth.currentUser?.id;
+        if (auth.isAuthenticated && uid != null) {
+          _notificationsProvider?.startRealtimeStream(
+            onJobsUpdated: _refreshRealtimeFeeds,
+            notificationsEnabled: prefs.jobNotificationsEnabled,
+            isKhmer: prefs.isKhmer,
+            userId: uid,
+          );
+          _refreshRealtimeFeeds();
+        }
+      } catch (_) {}
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      // Hand off to native iOS BGAppRefreshTask / Android JobScheduler while
+      // backgrounded and pause live GPS so battery stays cool.
+      _notificationsProvider?.stopRealtimeStream();
+      try {
+        context.read<LocationProvider>().stopLiveTracking();
+      } catch (_) {}
     }
   }
 
@@ -145,7 +256,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _matchingProvider?.removeListener(_onMatchingUpdated);
-    _notificationsProvider?.stopRealtimePolling();
+    _preferencesProvider?.removeListener(_onPreferencesUpdated);
+    _notificationsProvider?.stopRealtimeStream();
     _pageController.removeListener(_onPageScroll);
     _pageController.dispose();
     _profileVisitNotifier.dispose();
@@ -244,48 +356,68 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
   Widget build(BuildContext context) {
     final isKeyboardOpen = MediaQuery.of(context).viewInsets.bottom > 40.0;
     final showNavBar = _isNavBarVisible && !isKeyboardOpen;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    var isAuthedProfile = false;
+    if (_currentIndex == 4) {
+      try {
+        isAuthedProfile = context.watch<AuthProvider>().isAuthenticated;
+      } catch (_) {}
+    }
+    // Crisp black status bar icons in Light Mode (matching native iOS / Telegram),
+    // white icons in Dark Mode or over the colored Profile hero banner.
+    final overlayStyle = ((isDark || isAuthedProfile)
+            ? SystemUiOverlayStyle.light
+            : SystemUiOverlayStyle.dark)
+        .copyWith(statusBarColor: Colors.transparent);
+    if (_lastOverlayStyle != overlayStyle) {
+      _lastOverlayStyle = overlayStyle;
+      SystemChrome.setSystemUIOverlayStyle(overlayStyle);
+    }
 
-    return NavBarVisibilityScope(
-      isVisible: showNavBar,
-      child: Scaffold(
-        extendBody: true,
-        resizeToAvoidBottomInset: false,
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            const SeasonAtmosphereBackdrop(),
-            NotificationListener<ScrollNotification>(
-              onNotification: _handleScrollNotification,
-              child: PageView(
-                controller: _pageController,
-                physics: const BouncingScrollPhysics(),
-                onPageChanged: (index) {
-                  if (index == 4 && _lastNotifiedPageIndex != 4) {
-                    _profileVisitNotifier.value++;
-                  }
-                  _lastNotifiedPageIndex = index;
-                  setState(() {
-                    _currentIndex = index;
-                    _isNavBarVisible = true;
-                    _accumulatedScrollDelta = 0.0;
-                  });
-                },
-                children: _screens,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: overlayStyle,
+      child: NavBarVisibilityScope(
+        isVisible: showNavBar,
+        child: Scaffold(
+          extendBody: true,
+          resizeToAvoidBottomInset: false,
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              const SeasonAtmosphereBackdrop(),
+              NotificationListener<ScrollNotification>(
+                onNotification: _handleScrollNotification,
+                child: PageView(
+                  controller: _pageController,
+                  physics: const BouncingScrollPhysics(),
+                  onPageChanged: (index) {
+                    if (index == 4 && _lastNotifiedPageIndex != 4) {
+                      _profileVisitNotifier.value++;
+                    }
+                    _lastNotifiedPageIndex = index;
+                    setState(() {
+                      _currentIndex = index;
+                      _isNavBarVisible = true;
+                      _accumulatedScrollDelta = 0.0;
+                    });
+                  },
+                  children: _screens,
+                ),
               ),
-            ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: AnimatedNavBarShell(
-                isVisible: showNavBar,
-                currentIndex: _currentIndex,
-                pagePosition: _pagePosition,
-                onSelect: _selectTab,
-                savedCount: _savedCount(context),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: AnimatedNavBarShell(
+                  isVisible: showNavBar,
+                  currentIndex: _currentIndex,
+                  pagePosition: _pagePosition,
+                  onSelect: _selectTab,
+                  savedCount: _savedCount(context),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

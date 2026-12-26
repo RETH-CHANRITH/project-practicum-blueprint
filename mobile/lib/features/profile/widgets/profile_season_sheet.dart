@@ -97,8 +97,8 @@ class _ProfileSeasonSheetState extends State<ProfileSeasonSheet> {
           'ពន្លឺថ្ងៃក្តៅបែបរដូវប្រាំងកម្ពុជា កាំរស្មីមាស និងគែមពន្លឺថ្ងៃ',
         ),
       SeasonAtmosphereMode.snow => l10n.t(
-          'Real 6-point snowflakes & soft powdery snow resting gently on cards & search',
-          'ព្រិលធ្លាក់ដូចពិត និងព្រិលទន់ៗលើប្រអប់ស្វែងរក និងកាតនានា',
+          'Minimalist drifting snow specks & crisp white snow caps resting cleanly on every card',
+          'គ្រាប់ព្រិលតូចៗរសាត់យឺតៗ និងព្រិលសស្អាតលើគែមខាងលើគ្រប់កាតទាំងអស់',
         ),
       SeasonAtmosphereMode.off => l10n.t(
           'Clean app background with no live weather atmosphere',
@@ -191,22 +191,22 @@ class _ProfileSeasonSheetState extends State<ProfileSeasonSheet> {
             ),
             const SizedBox(height: 12),
 
-            // Top row: Auto (Cambodia) | Rainy | Dry
+            // Top row: Snow | Rainy | Dry
             Row(
               children: [
                 Expanded(
                   child: _SeasonOptionCard(
-                    label: l10n.t('Auto', 'ស្វ័យប្រវត្តិ'),
-                    subLabel: l10n.t('Cambodia', 'កម្ពុជា'),
-                    icon: Icons.public_rounded,
-                    gradient: const [Color(0xFF0EA5E9), Color(0xFFF59E0B)],
-                    selected: _draftMode == SeasonAtmosphereMode.auto,
+                    label: l10n.t('Snow', 'ព្រិល'),
+                    subLabel: l10n.t('Soft Snow', 'ព្រិលធ្លាក់'),
+                    icon: Icons.ac_unit_rounded,
+                    gradient: const [Color(0xFF0284C7), Color(0xFFBAE6FD)],
+                    selected: _draftMode == SeasonAtmosphereMode.snow,
                     accent: accent,
                     cardBg: cardBg,
                     primaryText: primaryText,
                     secondaryText: secondaryText,
                     isDark: isDark,
-                    onTap: () => _select(SeasonAtmosphereMode.auto),
+                    onTap: () => _select(SeasonAtmosphereMode.snow),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -245,22 +245,22 @@ class _ProfileSeasonSheetState extends State<ProfileSeasonSheet> {
             ),
             const SizedBox(height: 10),
 
-            // Bottom row: Snow | Off
+            // Bottom row: Auto (Cambodia) | Off
             Row(
               children: [
                 Expanded(
                   child: _SeasonOptionCard(
-                    label: l10n.t('Snow', 'ព្រិល'),
-                    subLabel: l10n.t('Real Flakes', 'ព្រិលធ្លាក់'),
-                    icon: Icons.ac_unit_rounded,
-                    gradient: const [Color(0xFF0284C7), Color(0xFFBAE6FD)],
-                    selected: _draftMode == SeasonAtmosphereMode.snow,
+                    label: l10n.t('Auto', 'ស្វ័យប្រវត្តិ'),
+                    subLabel: l10n.t('Cambodia', 'កម្ពុជា'),
+                    icon: Icons.public_rounded,
+                    gradient: const [Color(0xFF0EA5E9), Color(0xFFF59E0B)],
+                    selected: _draftMode == SeasonAtmosphereMode.auto,
                     accent: accent,
                     cardBg: cardBg,
                     primaryText: primaryText,
                     secondaryText: secondaryText,
                     isDark: isDark,
-                    onTap: () => _select(SeasonAtmosphereMode.snow),
+                    onTap: () => _select(SeasonAtmosphereMode.auto),
                   ),
                 ),
                 const SizedBox(width: 10),

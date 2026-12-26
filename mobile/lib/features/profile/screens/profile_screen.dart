@@ -364,7 +364,8 @@ class _ProfileScreenState extends State<ProfileScreen>
     final languageLabel = prefs?.languageLabel ?? 'English';
     final fontSizeLabel = prefs?.fontSizeLabel ?? 'Default';
     final accentOpt = prefs?.accentOption ?? PreferencesProvider.accentOptions.first;
-    final customBannerBytes = prefs?.customBannerBytes;
+    final customBannerBytes =
+        prefs?.profileBannerKey == 'custom' ? prefs?.customBannerBytes : null;
     final remoteBannerUrl = (prefs?.profileBannerKey == 'custom' ||
             (prefs?.profileBannerKey == 'aurora' &&
                 profile.bannerTemplate == 'custom'))
@@ -392,9 +393,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     final chevronBg =
         isDarkTheme ? const Color(0xFF1B273E) : const Color(0xFFF3F6FB);
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
-      child: Scaffold(
+    return Scaffold(
         backgroundColor: SeasonAtmosphereOverlay.scaffoldColor(
           context,
           Theme.of(context).scaffoldBackgroundColor,
@@ -900,8 +899,7 @@ class _ProfileScreenState extends State<ProfileScreen>
             ],
           ),
         ),
-      ),
-    );
+      );
   }
 }
 

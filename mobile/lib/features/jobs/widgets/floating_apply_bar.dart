@@ -3,6 +3,7 @@ import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../shared/widgets/press_scale.dart';
+import '../../../shared/widgets/snow_cap_overlay.dart';
 
 /// Clean centered floating `Apply Now` CTA over a soft top-to-bottom fade
 /// (no hard top divider, no glass blur) so scrolling text melts cleanly below.
@@ -63,7 +64,12 @@ class FloatingApplyBar extends StatelessWidget {
                     minWidth: 215,
                     maxWidth: 245,
                   ),
-                  child: Container(
+                  child: SnowCapOverlay(
+                    borderRadius: 18,
+                    thickness: 4.2,
+                    horizontalInset: 14,
+                    seed: 191,
+                    child: Container(
                     height: 52,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
@@ -93,6 +99,7 @@ class FloatingApplyBar extends StatelessWidget {
                         color: Colors.white,
                       ),
                     ),
+                  ),
                   ),
                 ),
               ),

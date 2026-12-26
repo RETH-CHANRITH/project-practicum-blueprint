@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../app/app_router.dart';
 import '../../../core/localization/app_strings.dart';
-import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../data/models/company_model.dart';
 import '../../../data/models/job_model.dart';
@@ -11,6 +10,7 @@ import '../../../data/repositories/companies_repository.dart';
 import '../../../data/repositories/jobs_repository.dart';
 import '../../../data/utils/job_feed_rotator.dart';
 import '../../../shared/widgets/empty_state_view.dart';
+import '../../../shared/widgets/floating_glass_top_bar.dart';
 import '../../../shared/widgets/job_card.dart';
 import '../../../shared/widgets/season_atmosphere_overlay.dart';
 import '../../../shared/widgets/staggered_entrance.dart';
@@ -255,9 +255,9 @@ class _AllJobsScreenState extends State<AllJobsScreen> {
   }
 
   void _onScroll() {
-    if (!_scrollController.hasClients) return;
-    if (_scrollController.position.pixels >=
-        _scrollController.position.maxScrollExtent - 240) {
+    if (_scrollController.positions.length != 1) return;
+    final pos = _scrollController.positions.first;
+    if (pos.pixels >= pos.maxScrollExtent - 240) {
       _loadMore();
     }
   }
@@ -265,7 +265,7 @@ class _AllJobsScreenState extends State<AllJobsScreen> {
   void _selectCompany(CompanyModel? company) {
     if (_selectedCompany?.id == company?.id) return;
     setState(() => _selectedCompany = company);
-    if (_scrollController.hasClients) {
+    if (_scrollController.positions.length == 1) {
       _scrollController.animateTo(
         0,
         duration: const Duration(milliseconds: 220),
@@ -324,174 +324,153 @@ class _AllJobsScreenState extends State<AllJobsScreen> {
     final bookmarksProvider = context.watch<BookmarksProvider>();
     final matchScores = _matchScores(context);
 
-    final isSeasonOn = SeasonAtmosphereOverlay.isVisible(context);
+    final topContentPadding = FloatingGlassTopBar.contentTopPadding(context);
+
     return Scaffold(
       backgroundColor: p.background,
-      extendBodyBehindAppBar: isSeasonOn,
-      appBar: AppBar(
-        backgroundColor: isSeasonOn ? Colors.transparent : p.background,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        leading: IconButton(
-          icon: Icon(
-            Icons.arrow_back_ios_new_rounded,
-            size: 20,
-            color: p.textPrimary,
-          ),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        centerTitle: true,
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            JobListIcon(size: 26, isLoading: _isLoadingJobs),
-            const SizedBox(width: 8),
-            Text(
-              context.l10n.t('Job List', 'បញ្ជីការងារ'),
-              style: AppTextStyles.h3.copyWith(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: p.textPrimary,
-              ),
-            ),
-          ],
-        ),
-      ),
       body: Stack(
         fit: StackFit.expand,
         children: [
           const SeasonAtmosphereBackdrop(),
-          Padding(
-            padding: EdgeInsets.only(
-              top: isSeasonOn
-                  ? MediaQuery.paddingOf(context).top + kToolbarHeight
-                  : 0,
-            ),
-            child: Column(
-              children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 6, 20, 14),
-            child: HomeSearchBar(
-              controller: _searchController,
-              hasActiveFilters: _hasActiveFilters,
-              hintText: context.l10n.searchJobsOrCompanies,
-              onChanged: _onSearchChanged,
-              onSubmitted: (_) {
-                _searchDebounce?.cancel();
-                _fetchJobs(refresh: true);
-              },
-              onClear: () {
-                _searchDebounce?.cancel();
-                _searchController.clear();
-                _fetchJobs(refresh: true);
-              },
-              onFilterTap: _openFilterDrawer,
-            ),
-          ),
-          CompanyFilterChips(
-            companies: _companies,
-            selectedCompany: _selectedCompany,
-            isLoading: _isLoadingCompanies,
-            onSelected: _selectCompany,
-          ),
-          const SizedBox(height: 10),
-          Expanded(
-            child: RefreshIndicator(
-              color: p.accent,
-              onRefresh: () => _loadInitial(isPullRefresh: true),
-              child: _errorMessage != null && _jobs.isEmpty
-                  ? ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      children: [
-                        const SizedBox(height: 80),
-                        EmptyStateView(
-                          icon: Icons.error_outline_rounded,
-                          title: 'Unable to Load Jobs',
-                          message: _errorMessage!,
-                          actionText: 'Retry',
-                          onAction: () => _fetchJobs(refresh: true),
-                        ),
-                      ],
-                    )
-                  : _isLoadingJobs && _jobs.isEmpty
-                      ? ListView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          children: const [HomeLoadingSkeleton()],
-                        )
-                      : !_isLoadingJobs && _jobs.isEmpty
-                      ? ListView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          children: [
-                            const SizedBox(height: 80),
-                            EmptyStateView(
-                              icon: Icons.work_off_outlined,
-                              title: context.l10n.noJobsFound,
-                              message: context.l10n.t(
-                                'Try selecting another company or clearing your search.',
-                                'សូមជ្រើសរើសក្រុមហ៊ុនផ្សេង ឬសម្អាតការស្វែងរករបស់អ្នក។',
-                              ),
-                              actionText: context.l10n.t(
-                                'Show All Companies',
-                                'បង្ហាញគ្រប់ក្រុមហ៊ុន',
-                              ),
-                              onAction: () {
-                                _searchController.clear();
-                                setState(() {
-                                  _location = null;
-                                  _category = null;
-                                  _level = null;
-                                  _selectedCompany = null;
-                                });
-                                _fetchJobs(refresh: true);
-                              },
-                            ),
-                          ],
-                        )
-                      : ListView.builder(
-                          controller: _scrollController,
-                          physics: const BouncingScrollPhysics(
-                            parent: AlwaysScrollableScrollPhysics(),
-                          ),
-                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-                          itemCount: _jobs.length + (_isLoadingMore ? 1 : 0),
-                          itemBuilder: (context, index) {
-                            if (index >= _jobs.length) {
-                              return Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 16),
-                                child: Center(
-                                  child: CircularProgressIndicator(
-                                    color: p.accent,
-                                  ),
-                                ),
-                              );
-                            }
-                            final job = _jobs[index];
-                            final isSaved =
-                                bookmarksProvider.isBookmarked(job.id);
-                            return StaggeredEntrance(
-                              key: ValueKey(
-                                '${_selectedCompany?.id ?? 0}_${job.id}',
-                              ),
-                              index: index,
-                              child: JobCard(
-                                job: job,
-                                matchScore: matchScores[job.id],
-                                isBookmarked: isSaved,
-                                onTap: () => Navigator.of(context).pushNamed(
-                                  AppRouter.jobDetail,
-                                  arguments: job,
-                                ),
-                                onBookmarkToggle: () =>
-                                    bookmarksProvider.toggleBookmark(job),
-                              ),
-                            );
+          RefreshIndicator(
+            color: p.accent,
+            edgeOffset: topContentPadding,
+            onRefresh: () => _loadInitial(isPullRefresh: true),
+            child: CustomScrollView(
+              controller: _scrollController,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              physics: const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
+              slivers: [
+                SliverToBoxAdapter(
+                  child: SizedBox(height: topContentPadding + 4),
+                ),
+                SliverToBoxAdapter(
+                  child: Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+                        child: HomeSearchBar(
+                          controller: _searchController,
+                          hasActiveFilters: _hasActiveFilters,
+                          hintText: context.l10n.searchJobsOrCompanies,
+                          onChanged: _onSearchChanged,
+                          onSubmitted: (_) {
+                            _searchDebounce?.cancel();
+                            _fetchJobs(refresh: true);
                           },
+                          onClear: () {
+                            _searchDebounce?.cancel();
+                            _searchController.clear();
+                            _fetchJobs(refresh: true);
+                          },
+                          onFilterTap: _openFilterDrawer,
                         ),
+                      ),
+                      CompanyFilterChips(
+                        companies: _companies,
+                        selectedCompany: _selectedCompany,
+                        isLoading: _isLoadingCompanies,
+                        onSelected: _selectCompany,
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                  ),
+                ),
+                if (_errorMessage != null && _jobs.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: EmptyStateView(
+                      icon: Icons.error_outline_rounded,
+                      title: 'Unable to Load Jobs',
+                      message: _errorMessage!,
+                      actionText: 'Retry',
+                      onAction: () => _fetchJobs(refresh: true),
+                    ),
+                  )
+                else if (_isLoadingJobs && _jobs.isEmpty)
+                  const SliverToBoxAdapter(
+                    child: HomeLoadingSkeleton(),
+                  )
+                else if (!_isLoadingJobs && _jobs.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: EmptyStateView(
+                      icon: Icons.work_off_outlined,
+                      title: context.l10n.noJobsFound,
+                      message: context.l10n.t(
+                        'Try selecting another company or clearing your search.',
+                        'សូមជ្រើសរើសក្រុមហ៊ុនផ្សេង ឬសម្អាតការស្វែងរករបស់អ្នក។',
+                      ),
+                      actionText: context.l10n.t(
+                        'Show All Companies',
+                        'បង្ហាញគ្រប់ក្រុមហ៊ុន',
+                      ),
+                      onAction: () {
+                        _searchController.clear();
+                        setState(() {
+                          _location = null;
+                          _category = null;
+                          _level = null;
+                          _selectedCompany = null;
+                        });
+                        _fetchJobs(refresh: true);
+                      },
+                    ),
+                  )
+                else
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 36),
+                    sliver: SliverList.builder(
+                      itemCount: _jobs.length + (_isLoadingMore ? 1 : 0),
+                      itemBuilder: (context, index) {
+                        if (index >= _jobs.length) {
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            child: Center(
+                              child: CircularProgressIndicator(
+                                color: p.accent,
+                              ),
+                            ),
+                          );
+                        }
+                        final job = _jobs[index];
+                        final isSaved = bookmarksProvider.isBookmarked(job.id);
+                        return StaggeredEntrance(
+                          key: ValueKey(
+                            '${_selectedCompany?.id ?? 0}_${job.id}',
+                          ),
+                          index: index,
+                          child: JobCard(
+                            job: job,
+                            matchScore: matchScores[job.id],
+                            isBookmarked: isSaved,
+                            onTap: () => Navigator.of(context).pushNamed(
+                              AppRouter.jobDetail,
+                              arguments: job,
+                            ),
+                            onBookmarkToggle: () =>
+                                bookmarksProvider.toggleBookmark(job),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
             ),
           ),
-        ],
-      ),
+          // Compact solid floating pill fitting Job List (no hard cut)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: FloatingGlassTopBar(
+              title: context.l10n.t('Job List', 'បញ្ជីការងារ'),
+              titleLeading: JobListIcon(size: 24, isLoading: _isLoadingJobs),
+              scrollController: _scrollController,
+              onBack: () => Navigator.of(context).pop(),
+            ),
           ),
         ],
       ),

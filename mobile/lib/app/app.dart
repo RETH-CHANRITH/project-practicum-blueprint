@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../core/config/app_config.dart';
 import '../core/theme/app_theme.dart';
@@ -39,24 +40,38 @@ class JobMatchApp extends StatelessWidget {
             final provider = NotificationsProvider();
             provider.initNativeNotifications(
               onTapPayload: (payload) {
+                final nav = navigatorKey.currentState;
+                // If app is still on Splash / hasn't loaded the user's inbox yet,
+                // defer tap routing until MainNavigationScreen finishes mounting.
+                if (nav == null || !provider.isUserLoaded) {
+                  provider.queueTapPayload(payload);
+                  return;
+                }
                 final match = provider.findByPayload(payload);
                 if (match != null) {
                   provider.markAsRead(match.id);
                   if (match.job != null) {
-                    navigatorKey.currentState?.pushNamed(
-                      AppRouter.jobDetail,
-                      arguments: match.job,
-                    );
+                    nav.pushNamed(AppRouter.jobDetail, arguments: match.job);
                     return;
                   }
                 }
-                navigatorKey.currentState?.pushNamed(AppRouter.notifications);
+                nav.pushNamed(AppRouter.notifications);
               },
             );
             return provider;
           },
         ),
-        ChangeNotifierProvider(create: (_) => PreferencesProvider()..load()),
+        ChangeNotifierProxyProvider<AuthProvider, PreferencesProvider>(
+          create: (_) => PreferencesProvider()..load(),
+          update: (_, auth, prefs) {
+            final p = prefs ?? (PreferencesProvider()..load());
+            final uid = auth.isAuthenticated ? auth.currentUser?.id : null;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              p.syncWithUserId(uid);
+            });
+            return p;
+          },
+        ),
       ],
       child: Consumer<PreferencesProvider>(
         builder: (context, prefs, _) => MaterialApp(
@@ -69,23 +84,31 @@ class JobMatchApp extends StatelessWidget {
           themeAnimationDuration: Duration.zero,
           builder: (context, child) {
             final mq = MediaQuery.of(context);
-            return TweenAnimationBuilder<double>(
-              tween: Tween<double>(end: prefs.textScale),
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOutCubic,
-              builder: (context, animatedScale, innerChild) {
-                return MediaQuery(
-                  data: mq.copyWith(
-                    textScaler: TextScaler.linear(animatedScale),
-                  ),
-                  child: innerChild!,
-                );
-              },
-              child: ThemeRevealOverlay(
-                child: SeasonAtmosphereOverlay(
-                  child: RealtimeNotificationBanner(
-                    navigatorKey: navigatorKey,
-                    child: child ?? const SizedBox.shrink(),
+            final isDark = Theme.of(context).brightness == Brightness.dark;
+            final overlayStyle = (isDark
+                    ? SystemUiOverlayStyle.light
+                    : SystemUiOverlayStyle.dark)
+                .copyWith(statusBarColor: Colors.transparent);
+            return AnnotatedRegion<SystemUiOverlayStyle>(
+              value: overlayStyle,
+              child: TweenAnimationBuilder<double>(
+                tween: Tween<double>(end: prefs.textScale),
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                builder: (context, animatedScale, innerChild) {
+                  return MediaQuery(
+                    data: mq.copyWith(
+                      textScaler: TextScaler.linear(animatedScale),
+                    ),
+                    child: innerChild!,
+                  );
+                },
+                child: ThemeRevealOverlay(
+                  child: SeasonAtmosphereOverlay(
+                    child: RealtimeNotificationBanner(
+                      navigatorKey: navigatorKey,
+                      child: child ?? const SizedBox.shrink(),
+                    ),
                   ),
                 ),
               ),

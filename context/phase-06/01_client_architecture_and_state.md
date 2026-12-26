@@ -2,7 +2,7 @@
 
 **Objective:** Plan and document how the Flutter mobile client (`mobile/`) is organised, how UI and server state are separated, and how all requests communicate with the FastAPI backend through a single API service layer.
 
-**Status:** In Progress · **Last updated:** 2026-12-12
+**Status:** In Progress · **Last updated:** 2026-12-27
 
 ## Done When
 
@@ -43,7 +43,7 @@ mobile/lib/
 ├── data/
 │   ├── models/          (app_notification, apply_history_item, chat_message_model, company_model, job_model, match_recommendation, user_model)
 │   ├── repositories/    (auth, bookmarks, chat, companies, jobs, matching)
-│   └── services/        (apply_history_storage, local_notification_service, location_service, notification_storage, secure_storage_service, social_oauth_service)
+│   └── services/        (apply_history_storage, background_job_alert_service, local_notification_service, location_service, notification_storage, realtime_events_service, secure_storage_service, social_oauth_service)
 ├── features/
 │   ├── auth/            (models, providers, screens, widgets)
 │   ├── bookmarks/       (providers, screens, widgets)
@@ -58,7 +58,8 @@ mobile/lib/
 │   ├── search/          (screens, widgets)
 │   └── splash/          (models, screens, widgets)
 └── shared/
-    └── widgets/         (company_avatar, custom_button, empty_state_view, job_card, match_gauge, notched_card_surface, press_scale, scroll_to_top_button, source_badge_pill, staggered_entrance, theme_reveal_overlay)
+    ├── models/          (season_atmosphere_mode)
+    └── widgets/         (company_avatar, custom_button, empty_state_view, floating_glass_top_bar, job_card, match_gauge, notched_card_surface, press_scale, scroll_to_top_button, season_atmosphere_overlay, season_atmosphere_painter, snow_cap_overlay, source_badge_pill, staggered_entrance, theme_reveal_overlay)
 ```
 
 ## 2. Component Hierarchy
@@ -68,13 +69,13 @@ mobile/lib/
 | SCR-00 Splash & Onboarding | `SplashScreen` (`EarthToCambodiaHero`, `SplashBrandTitle`), `OnboardingScreen` | `CustomButton`, `PressScale` |
 | SCR-01 Auth & Registration | `AuthWelcomeScreen`, `LoginScreen`, `RegisterScreen`, `ForgotPasswordScreen`, `VerifyResetOtpScreen`, `ResetPasswordScreen` | `CustomButton`, `PressScale` |
 | SCR-02 Profile Setup Wizard | `ProfileSetupScreen` (4-step wizard: Identity, Role/Location, Skills, Experience/Salary) | `CustomButton`, `StaggeredEntrance` |
-| SCR-03 Home Job Feed | `HomeScreen`, `HomeHeader` (`LiveLocationPill`, `NotificationBellButton`), `HomeSearchBar`, `HomeSourceChips`, `SuggestedJobsDeck`, `FilterBottomSheet` | `JobCard`, `SourceBadgePill`, `CompanyAvatar`, `EmptyStateView`, `ScrollToTopButton`, `StaggeredEntrance` |
-| SCR-04 Job Detail & Company | `JobDetailScreen`, `JobMetaCard`, `JobMissingSkillsCard`, `JobDescriptionCard`, `JobLocationMapCard`, `JobContactCard`, `JobCompanyCard`, `FloatingApplyBar`, `CompanyProfileScreen` | `CompanyAvatar`, `SourceBadgePill`, `PressScale`, `StaggeredEntrance` |
-| SCR-05 Explore / Search Jobs | `SearchScreen`, `FilterBottomSheet` | `JobCard`, `EmptyStateView`, `StaggeredEntrance` |
-| SCR-06 AI Recommendations & Chat | `MatchingScreen`, `AiChatBottomSheet` | `JobCard`, `MatchGauge`, `EmptyStateView`, `StaggeredEntrance` |
-| SCR-07 Candidate Profile & Settings | `ProfileScreen`, `ProfileHeroHeader`, `ProfileStatsBar`, `ProfileMenuTile`, `ProfileAccountSheet`, `ProfileSkillsSheet`, `ProfileThemeSheet`, `ProfileAccentColorSheet`, `ProfileFontSizeSheet`, `ProfileLanguageSheet`, `ProfileSecuritySheet`, `ProfileApplyHistorySheet`, `LogoutConfirmDialog` | `PressScale`, `StaggeredEntrance`, `ThemeRevealOverlay` |
-| SCR-08 Saved Jobs (Bookmarks) | `BookmarksScreen` | `JobCard`, `EmptyStateView`, `StaggeredEntrance` |
-| SCR-09 Real-Time Notifications | `NotificationsScreen`, `NotificationSegmentedTabs`, `NotificationFeedItem`, `NotificationLogoBadge`, `RealtimeNotificationBanner`, `NotificationBellButton` | `PressScale`, `StaggeredEntrance` |
+| SCR-03 Home Job Feed | `HomeScreen`, `HomeHeader` (`LiveLocationPill`, `NotificationBellButton`), `HomeSearchBar`, `HomeSourceChips`, `SuggestedJobsDeck`, `FilterBottomSheet` | `JobCard`, `SourceBadgePill`, `CompanyAvatar`, `EmptyStateView`, `ScrollToTopButton`, `StaggeredEntrance`, `SnowCapOverlay`, `SeasonAtmosphereBackdrop` |
+| SCR-04 Job Detail & Company | `JobDetailScreen`, `JobMetaCard`, `JobMissingSkillsCard`, `JobDescriptionCard`, `JobLocationMapCard`, `JobContactCard`, `JobCompanyCard`, `FloatingApplyBar`, `CompanyProfileScreen` | `CompanyAvatar`, `SourceBadgePill`, `PressScale`, `StaggeredEntrance`, `SnowCapOverlay`, `SeasonAtmosphereBackdrop` |
+| SCR-05 Explore / Search Jobs | `SearchScreen`, `SearchExploreSection`, `FilterBottomSheet`, `AllJobsScreen`, `AllJobsSearchBar` | `JobCard`, `EmptyStateView`, `StaggeredEntrance`, `SnowCapOverlay`, `SeasonAtmosphereBackdrop` |
+| SCR-06 AI Recommendations & Chat | `MatchingScreen`, `MatchFilterChips`, `AiCareerChatSheet` | `JobCard`, `MatchGauge`, `EmptyStateView`, `StaggeredEntrance`, `SnowCapOverlay`, `SeasonAtmosphereBackdrop` |
+| SCR-07 Candidate Profile & Settings | `ProfileScreen`, `ProfileHeroHeader`, `ProfileStatsBar`, `ProfileMenuTile`, `ProfileAccountSheet`, `ProfileSkillsSheet`, `ProfileThemeSheet`, `ProfileSeasonSheet`, `ProfileAccentColorSheet`, `ProfileFontSizeSheet`, `ProfileLanguageSheet`, `ProfileSecuritySheet`, `ProfileApplyHistorySheet`, `LogoutConfirmDialog` | `PressScale`, `StaggeredEntrance`, `ThemeRevealOverlay`, `SnowCapOverlay` |
+| SCR-08 Saved Jobs (Bookmarks) | `BookmarksScreen`, `SavedJobsHeader` | `JobCard`, `EmptyStateView`, `StaggeredEntrance`, `SnowCapOverlay` |
+| SCR-09 Real-Time Notifications | `NotificationsScreen`, `NotificationSegmentedTabs`, `NotificationFeedItem`, `NotificationLogoBadge`, `RealtimeNotificationBanner`, `NotificationBellButton` | `PressScale`, `StaggeredEntrance`, `SnowCapOverlay`, `SeasonAtmosphereBackdrop` |
 
 ## 3. State Management Strategy
 

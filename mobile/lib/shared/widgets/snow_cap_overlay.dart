@@ -49,43 +49,77 @@ class SnowCapOverlay extends StatelessWidget {
     }
 
     final isActive = activeMode != SeasonAtmosphereMode.off;
+    final isSnow = activeMode == SeasonAtmosphereMode.snow;
+    final isRainy = activeMode == SeasonAtmosphereMode.rainy;
+    final clock = elapsedOverride ?? SeasonAtmosphereClock.elapsed;
+
+    // For Snow, the crest sits strictly along the outer top rim & hugs the
+    // exact top-left / top-right rounded corners (`left: 0, right: 0`), so it
+    // never floats detached or spills inside over card text.
+    // For Rainy & Dry, keep the original inset positioning intact.
+    final overlayTop = isSnow ? -6.5 : -1.5;
+    final overlayInset = isSnow ? 0.0 : horizontalInset;
+    final overlayHeight = isSnow
+        ? math.min(borderRadius, 36.0) + 8.5
+        : (isRainy ? thickness + 28.0 : thickness + 7.5);
 
     return Stack(
       clipBehavior: Clip.none,
       children: [
         child,
         Positioned(
-          top: -1.5,
-          left: horizontalInset,
-          right: horizontalInset,
-          height: activeMode == SeasonAtmosphereMode.rainy
-              ? thickness + 28.0
-              : thickness + 7.5,
+          top: overlayTop,
+          left: overlayInset,
+          right: overlayInset,
+          height: overlayHeight,
           child: IgnorePointer(
             child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 380),
+              duration: const Duration(milliseconds: 420),
               switchInCurve: Curves.easeOutCubic,
               switchOutCurve: Curves.easeInCubic,
               child: isActive
-                  ? RepaintBoundary(
-                      key: ValueKey('${activeMode.key}_$isDark'),
-                      child: SizedBox.expand(
-                        child: CustomPaint(
-                          painter: _SeasonalSurfaceEdgePainter(
-                            mode: activeMode,
-                            thickness: thickness,
-                            seed: seed,
-                            isDark: isDark,
-                            elapsedSource: elapsedOverride ??
-                                SeasonAtmosphereClock.elapsed,
-                            repaint: activeMode == SeasonAtmosphereMode.rainy
-                                ? (elapsedOverride ??
-                                    SeasonAtmosphereClock.elapsed)
-                                : null,
+                  ? isSnow
+                      ? TweenAnimationBuilder<double>(
+                          key: ValueKey('snow_$isDark'),
+                          tween: Tween<double>(begin: 0.0, end: 1.0),
+                          duration: const Duration(milliseconds: 560),
+                          curve: Curves.easeOutCubic,
+                          builder: (context, growth, _) {
+                            return RepaintBoundary(
+                              child: SizedBox.expand(
+                                child: CustomPaint(
+                                  painter: _SeasonalSurfaceEdgePainter(
+                                    mode: activeMode,
+                                    borderRadius: borderRadius,
+                                    thickness: thickness,
+                                    seed: seed,
+                                    isDark: isDark,
+                                    growth: growth,
+                                    elapsedSource: clock,
+                                    repaint: null,
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        )
+                      : RepaintBoundary(
+                          key: ValueKey('${activeMode.key}_$isDark'),
+                          child: SizedBox.expand(
+                            child: CustomPaint(
+                              painter: _SeasonalSurfaceEdgePainter(
+                                mode: activeMode,
+                                borderRadius: borderRadius,
+                                thickness: thickness,
+                                seed: seed,
+                                isDark: isDark,
+                                growth: 1.0,
+                                elapsedSource: clock,
+                                repaint: isRainy ? clock : null,
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                    )
+                        )
                   : const SizedBox.shrink(key: ValueKey('off')),
             ),
           ),
@@ -97,16 +131,20 @@ class SnowCapOverlay extends StatelessWidget {
 
 class _SeasonalSurfaceEdgePainter extends CustomPainter {
   final SeasonAtmosphereMode mode;
+  final double borderRadius;
   final double thickness;
   final int seed;
   final bool isDark;
+  final double growth;
   final ValueNotifier<double> elapsedSource;
 
   const _SeasonalSurfaceEdgePainter({
     required this.mode,
+    required this.borderRadius,
     required this.thickness,
     required this.seed,
     required this.isDark,
+    required this.growth,
     required this.elapsedSource,
     super.repaint,
   });
@@ -116,7 +154,7 @@ class _SeasonalSurfaceEdgePainter extends CustomPainter {
     if (size.width <= 12) return;
     switch (mode) {
       case SeasonAtmosphereMode.snow:
-        _paintSnowDusting(canvas, size);
+        _paintSnowCrest(canvas, size);
         break;
       case SeasonAtmosphereMode.rainy:
         _paintRainWaterBeads(canvas, size);
@@ -130,114 +168,214 @@ class _SeasonalSurfaceEdgePainter extends CustomPainter {
     }
   }
 
-  // ── SNOW: Delicate powdery snow dusting resting on top edge ──
+  // ── SNOW: Sleek minimalist pure-white snow crest resting on outer top rim ──
 
-  void _paintSnowDusting(Canvas canvas, Size size) {
+  static double _smoothstep(double edge0, double edge1, double x) {
+    final t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+  }
+
+  void _paintSnowCrest(Canvas canvas, Size size) {
+    if (growth <= 0.01) return;
+
     final w = size.width;
-    const baseY = 2.0;
-    final phase1 = seed * 1.37;
-    final phase2 = seed * 2.91;
+    const cardTopY = 6.5; // matches Positioned(top: -6.5)
+    final r = math.min(borderRadius, math.min(w * 0.48, 36.0)).clamp(4.0, 36.0);
+    final isCircleLike = r >= w * 0.42;
 
-    const steps = 28;
+    // Angular span along the rounded top shoulders:
+    // Normal cards wrap cleanly around the top-left & top-right curves (~198°..342°).
+    // Circular buttons (e.g. Profile dock button) rest cleanly across the crown (~216°..324°).
+    final leftStartAngle = isCircleLike ? math.pi * 1.20 : math.pi * 1.10;
+    final rightEndAngle = isCircleLike ? math.pi * 1.80 : math.pi * 1.90;
+
+    final leftCenter = Offset(r, cardTopY + r);
+    final rightCenter = Offset(w - r, cardTopY + r);
+    final flatLen = math.max(0.0, w - 2.0 * r);
+    final arcLen = (1.5 * math.pi - leftStartAngle) * r;
+    final totalLen = arcLen * 2.0 + flatLen;
+    if (totalLen <= 4.0) return;
+
+    // Sample rim points + outward normals along: left arc -> flat top -> right arc
+    final rimPts = <Offset>[];
     final topPts = <Offset>[];
-    final botPts = <Offset>[];
 
-    for (int i = 0; i <= steps; i++) {
-      final u = i / steps;
-      final x = u * w;
-      final edgeTaper = math.sin(u * math.pi).clamp(0.0, 1.0);
-      final smoothTaper = math.pow(edgeTaper, 0.55).toDouble();
+    final maxCrest =
+        (thickness * (isDark ? 0.78 : 0.94)).clamp(2.8, 4.8) * growth;
+    final phase1 = (seed % 97) * 0.71;
+    final phase2 = (seed % 53) * 1.19;
 
-      final waveTop = 0.55 +
-          0.30 * math.sin(u * math.pi * 3.0 + phase1) +
-          0.15 * math.cos(u * math.pi * 6.0 + phase2);
-      final waveBot = 0.55 +
-          0.28 * math.sin(u * math.pi * 4.5 + phase2) +
-          0.17 * math.cos(u * math.pi * 8.0 + phase1);
+    const arcSteps = 10;
+    final flatSteps = flatLen > 120 ? 22 : (flatLen > 40 ? 14 : 6);
 
-      final topLift = (thickness * (isDark ? 0.36 : 0.52)) * waveTop * smoothTaper;
-      final botDrop = (thickness * (isDark ? 0.72 : 0.85)) * waveBot * smoothTaper;
+    void addSample(Offset rimPt, Offset normal, double arcProgress) {
+      // Sleek tapered shoulders so snow feathers crisply into the corner curves
+      final leftTaper = _smoothstep(0.0, 0.14, arcProgress);
+      final rightTaper = _smoothstep(0.0, 0.14, 1.0 - arcProgress);
+      final taper = math.min(leftTaper, rightTaper);
 
-      topPts.add(Offset(x, baseY - topLift));
-      botPts.add(Offset(x, baseY + botDrop));
+      // Gentle, natural Claude-style wind-drifted ridge (calm & smooth, never bumpy)
+      final drift = 0.76 +
+          0.16 * math.sin(arcProgress * math.pi * 1.85 + phase1) +
+          0.08 * math.cos(arcProgress * math.pi * 3.4 + phase2);
+      final h = maxCrest * drift * taper;
+
+      // Bottom edge seats cleanly onto the card's outer border along the inward
+      // normal, tapering smoothly to 0 at both shoulder tips for a razor-clean feather.
+      final seat = 0.65 * taper;
+      rimPts.add(Offset(
+        rimPt.dx - normal.dx * seat,
+        rimPt.dy - normal.dy * seat,
+      ));
+      // Top snow surface rises cleanly outward with gravity-natural upward bias
+      topPts.add(Offset(
+        rimPt.dx + normal.dx * h * 0.34,
+        rimPt.dy + normal.dy * h,
+      ));
     }
 
-    final snowPath = Path()..moveTo(topPts.first.dx, baseY);
+    // 1. Top-left rounded shoulder arc
+    for (int i = 0; i <= arcSteps; i++) {
+      final frac = i / arcSteps;
+      final angle = leftStartAngle + frac * (1.5 * math.pi - leftStartAngle);
+      final cosA = math.cos(angle);
+      final sinA = math.sin(angle);
+      final pt = Offset(leftCenter.dx + cosA * r, leftCenter.dy + sinA * r);
+      final u = (frac * arcLen) / totalLen;
+      addSample(pt, Offset(cosA, sinA), u);
+    }
+
+    // 2. Flat top border span
+    if (flatLen > 0.5) {
+      for (int i = 1; i < flatSteps; i++) {
+        final frac = i / flatSteps;
+        final x = r + frac * flatLen;
+        final u = (arcLen + frac * flatLen) / totalLen;
+        addSample(Offset(x, cardTopY), const Offset(0.0, -1.0), u);
+      }
+    }
+
+    // 3. Top-right rounded shoulder arc
+    for (int i = 0; i <= arcSteps; i++) {
+      final frac = i / arcSteps;
+      final angle = 1.5 * math.pi + frac * (rightEndAngle - 1.5 * math.pi);
+      final cosA = math.cos(angle);
+      final sinA = math.sin(angle);
+      final pt = Offset(rightCenter.dx + cosA * r, rightCenter.dy + sinA * r);
+      final u = (arcLen + flatLen + frac * arcLen) / totalLen;
+      addSample(pt, Offset(cosA, sinA), u);
+    }
+
+    if (topPts.length < 3) return;
+
+    // Build smooth closed crest path (top snow contour -> bottom card rim)
+    final crestPath = Path()..moveTo(topPts.first.dx, topPts.first.dy);
     for (int i = 1; i < topPts.length; i++) {
       final prev = topPts[i - 1];
       final curr = topPts[i];
-      snowPath.quadraticBezierTo(
+      crestPath.quadraticBezierTo(
         prev.dx,
         prev.dy,
         (prev.dx + curr.dx) * 0.5,
         (prev.dy + curr.dy) * 0.5,
       );
     }
-    snowPath.lineTo(w, baseY);
-    for (int i = botPts.length - 1; i >= 1; i--) {
-      final curr = botPts[i];
-      final prev = botPts[i - 1];
-      snowPath.quadraticBezierTo(
+    crestPath.lineTo(topPts.last.dx, topPts.last.dy);
+    crestPath.lineTo(rimPts.last.dx, rimPts.last.dy);
+    for (int i = rimPts.length - 1; i >= 1; i--) {
+      final curr = rimPts[i];
+      final prev = rimPts[i - 1];
+      crestPath.quadraticBezierTo(
         curr.dx,
         curr.dy,
         (curr.dx + prev.dx) * 0.5,
         (curr.dy + prev.dy) * 0.5,
       );
     }
-    snowPath.close();
+    crestPath.close();
 
-    // Soft natural contact shadow underneath pure white snow so fluffy white
-    // snow stands out realistically on white cards (never looks like blue water)
-    canvas.save();
-    canvas.translate(0, isDark ? 1.3 : 1.6);
-    canvas.drawPath(
-      snowPath,
-      Paint()
-        ..color = (isDark ? Colors.black : const Color(0xFF475569))
-            .withValues(alpha: isDark ? 0.28 : 0.28)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.4),
-    );
-    canvas.restore();
+    // Build top-only contour path for crisp light-mode definition & shimmer
+    final topEdgePath = Path()..moveTo(topPts.first.dx, topPts.first.dy);
+    for (int i = 1; i < topPts.length; i++) {
+      final prev = topPts[i - 1];
+      final curr = topPts[i];
+      topEdgePath.quadraticBezierTo(
+        prev.dx,
+        prev.dy,
+        (prev.dx + curr.dx) * 0.5,
+        (prev.dy + curr.dy) * 0.5,
+      );
+    }
+    topEdgePath.lineTo(topPts.last.dx, topPts.last.dy);
 
-    // Soft powdery outer snow bloom
-    canvas.drawPath(
-      snowPath,
-      Paint()
-        ..color = Colors.white.withValues(alpha: isDark ? 0.32 : 0.75)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.2),
-    );
+    final alpha = growth.clamp(0.0, 1.0);
 
-    // Pure fluffy white snow vertical gradient
-    final gradRect = Rect.fromLTWH(0, 0, w, thickness + 4.0);
+    if (isDark) {
+      // Dark Mode: subtle frosty moonlight bloom behind the pure-white snow crest
+      canvas.drawPath(
+        crestPath,
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.20 * alpha)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.0),
+      );
+    } else {
+      // Light Mode: crisp soft daylight contact shadow resting on the top border
+      // so pure-white snow pops clearly off white cards (never muddy or neon blue)
+      canvas.save();
+      canvas.translate(0, 1.35);
+      canvas.drawPath(
+        crestPath,
+        Paint()
+          ..color = const Color(0xFF334155).withValues(alpha: 0.24 * alpha)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.4),
+      );
+      canvas.restore();
+    }
+
+    // Crisp sculpted snow body fill (pure bright white crown + cool daylight base)
+    final gradRect = Rect.fromLTWH(0, cardTopY - maxCrest - 1.0, w, maxCrest + 4.5);
     canvas.drawPath(
-      snowPath,
+      crestPath,
       Paint()
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: isDark
               ? [
-                  const Color(0xFFFFFFFF).withValues(alpha: 0.92),
-                  const Color(0xFFE2F1FF).withValues(alpha: 0.82),
-                  const Color(0xFFC5DFF8).withValues(alpha: 0.64),
+                  const Color(0xFFFFFFFF).withValues(alpha: 0.99 * alpha),
+                  const Color(0xFFF6F8FB).withValues(alpha: 0.96 * alpha),
+                  const Color(0xFFE7ECF2).withValues(alpha: 0.90 * alpha),
                 ]
               : [
-                  const Color(0xFFFFFFFF),
-                  const Color(0xFFF8FAFC),
-                  const Color(0xFFE2E8F0).withValues(alpha: 0.92),
+                  const Color(0xFFFFFFFF).withValues(alpha: 1.0 * alpha),
+                  const Color(0xFFF3F8FE).withValues(alpha: 0.99 * alpha),
+                  const Color(0xFFDCE9F7).withValues(alpha: 0.96 * alpha),
                 ],
-          stops: const [0.0, 0.58, 1.0],
+          stops: const [0.0, 0.56, 1.0],
         ).createShader(gradRect),
     );
 
-    // Tiny frost crystal glints
-    final glintPaint = Paint()..color = Colors.white.withValues(alpha: 0.92);
-    final glintCount = w > 180 ? 5 : 2;
-    for (int g = 0; g < glintCount; g++) {
-      final frac = 0.18 + (g / math.max(1, glintCount - 1)) * 0.64;
-      final idx = (frac * steps).round().clamp(1, steps - 1);
-      final pt = topPts[idx];
-      canvas.drawCircle(Offset(pt.dx, pt.dy + 1.0), 0.75, glintPaint);
+    if (!isDark) {
+      // Light mode soft icy-slate upper contour so the sculpted pure-white snow
+      // cap looks natural and fluffy (never a hard double gray border)
+      canvas.drawPath(
+        topEdgePath,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.65
+          ..strokeCap = StrokeCap.round
+          ..color = const Color(0xFF94A3B8).withValues(alpha: 0.30 * alpha),
+      );
+    } else {
+      // Subtle crisp moonlight top highlight on dark cards
+      canvas.drawPath(
+        topEdgePath,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.85
+          ..strokeCap = StrokeCap.round
+          ..color = Colors.white.withValues(alpha: 0.85 * alpha),
+      );
     }
   }
 
@@ -437,8 +575,10 @@ class _SeasonalSurfaceEdgePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _SeasonalSurfaceEdgePainter oldDelegate) {
     return oldDelegate.mode != mode ||
+        oldDelegate.borderRadius != borderRadius ||
         oldDelegate.thickness != thickness ||
         oldDelegate.seed != seed ||
-        oldDelegate.isDark != isDark;
+        oldDelegate.isDark != isDark ||
+        oldDelegate.growth != growth;
   }
 }

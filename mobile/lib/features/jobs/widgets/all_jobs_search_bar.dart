@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme_colors.dart';
+import '../../../shared/widgets/snow_cap_overlay.dart';
 
 /// Modern rounded search bar matching HomeSearchBar with live animated clear button.
 class AllJobsSearchBar extends StatelessWidget {
@@ -22,8 +23,13 @@ class AllJobsSearchBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 6, 20, 14),
-      child: Container(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
+      child: SnowCapOverlay(
+        borderRadius: 18,
+        thickness: 5.0,
+        horizontalInset: 12,
+        seed: 139,
+        child: Container(
         height: 52,
         decoration: BoxDecoration(
           color: p.surface,
@@ -83,6 +89,7 @@ class AllJobsSearchBar extends StatelessWidget {
             );
           },
         ),
+      ),
       ),
     );
   }

@@ -47,15 +47,16 @@ class _ScrollToTopButtonState extends State<ScrollToTopButton> {
   }
 
   void _onScroll() {
-    if (!widget.controller.hasClients) return;
-    final shouldShow = widget.controller.offset >= widget.showAfterOffset;
+    if (widget.controller.positions.length != 1) return;
+    final shouldShow =
+        widget.controller.positions.first.pixels >= widget.showAfterOffset;
     if (shouldShow != _visible && mounted) {
       setState(() => _visible = shouldShow);
     }
   }
 
   void _scrollToTop() {
-    if (!widget.controller.hasClients) return;
+    if (widget.controller.positions.length != 1) return;
     widget.controller.animateTo(
       0.0,
       duration: const Duration(milliseconds: 420),

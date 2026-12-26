@@ -12,6 +12,8 @@ import '../../../data/models/job_model.dart';
 import '../../../data/services/secure_storage_service.dart';
 import '../../../shared/widgets/job_card.dart';
 import '../../../shared/widgets/press_scale.dart';
+import '../../../shared/widgets/season_atmosphere_overlay.dart';
+import '../../../shared/widgets/snow_cap_overlay.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../bookmarks/providers/bookmarks_provider.dart';
 import '../../jobs/screens/job_detail_screen.dart';
@@ -304,7 +306,12 @@ class _AiCareerChatSheetState extends State<AiCareerChatSheet> {
             ),
           ],
         ),
-        child: Column(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(28),
+          child: Stack(
+            children: [
+              const SeasonAtmosphereBackdrop(),
+              Column(
           children: [
             // Drag handle + Header
             const SizedBox(height: 10),
@@ -497,17 +504,21 @@ class _AiCareerChatSheetState extends State<AiCareerChatSheet> {
                           AnimatedSize(
                             duration: const Duration(milliseconds: 220),
                             curve: Curves.easeOutCubic,
+                            clipBehavior: Clip.none,
                             child: AnimatedOpacity(
                               opacity: isSending ? 0.0 : 1.0,
                               duration: const Duration(milliseconds: 180),
                               child: isSending
                                   ? const SizedBox.shrink()
-                                  : SizedBox(
-                                      height: 36,
-                                      child: ListView.separated(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 16,
-                                        ),
+                                  : Padding(
+                                      padding: const EdgeInsets.only(top: 6),
+                                      child: SizedBox(
+                                        height: 36,
+                                        child: ListView.separated(
+                                          clipBehavior: Clip.none,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 16,
+                                          ),
                                         scrollDirection: Axis.horizontal,
                                         physics: const BouncingScrollPhysics(),
                                         itemCount: _suggestions.length,
@@ -518,7 +529,12 @@ class _AiCareerChatSheetState extends State<AiCareerChatSheet> {
                                           return PressScale(
                                             onTap: () => _send(s),
                                             pressedScale: 0.95,
-                                            child: Container(
+                                            child: SnowCapOverlay(
+                                              borderRadius: 18,
+                                              thickness: 3.2,
+                                              horizontalInset: 10,
+                                              seed: 113 + index * 5,
+                                              child: Container(
                                               padding: const EdgeInsets.symmetric(
                                                 horizontal: 13,
                                               ),
@@ -540,9 +556,11 @@ class _AiCareerChatSheetState extends State<AiCareerChatSheet> {
                                                 ),
                                               ),
                                             ),
+                                            ),
                                           );
                                         },
                                       ),
+                                    ),
                                     ),
                             ),
                           ),
@@ -555,7 +573,12 @@ class _AiCareerChatSheetState extends State<AiCareerChatSheet> {
                               child: Row(
                                 children: [
                                   Expanded(
-                                    child: Container(
+                                    child: SnowCapOverlay(
+                                      borderRadius: 22,
+                                      thickness: 5.0,
+                                      horizontalInset: 14,
+                                      seed: 101,
+                                      child: Container(
                                       decoration: BoxDecoration(
                                         color: p.surface,
                                         borderRadius: BorderRadius.circular(22),
@@ -588,6 +611,7 @@ class _AiCareerChatSheetState extends State<AiCareerChatSheet> {
                                           ),
                                         ),
                                       ),
+                                    ),
                                     ),
                                   ),
                                   const SizedBox(width: 10),
@@ -637,6 +661,9 @@ class _AiCareerChatSheetState extends State<AiCareerChatSheet> {
               ),
             ),
           ],
+        ),
+            ],
+          ),
         ),
       ),
     );

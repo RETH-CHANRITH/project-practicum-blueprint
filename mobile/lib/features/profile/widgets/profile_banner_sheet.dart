@@ -14,7 +14,7 @@ import 'profile_banner_templates.dart';
 import 'profile_floating_card.dart';
 
 /// Clean modal picker letting candidates customize their Profile Hero
-/// background with either their own gallery photo OR 10 curated JobMatch templates.
+/// background with either their own gallery photo OR 12 curated JobMatch templates.
 class ProfileBannerSheet extends StatefulWidget {
   const ProfileBannerSheet({super.key});
 
@@ -228,7 +228,7 @@ class _ProfileBannerSheetState extends State<ProfileBannerSheet> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  customBytes != null
+                                  activeKey == 'custom' && customBytes != null
                                       ? l10n.t(
                                           'Custom Photo Active',
                                           'កំពុងប្រើរូបភាពផ្ទាល់ខ្លួន',
@@ -354,22 +354,42 @@ class _ProfileBannerSheetState extends State<ProfileBannerSheet> {
                             child: Stack(
                               fit: StackFit.expand,
                               children: [
-                                DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
-                                      colors: colors,
+                                if (tpl.assetPath != null) ...[
+                                  Image.asset(
+                                    tpl.assetPath!,
+                                    fit: BoxFit.cover,
+                                    alignment: const Alignment(0, -0.15),
+                                  ),
+                                  DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        colors: [
+                                          Colors.black.withValues(alpha: 0.16),
+                                          Colors.black.withValues(alpha: 0.44),
+                                        ],
+                                      ),
                                     ),
                                   ),
-                                ),
-                                CustomPaint(
-                                  painter: ProfileBannerPatternPainter(
-                                    templateKey: tpl.key,
-                                    wave: 0.5,
-                                    accentColor: accentOpt.color,
+                                ] else ...[
+                                  DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topLeft,
+                                        end: Alignment.bottomRight,
+                                        colors: colors,
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                  CustomPaint(
+                                    painter: ProfileBannerPatternPainter(
+                                      templateKey: tpl.key,
+                                      wave: 0.5,
+                                      accentColor: accentOpt.color,
+                                    ),
+                                  ),
+                                ],
                                 Column(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
@@ -405,7 +425,15 @@ class _ProfileBannerSheetState extends State<ProfileBannerSheet> {
                                         fontSize: 11.5,
                                         fontWeight: FontWeight.w700,
                                         color: Colors.white
-                                            .withValues(alpha: 0.95),
+                                            .withValues(alpha: 0.96),
+                                        shadows: tpl.assetPath != null
+                                            ? const [
+                                                Shadow(
+                                                  color: Colors.black54,
+                                                  blurRadius: 6,
+                                                ),
+                                              ]
+                                            : null,
                                       ),
                                     ),
                                   ],

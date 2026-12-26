@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'app_colors.dart';
 import 'app_text_styles.dart';
@@ -29,6 +30,9 @@ class AppTheme {
         foregroundColor: AppColors.textPrimary,
         elevation: 0,
         centerTitle: true,
+        systemOverlayStyle: SystemUiOverlayStyle.dark.copyWith(
+          statusBarColor: Colors.transparent,
+        ),
         titleTextStyle: AppTextStyles.h3,
         iconTheme: const IconThemeData(color: AppColors.textPrimary),
       ),
@@ -137,6 +141,9 @@ class AppTheme {
         foregroundColor: darkTextPrimary,
         elevation: 0,
         centerTitle: true,
+        systemOverlayStyle: SystemUiOverlayStyle.light.copyWith(
+          statusBarColor: Colors.transparent,
+        ),
         titleTextStyle: AppTextStyles.h3.copyWith(color: darkTextPrimary),
         iconTheme: const IconThemeData(color: darkTextPrimary),
       ),

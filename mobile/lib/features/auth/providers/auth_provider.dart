@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import '../../../core/network/api_exceptions.dart';
 import '../../../data/models/user_model.dart';
 import '../../../data/repositories/auth_repository.dart';
+import '../../../data/services/background_job_alert_service.dart';
 
 /// State management for authentication, session restoration, and candidate profile.
 class AuthProvider extends ChangeNotifier {
@@ -70,6 +71,7 @@ class AuthProvider extends ChangeNotifier {
     } catch (_) {
       // Token expired or invalid
       await _authRepository.logout();
+      await const BackgroundJobAlertService().clearConfig();
       _currentUser = null;
       _currentProfile = null;
     } finally {
@@ -340,9 +342,10 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  /// Logs candidate out and clears state.
+  /// Logs candidate out and clears state + native background alert credentials.
   Future<void> logout() async {
     await _authRepository.logout();
+    await const BackgroundJobAlertService().clearConfig();
     _currentUser = null;
     _currentProfile = null;
     _clearError();

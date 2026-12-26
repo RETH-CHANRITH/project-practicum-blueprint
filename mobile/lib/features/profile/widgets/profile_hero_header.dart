@@ -125,8 +125,11 @@ class _ProfileHeroHeaderState extends State<ProfileHeroHeader>
     final pct = (widget.completeness.clamp(0.0, 1.0) * 100).round();
     final remoteBannerUrl =
         widget.customBannerBytes == null ? _resolvedBannerUrl() : null;
-    final hasPhotoBanner =
-        widget.customBannerBytes != null || remoteBannerUrl != null;
+    final templateAssetPath =
+        ProfileBannerTemplates.byKey(widget.bannerTemplateKey).assetPath;
+    final hasPhotoBanner = widget.customBannerBytes != null ||
+        remoteBannerUrl != null ||
+        templateAssetPath != null;
 
     return ClipRRect(
       borderRadius: const BorderRadius.vertical(
@@ -141,12 +144,19 @@ class _ProfileHeroHeaderState extends State<ProfileHeroHeader>
                       widget.customBannerBytes!,
                       fit: BoxFit.cover,
                     )
-                  : Image.network(
-                      remoteBannerUrl!,
-                      key: ValueKey(remoteBannerUrl),
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                    ),
+                  : remoteBannerUrl != null
+                      ? Image.network(
+                          remoteBannerUrl,
+                          key: ValueKey(remoteBannerUrl),
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                        )
+                      : Image.asset(
+                          templateAssetPath!,
+                          key: ValueKey(templateAssetPath),
+                          fit: BoxFit.cover,
+                          alignment: const Alignment(0, -0.15),
+                        ),
             ),
             // Crisp dark readability scrim so white text & avatar stay sharp on any photo
             Positioned.fill(
@@ -156,8 +166,8 @@ class _ProfileHeroHeaderState extends State<ProfileHeroHeader>
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      Colors.black.withValues(alpha: 0.30),
-                      Colors.black.withValues(alpha: 0.48),
+                      Colors.black.withValues(alpha: 0.24),
+                      Colors.black.withValues(alpha: 0.46),
                     ],
                   ),
                 ),

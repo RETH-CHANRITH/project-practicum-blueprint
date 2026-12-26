@@ -72,6 +72,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   Future<void> _onRefresh() async {
     try {
+      await context.read<NotificationsProvider>().mergeNativeNotifiedJobIds();
+      if (!mounted) return;
       await context.read<MatchingProvider>().fetchRecommendations(force: true);
     } catch (_) {}
   }

@@ -33,6 +33,7 @@ from app.pipeline.normalize import normalize
 from app.pipeline.parsed_post import NotAJob
 from app.pipeline.save import save_in_transaction
 from app.pipeline.validate import validate_job_values
+from app.services.realtime_events import publish_admin_event
 
 logger = logging.getLogger("app.pipeline.run")
 
@@ -320,5 +321,13 @@ def process_pending(
             db.commit()
             summary["failed"] += 1
             _bump(platform, "failed")
+
+    if summary["processed"] > 0:
+        publish_admin_event(
+            topic="jobs",
+            action="published",
+            summary=f"{summary['processed']} new or updated job(s) published",
+            data={"processed": summary["processed"]},
+        )
 
     return summary

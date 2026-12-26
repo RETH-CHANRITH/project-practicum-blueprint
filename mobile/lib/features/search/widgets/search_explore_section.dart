@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../shared/widgets/press_scale.dart';
+import '../../../shared/widgets/snow_cap_overlay.dart';
 import '../../../shared/widgets/staggered_entrance.dart';
 
 /// Discovery content displayed on the Search tab before typing:
@@ -9,6 +10,7 @@ import '../../../shared/widgets/staggered_entrance.dart';
 class SearchExploreSection extends StatelessWidget {
   final List<String> recentSearches;
   final bool isKhmer;
+  final bool embeddedInScrollView;
   final ValueChanged<String> onSelectKeyword;
   final ValueChanged<String> onSelectCategory;
   final VoidCallback onClearRecent;
@@ -17,6 +19,7 @@ class SearchExploreSection extends StatelessWidget {
     super.key,
     required this.recentSearches,
     this.isKhmer = false,
+    this.embeddedInScrollView = false,
     required this.onSelectKeyword,
     required this.onSelectCategory,
     required this.onClearRecent,
@@ -47,10 +50,7 @@ class SearchExploreSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return ListView(
-      physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 108),
-      children: [
+    final items = <Widget>[
         if (recentSearches.isNotEmpty) ...[
           StaggeredEntrance(
             index: 0,
@@ -190,6 +190,7 @@ class SearchExploreSection extends StatelessWidget {
         const SizedBox(height: 12),
         GridView.builder(
           shrinkWrap: true,
+          clipBehavior: Clip.none,
           physics: const NeverScrollableScrollPhysics(),
           itemCount: _categories.length,
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -205,7 +206,12 @@ class SearchExploreSection extends StatelessWidget {
               child: PressScale(
                 onTap: () => onSelectCategory(cat.name),
                 pressedScale: 0.96,
-                child: Container(
+                child: SnowCapOverlay(
+                  borderRadius: 18,
+                  thickness: 4.0,
+                  horizontalInset: 12,
+                  seed: 61 + index * 11,
+                  child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
                     vertical: 12,
@@ -255,11 +261,27 @@ class SearchExploreSection extends StatelessWidget {
                     ],
                   ),
                 ),
+                ),
               ),
             );
           },
         ),
-      ],
+    ];
+
+    if (embeddedInScrollView) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 108),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: items,
+        ),
+      );
+    }
+
+    return ListView(
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 108),
+      children: items,
     );
   }
 }

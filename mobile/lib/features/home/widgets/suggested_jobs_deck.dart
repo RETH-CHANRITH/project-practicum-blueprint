@@ -10,6 +10,7 @@ import '../../../core/utils/job_formatters.dart';
 import '../../../data/models/job_model.dart';
 import '../../../shared/widgets/company_avatar.dart';
 import '../../../shared/widgets/press_scale.dart';
+import '../../../shared/widgets/snow_cap_overlay.dart';
 import 'suggested_card_notch_clipper.dart';
 
 enum _SwipeIntent { undecided, horizontal, down, reverseUp }
@@ -348,6 +349,7 @@ class _SuggestedJobsDeckState extends State<SuggestedJobsDeck>
                     matchScore: entry.matchScore,
                     bookmarked: widget.isBookmarked(entry.job.id),
                     viewJobPillOpacity: viewJobPillOpacity,
+                    showSnowCap: false,
                     onViewJob: () {},
                     onBookmarkToggle: () {},
                   ),
@@ -586,6 +588,7 @@ class _SuggestedJobCard extends StatelessWidget {
   final int? matchScore;
   final bool bookmarked;
   final double viewJobPillOpacity;
+  final bool showSnowCap;
   final VoidCallback onViewJob;
   final VoidCallback onBookmarkToggle;
 
@@ -595,6 +598,7 @@ class _SuggestedJobCard extends StatelessWidget {
     required this.matchScore,
     required this.bookmarked,
     this.viewJobPillOpacity = 1.0,
+    this.showSnowCap = true,
     required this.onViewJob,
     required this.onBookmarkToggle,
   });
@@ -626,28 +630,14 @@ class _SuggestedJobCard extends StatelessWidget {
     final cardBottom = Color.lerp(p.accent, const Color(0xFF0A1628), 0.24)!;
     final tagFill = Colors.white.withValues(alpha: 0.18);
 
-    return MediaQuery.withClampedTextScaling(
-      minScaleFactor: 0.90,
-      maxScaleFactor: 1.12,
-      child: GestureDetector(
-      onTap: onViewJob,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          // Notched vibrant accent card body with matching contour shadow
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 20,
-            child: CustomPaint(
-              painter: SuggestedCardNotchShadowPainter(
-                shadowColor: p.accent.withValues(alpha: p.isDark ? 0.22 : 0.28),
-                blurSigma: 12,
-                offset: const Offset(0, 8),
-              ),
-              child: ClipPath(
-                clipper: const SuggestedCardNotchClipper(),
+    final notchedCard = CustomPaint(
+      painter: SuggestedCardNotchShadowPainter(
+        shadowColor: p.accent.withValues(alpha: p.isDark ? 0.22 : 0.28),
+        blurSigma: 12,
+        offset: const Offset(0, 8),
+      ),
+      child: ClipPath(
+        clipper: const SuggestedCardNotchClipper(),
                 child: Container(
                   padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
                   decoration: BoxDecoration(
@@ -811,7 +801,31 @@ class _SuggestedJobCard extends StatelessWidget {
                   ),
                 ),
               ),
-            ),
+            );
+
+    return MediaQuery.withClampedTextScaling(
+      minScaleFactor: 0.90,
+      maxScaleFactor: 1.12,
+      child: GestureDetector(
+      onTap: onViewJob,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          // Notched vibrant accent card body with matching contour shadow
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 20,
+            child: showSnowCap
+                ? SnowCapOverlay(
+                    borderRadius: 24,
+                    thickness: 4.8,
+                    horizontalInset: 16,
+                    seed: job.id + 41,
+                    child: notchedCard,
+                  )
+                : notchedCard,
           ),
           // Floating `View Job` pill nested inside the bottom-right cutout
           if (viewJobPillOpacity > 0.01)

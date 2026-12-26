@@ -54,6 +54,19 @@ class LocalNotificationService {
     }
   }
 
+  /// Returns the notification payload if the app was cold-launched by tapping
+  /// a Lock Screen / Notification Center banner, or `null` otherwise.
+  Future<String?> getLaunchPayload() async {
+    if (kIsWeb) return null;
+    try {
+      final details = await _plugin.getNotificationAppLaunchDetails();
+      if (details?.didNotificationLaunchApp == true) {
+        return details?.notificationResponse?.payload;
+      }
+    } catch (_) {}
+    return null;
+  }
+
   /// Explicitly requests iOS & Android 13+ notification permissions.
   Future<void> requestPermissions() async {
     if (kIsWeb) return;

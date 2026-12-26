@@ -7,19 +7,23 @@ class ProfileBannerTemplate {
   final String labelEn;
   final String labelKm;
   final List<Color>? fixedColors; // null => uses active AccentColorOption
+  final String? assetPath; // optional bundled photographic cover asset
 
   const ProfileBannerTemplate({
     required this.key,
     required this.labelEn,
     required this.labelKm,
     this.fixedColors,
+    this.assetPath,
   });
+
+  bool get isPhotoAsset => assetPath != null;
 
   List<Color> resolveColors(List<Color> accentGradient) =>
       fixedColors ?? accentGradient;
 }
 
-/// Catalog of 10 modern & JobMatch Cambodia career-themed Profile Hero templates.
+/// Catalog of 12 modern & JobMatch Cambodia career-themed Profile Hero templates.
 class ProfileBannerTemplates {
   ProfileBannerTemplates._();
 
@@ -29,6 +33,28 @@ class ProfileBannerTemplates {
       labelEn: 'Aurora',
       labelKm: 'ពន្លឺអូរ៉ូរ៉ា',
       fixedColors: null, // follows active Accent Color
+    ),
+    ProfileBannerTemplate(
+      key: 'angkor_sunrise',
+      labelEn: 'Angkor Sunrise',
+      labelKm: 'អង្គរថ្ងៃរះ',
+      assetPath: 'assets/images/banner_angkor_sunrise.jpg',
+      fixedColors: [
+        Color(0xFF423C6E),
+        Color(0xFF9C4D65),
+        Color(0xFFE07A5F),
+      ],
+    ),
+    ProfileBannerTemplate(
+      key: 'angkor_twilight',
+      labelEn: 'Angkor Twilight',
+      labelKm: 'អង្គរព្រលប់',
+      assetPath: 'assets/images/banner_angkor_twilight.jpg',
+      fixedColors: [
+        Color(0xFF101D3D),
+        Color(0xFF23345C),
+        Color(0xFF475569),
+      ],
     ),
     ProfileBannerTemplate(
       key: 'ai_neural',

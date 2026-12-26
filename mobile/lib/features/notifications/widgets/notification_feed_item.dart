@@ -6,6 +6,7 @@ import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../data/models/app_notification.dart';
 import '../../../shared/widgets/press_scale.dart';
+import '../../../shared/widgets/snow_cap_overlay.dart';
 import 'notification_logo_badge.dart';
 
 /// Clean, editorial notification card with zero duplicate copy:
@@ -76,7 +77,12 @@ class NotificationFeedItem extends StatelessWidget {
       ),
       child: PressScale(
         onTap: onTap,
-        child: AnimatedContainer(
+        child: SnowCapOverlay(
+          borderRadius: 20,
+          thickness: 4.2,
+          horizontalInset: 14,
+          seed: item.id.hashCode & 0x7FFF,
+          child: AnimatedContainer(
           duration: const Duration(milliseconds: 240),
           curve: Curves.easeOutCubic,
           decoration: BoxDecoration(
@@ -221,6 +227,7 @@ class NotificationFeedItem extends StatelessWidget {
               ),
             ),
           ),
+        ),
         ),
       ),
     );

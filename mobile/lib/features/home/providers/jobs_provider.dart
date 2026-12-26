@@ -144,6 +144,49 @@ class JobsProvider extends ChangeNotifier {
     }
   }
 
+  /// Silent background refresh triggered by real-time SSE `jobs_updated`
+  /// events: prepends brand-new jobs without flashing a loading spinner or
+  /// disrupting the user's current scroll position.
+  Future<void> refreshSilently() async {
+    if (_isLoading || _isLoadingMore) return;
+    try {
+      final result = await _jobsRepository.getJobs(
+        keyword: _keyword,
+        source: _selectedSource,
+        location: _location,
+        category: _category,
+        level: _level,
+        type: _type,
+        workArrangement: _workArrangement,
+        page: 1,
+        pageSize: _pageSize,
+      );
+      if (result.jobs.isEmpty) return;
+
+      if (_currentPage <= 1) {
+        // On page 1: cleanly sync new, edited, and removed jobs without spinner.
+        _totalJobs = result.total;
+        _jobs = result.jobs;
+        notifyListeners();
+        return;
+      }
+
+      // User has paginated deeper: prepend brand-new jobs & update existing ones in place.
+      final latestById = {for (final j in result.jobs) j.id: j};
+      final existingIds = _jobs.map((j) => j.id).toSet();
+      final newlyArrived =
+          result.jobs.where((j) => !existingIds.contains(j.id)).toList();
+      final updatedExisting =
+          _jobs.map((j) => latestById[j.id] ?? j).toList();
+
+      _totalJobs = result.total;
+      _jobs = [...newlyArrived, ...updatedExisting];
+      notifyListeners();
+    } catch (_) {
+      // Silent no-op on transient background error.
+    }
+  }
+
   /// Incremental infinite scroll pagination.
   Future<void> loadMoreJobs() async {
     if (_isLoadingMore || !hasMore || _isLoading) return;

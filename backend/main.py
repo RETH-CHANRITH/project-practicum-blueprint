@@ -71,6 +71,7 @@ from app.api.recommendations import router as recommendations_router
 from app.api.admin import router as admin_router
 from app.api.companies import router as companies_router
 from app.api.chat import router as chat_router
+from app.api.events import router as events_router
 
 app.include_router(auth_router, prefix=settings.API_V1_STR)
 app.include_router(profile_router, prefix=settings.API_V1_STR)
@@ -82,6 +83,7 @@ app.include_router(saved_jobs_router, prefix=settings.API_V1_STR)
 app.include_router(recommendations_router, prefix=settings.API_V1_STR)
 app.include_router(admin_router, prefix=settings.API_V1_STR)
 app.include_router(chat_router, prefix=settings.API_V1_STR)
+app.include_router(events_router, prefix=settings.API_V1_STR)
 
 _UPLOADS_DIR = Path(__file__).resolve().parent / "uploads"
 (_UPLOADS_DIR / "avatars").mkdir(parents=True, exist_ok=True)

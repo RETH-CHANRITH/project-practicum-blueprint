@@ -3,6 +3,7 @@ import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../shared/widgets/press_scale.dart';
+import '../../../shared/widgets/snow_cap_overlay.dart';
 
 /// Filter pills for AI Matches (All, Strong Fit, Good Fit, Internships).
 class MatchFilterChips extends StatelessWidget {
@@ -48,7 +49,12 @@ class MatchFilterChips extends StatelessWidget {
           return PressScale(
             onTap: () => onSelected(label),
             pressedScale: 0.95,
-            child: AnimatedContainer(
+            child: SnowCapOverlay(
+              borderRadius: 20,
+              thickness: 3.5,
+              horizontalInset: 10,
+              seed: 83 + index * 7,
+              child: AnimatedContainer(
               duration: const Duration(milliseconds: 240),
               curve: Curves.easeOutCubic,
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -84,6 +90,7 @@ class MatchFilterChips extends StatelessWidget {
                 ),
                 child: Text(displayLabel),
               ),
+            ),
             ),
           );
         },

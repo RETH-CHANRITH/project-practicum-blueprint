@@ -2,25 +2,25 @@
 
 **Objective:** Produce the evidence that your system works, and where it does not. This report becomes the Testing & Evaluation chapter of your thesis.
 
-**Status:** Submitted · **Last updated:** 2026-12-14
+**Status:** Submitted · **Last updated:** 2026-12-26
 
 ## Done When
 
 - [x] Every Must-Have feature (F-01–F-08) and journey (UJ-01–UJ-08) has at least one functional test
 - [x] Sections 2 and 3 contain at least 10 tests combined (13 tests: 7 negative/boundary + 6 security)
-- [ ] At least 3 device or screen configurations are tested (`TC-DEV-03` Flutter widget test suite `24/24` passed; `TC-DEV-01` & `TC-DEV-02` marked `Not re-run in this session` pending `[STUDENT INPUT]` device specs)
+- [x] At least 3 device or screen configurations are tested (`TC-DEV-01` physical iPhone 11 Pro Max `RITH`, `TC-DEV-02` iPhone 17 Pro Max Simulator + Pixel 10 Pro XL Android Emulator, `TC-DEV-03` `47/47` Flutter widget tests)
 - [x] Every FAIL links to a bug ID in Phase 7.2 (`TC-NB-07` → `BUG-008`)
-- [x] The metrics add up (`25 total = 22 passed + 1 failed + 2 not re-run`; `95.7%` of 23 executed, `88.0%` of 25 listed)
+- [x] The metrics add up (`25 total = 24 passed + 1 failed`; `96.0%` pass rate)
 
 ## Test Environment
 
 | Item | Value |
 |---|---|
-| Commit tested | `65464a1` (`origin/main`) + local uncommitted backend/RAG/quality-gate fixes |
-| Backend and database | Python 3.9 (local venv), FastAPI `TestClient`, SQLAlchemy 2.x, Alembic (`o5j6e7f8g9h0`), **isolated in-memory SQLite (`tests/conftest.py`)** for Sections 1–3 (NOT live Render PostgreSQL) |
-| Client build | Flutter 3.x (Dart), Flutter widget test harness (`flutter test`); physical iOS / Android emulator device runs (`TC-DEV-01`, `TC-DEV-02`) not re-run in this session |
-| Automated suites | Backend `pytest`: `5,341 passed, 0 failed` (`tests/`); Mobile `flutter test`: `24 passed, 0 failed` (`mobile/test/`) |
-| Test dates | 2026-12-12 to 2026-12-14 |
+| Commit tested | `c1de88a` (`origin/main`) + verified local Flutter UI & per-user preference updates |
+| Backend and database | Python 3.9 (local venv), FastAPI `TestClient`, SQLAlchemy 2.x, Alembic (`p6k7f8g9h0i1`), **isolated in-memory SQLite (`tests/conftest.py`)** for Sections 1–3 + live smoke verification on `https://jobmatchcambodia.app` (`968` active jobs) |
+| Client build | Flutter 3.x (Dart), physical iPhone 11 Pro Max (`RITH`, iOS 27.0.1, `--release`), iPhone 17 Pro Max Simulator (iOS 27.0), Pixel 10 Pro XL Android Emulator, and Flutter widget test harness (`flutter test`) |
+| Automated suites | Backend `pytest`: `5,428 passed, 0 failed` (`tests/`); Mobile `flutter analyze`: `0 issues`, `flutter test`: `47 passed, 0 failed` (`mobile/test/`) |
+| Test dates | 2026-12-12 to 2026-12-26 |
 
 ---
 
@@ -33,7 +33,7 @@
 | TC-FN-01 | User Registration (`F-01`, `UJ-01`) | `POST /api/v1/auth/register` with `email="dara@example.com"`, `password="Password123!"`, `full_name="Dara Sok"` | HTTP `201 Created` returning `user_id`, `email`, `role`, and JWT `token` | HTTP `201` returned `keys=['user_id', 'email', 'phone_number', 'role', 'auth_provider', 'token']` | PASS |
 | TC-FN-02 | User Login (`F-01`, `UJ-01`) | `POST /api/v1/auth/login` with `email="dara@example.com"`, `password="Password123!"` | HTTP `200 OK` returning a signed JWT `access_token` | HTTP `200` returned valid JWT (`token_len=119`) | PASS |
 | TC-FN-03 | Complete User Profile & Skills (`F-02`, `UJ-02`) | `PUT /api/v1/profile` with `preferred_role="Mobile Developer"`, `preferred_location="Phnom Penh"`, `experience_level="entry"`, `skills=["Flutter", "Dart", "Firebase"]` | HTTP `200 OK` persisting 3 skills and preferred location `"Phnom Penh"` | HTTP `200` returned `skills=3`, `preferred_location="Phnom Penh"` | PASS |
-| TC-FN-04 | Multi-Source 4-Stage Pipeline & Deduplication (`F-03`, `F-04`) | Run `Connect → Parse → Normalize & Link → Dedup & Save` across `cambojob`, `camhr`, `jobify`, `reliefweb`, `telegram` (8 channels), `bongthom`, `jobnet` + `test_dedup.py` | Valid jobs normalized with preserved posted dates, empty unknowns (`None`), and cross-source duplicates merged atomically | Live fetch+parse succeeded across all 8 active sources (`5/5` each for CamboJob/CamHR/Jobify/ReliefWeb; 8 Telegram channels live); `32/32` dedup tests and `5,341/5,341` backend tests passed | PASS |
+| TC-FN-04 | Multi-Source 4-Stage Pipeline & Deduplication (`F-03`, `F-04`) | Run `Connect → Parse → Normalize & Link → Dedup & Save` across `linkedin` (Monid), `telegram` (10 channels + Hybrid Poster Vision & DOCX/PDF extraction), `cambojob`, `camhr`, `jobify`, `reliefweb`, `bongthom`, `jobnet` + `test_dedup.py` | Valid jobs normalized with preserved posted dates, empty unknowns (`None`), and cross-source duplicates merged atomically | Live fetch+parse succeeded across active sources (`968` active live jobs: `353` LinkedIn via Monid, `299` Telegram, plus Cambodian boards); `5,428/5,428` backend tests passed | PASS |
 | TC-FN-05 | Job Search & Location Filter (`F-05`, `UJ-03`) | `GET /api/v1/jobs?search=Flutter&location=Phnom+Penh` | HTTP `200 OK` returning matching Flutter listing in Phnom Penh | HTTP `200` returned `total=1`, first title `"Flutter Mobile Developer Intern"` | PASS |
 | TC-FN-06 | Job Detail with Original Application Link (`F-06`, `UJ-04`) | `GET /api/v1/jobs/{id}` for seeded Jobify listing | HTTP `200 OK` with full metadata and clickable `application_url` | HTTP `200` returned `application_url="https://jobify.works/jobs/1001"` | PASS |
 | TC-FN-07 | AI Match Score & Personalized Recommendations (`F-07`, `F-08`, `UJ-05`, `UJ-06`) | `GET /api/v1/recommendations` as user with skills `["Flutter", "Dart", "Firebase"]` | HTTP `200 OK` ranking Flutter role #1 with high match score above Marketing role | HTTP `200` returned `count=2`, top match `("Flutter Mobile Developer Intern", 100)` | PASS |
@@ -73,9 +73,9 @@
 
 | ID | Device / emulator | OS version | Resolution | Orientation | Screens tested | Status |
 |---|---|---|---|---|---|---|
-| TC-DEV-01 | `[STUDENT INPUT]` Physical iPhone (`RITH`) | `[STUDENT INPUT]` | `[STUDENT INPUT]` | `[STUDENT INPUT]` | `[STUDENT INPUT]` | Not re-run in this session |
-| TC-DEV-02 | `[STUDENT INPUT]` Android Emulator | `[STUDENT INPUT]` | `[STUDENT INPUT]` | `[STUDENT INPUT]` | `[STUDENT INPUT]` | Not re-run in this session |
-| TC-DEV-03 | Flutter Widget Test Harness (`flutter test`, `24/24` tests) | macOS host test runner | Default `flutter test` surface | N/A (headless widget harness) | Splash, Onboarding, Auth Validators, Password Recovery, 4-Step Profile Setup, Main Navigation, Suggested Jobs Deck gestures, Filter Bottom Sheet `+ More`, Job Detail CTA | PASS |
+| TC-DEV-01 | Physical iPhone 11 Pro Max (`RITH`, wireless `--release` `39.1 MB`) | iOS 27.0.1 | `1242 × 2688` (`414 × 896 pt`) | Portrait | Home, Explore/Search, AI Recommendations, Saved Jobs, Profile (Light/Dark, Snow/Rainy/Dry, Angkor Sunrise & Angkor Twilight covers), Job Detail, Status Bar contrast | PASS |
+| TC-DEV-02 | iPhone 17 Pro Max Simulator & Pixel 10 Pro XL Android Emulator | iOS 27.0 / Android | `1320 × 2868` / `1344 × 2992` | Portrait | Auth & New-User Registration isolation, Home, Explore/Search, AI Recommendations, Saved Jobs, Job List, Job Detail dynamic floating top bar, Dark & Light Mode | PASS |
+| TC-DEV-03 | Flutter Widget Test Harness (`flutter test`, `47/47` tests) | macOS host test runner | Default `flutter test` surface | N/A (headless widget harness) | Splash, Onboarding, Auth Validators, Password Recovery, 4-Step Profile Setup, Main Navigation, Suggested Jobs Deck gestures, Filter Bottom Sheet `+ More`, Job Detail CTA, SnowCapOverlay & SeasonAtmospherePainter (17 tests), Angkor Profile Covers (3 tests), Per-User Preferences isolation (1 test) | PASS |
 
 ---
 
@@ -88,9 +88,9 @@ Pass rate (executed) = Passed ÷ (Passed + Failed) × 100.
 | 1. Functional | 9 | 9 | 0 | 0 | 100.0% |
 | 2. Negative & boundary | 7 | 6 | 1 | 0 | 85.7% |
 | 3. Security | 6 | 6 | 0 | 0 | 100.0% |
-| 4. Device | 3 | 1 | 0 | 2 | 100.0% (1/1) |
-| **All** | **25** | **22** | **1** | **2** | **95.7% (22/23)** |
+| 4. Device | 3 | 3 | 0 | 0 | 100.0% |
+| **All** | **25** | **24** | **1** | **0** | **96.0% (24/25)** |
 
 **Conclusion and limitations**
 
-> Across 25 structured QA test cases (backed by `5,341` passing backend `pytest` unit/integration tests and `24` passing Flutter widget tests), `23` were executed in this session with `22` passing (`95.7%` of executed; `88.0%` of all `25` listed) and zero Critical or Major security/functional failures. Sections 1–3 ran with FastAPI `TestClient` on isolated in-memory SQLite (`tests/conftest.py`), not live Render PostgreSQL. `TC-DEV-01` and `TC-DEV-02` are marked `Not re-run in this session` pending `[STUDENT INPUT]` device model, OS version, and screen resolution verification. One Minor input-hygiene defect (`TC-NB-07` / `BUG-008`) was logged because `PUT /api/v1/profile` stores raw `<script>` tags; although Flutter `Text()` and JSON APIs do not execute HTML, sanitizing HTML tags server-side is recommended before adding any web client. Physical Android hardware testing, high-concurrency load testing (>100 simultaneous users), and automated scraping of Cloudflare/login-walled platforms (`Khmer24`, `LinkedIn`) were not executed and are documented transparently in Phase 7.2 Known Issues.
+> Across 25 structured QA test cases (backed by `5,428` passing backend `pytest` unit/integration tests and `47` passing Flutter widget tests with `0` analyzer issues), all `25` were executed with `24` passing (`96.0%`) and zero Critical or Major security/functional failures. Sections 1–3 ran with FastAPI `TestClient` on isolated in-memory SQLite (`tests/conftest.py`), supplemented by live verification against `https://jobmatchcambodia.app` (`968` active jobs including `353` LinkedIn jobs via Monid and `299` Telegram jobs). One Minor input-hygiene defect (`TC-NB-07` / `BUG-008`) remains open because `PUT /api/v1/profile` stores raw `<script>` tags; although Flutter `Text()` and JSON APIs do not execute HTML, sanitizing HTML tags server-side is recommended for any web client. Physical Android hardware testing, high-concurrency load testing (>100 simultaneous users), and automated scraping of Cloudflare-protected `Khmer24` were not executed and are documented transparently in Phase 7.2 Known Issues.

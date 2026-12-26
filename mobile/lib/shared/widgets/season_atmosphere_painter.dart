@@ -123,21 +123,24 @@ class SeasonAtmospherePainter extends CustomPainter {
 
   static List<_SnowFlake> _buildSnowFlakes() {
     final rng = math.Random(202612);
-    return List.generate(68, (i) {
-      final depth = rng.nextDouble(); // 0 = distant bokeh, 1 = near crystal
-      final isCrystal = i % 2 == 0 && depth > 0.25;
+    return List.generate(72, (i) {
+      final depth = rng.nextDouble(); // 0 = distant micro-speck, 1 = crisp foreground flake
+      final isHeroCrystal = i % 5 == 0 && depth > 0.52;
+      final isMidFlake = !isHeroCrystal && depth > 0.45;
       return _SnowFlake(
         x: rng.nextDouble(),
         yOffset: rng.nextDouble(),
-        radius: isCrystal ? (3.0 + depth * 3.1) : (1.1 + depth * 2.0),
-        speed: 0.032 + depth * 0.044,
+        radius: isHeroCrystal
+            ? (3.4 + (depth - 0.52) * 3.8)
+            : (isMidFlake ? (2.1 + depth * 1.4) : (1.15 + depth * 1.15)),
+        speed: 0.044 + depth * 0.056,
         swayAmp: 10.0 + depth * 22.0,
-        swayFreq: 0.45 + rng.nextDouble() * 0.65,
+        swayFreq: 0.48 + rng.nextDouble() * 0.55,
         phase: rng.nextDouble() * math.pi * 2,
         rotationSpeed:
-            (rng.nextBool() ? 1 : -1) * (0.25 + rng.nextDouble() * 0.45),
-        alpha: 0.26 + depth * 0.48,
-        isCrystal: isCrystal,
+            (rng.nextBool() ? 1 : -1) * (0.30 + rng.nextDouble() * 0.45),
+        alpha: 0.42 + depth * 0.50,
+        isCrystal: isHeroCrystal,
       );
     });
   }
@@ -571,36 +574,53 @@ class SeasonAtmospherePainter extends CustomPainter {
     }
   }
 
-  // ── SNOW (Realistic Rotating 6-Point Snowflakes + Soft Depth Flurries) ──
+  // ── SNOW (Crisp, Graceful Falling Snow — Clear in Both Dark & Light Mode) ──
 
   void _paintSnow(Canvas canvas, Size size) {
     final t = elapsedSeconds;
 
-    // 1. Subtle wintry atmospheric mist at the very top edge
-    final frostRect = Rect.fromLTWH(0, 0, size.width, size.height * 0.18);
-    final frostColor = isDark
-        ? const Color(0xFFBAE6FD).withValues(alpha: 0.06 * intensity)
-        : const Color(0xFF60A5FA).withValues(alpha: 0.14 * intensity);
-    canvas.drawRect(
-      frostRect,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [frostColor, frostColor.withValues(alpha: 0.0)],
-        ).createShader(frostRect),
-    );
+    // 1. Atmospheric wintry sky canvas:
+    //    - Dark Mode: barely-there frosty veil at the top so deep dark cards pop
+    //    - Light Mode: airy cool winter-sky gradient wash so bright pure-white
+    //      falling snow & card snow caps pop crisply with natural daylight contrast
+    if (isDark) {
+      final frostRect = Rect.fromLTWH(0, 0, size.width, size.height * 0.14);
+      final frostColor =
+          const Color(0xFFFFFFFF).withValues(alpha: 0.03 * intensity);
+      canvas.drawRect(
+        frostRect,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [frostColor, frostColor.withValues(alpha: 0.0)],
+          ).createShader(frostRect),
+      );
+    } else {
+      final skyRect = Rect.fromLTWH(0, 0, size.width, size.height);
+      canvas.drawRect(
+        skyRect,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              const Color(0xFFCEE1F5).withValues(alpha: 0.94 * intensity),
+              const Color(0xFFE1ECF9).withValues(alpha: 0.90 * intensity),
+              const Color(0xFFEDF3FA).withValues(alpha: 0.84 * intensity),
+            ],
+            stops: const [0.0, 0.44, 1.0],
+          ).createShader(skyRect),
+      );
+    }
 
-    // 2. Realistic falling snow from top to bottom (crystals + soft bokeh)
-    final haloColor = isDark
-        ? const Color(0xFFE0F2FE)
-        : const Color(0xFF60A5FA);
-    final crystalColor = isDark
-        ? const Color(0xFFF8FAFC)
-        : const Color(0xFF2563EB);
+    // 2. Clearly visible, gracefully falling snow flurries & delicate crystals
     final haloPaint = Paint()
       ..style = PaintingStyle.fill
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.2);
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.0);
+    final softShadowPaint = Paint()
+      ..style = PaintingStyle.fill
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.0);
     final corePaint = Paint()..style = PaintingStyle.fill;
     final crystalPaint = Paint()
       ..style = PaintingStyle.stroke
@@ -608,73 +628,96 @@ class SeasonAtmospherePainter extends CustomPainter {
 
     for (final f in _snowFlakes) {
       final yNorm = (f.yOffset + t * f.speed) % 1.08 - 0.04;
-      // Organic double-wave natural breeze sway
+      // Graceful natural breeze sway + gentle diagonal drift
       final windSway = math.sin(t * f.swayFreq + f.phase) * f.swayAmp +
-          math.cos(t * f.swayFreq * 0.45 + f.phase * 1.7) * (f.swayAmp * 0.35);
-      final rawX = (f.x * size.width) + windSway;
+          math.cos(t * f.swayFreq * 0.45 + f.phase * 1.6) * (f.swayAmp * 0.30);
+      final rawX = (f.x * size.width) + windSway + (t * f.speed * 22.0);
       final xPos = ((rawX % size.width) + size.width) % size.width;
       final yPos = yNorm * size.height;
 
-      final topFade = yNorm < 0.05 ? ((yNorm + 0.04) / 0.09).clamp(0.0, 1.0) : 1.0;
+      final topFade =
+          yNorm < 0.05 ? ((yNorm + 0.04) / 0.09).clamp(0.0, 1.0) : 1.0;
       final bottomFade =
           yNorm > 0.88 ? ((1.04 - yNorm) / 0.16).clamp(0.0, 1.0) : 1.0;
-      final shimmer = 0.80 + 0.20 * math.sin(t * 1.9 + f.phase);
+      final twinkle = 0.86 + 0.14 * math.sin(t * 1.6 + f.phase);
       final alpha = (f.alpha *
-              shimmer *
+              twinkle *
               topFade *
               bottomFade *
-              (isDark ? 0.94 : 0.78) *
+              (isDark ? 0.95 : 0.96) *
               intensity)
-          .clamp(0.0, 0.85);
+          .clamp(0.0, 0.96);
       if (alpha <= 0.01) continue;
 
       final center = Offset(xPos, yPos);
 
       if (f.isCrystal) {
-        // Soft icy glow behind real 6-arm snowflake crystal
-        haloPaint.color = haloColor.withValues(alpha: alpha * 0.26);
+        // Delicate rotating 6-spoke minimalist snowflake crystal (foreground)
+        final angle0 = f.phase + t * f.rotationSpeed;
+        final spokeColor = isDark
+            ? const Color(0xFFF8FAFC).withValues(alpha: alpha * 0.92)
+            : const Color(0xFFFFFFFF).withValues(alpha: alpha * 0.98);
+        final shadowCol = isDark
+            ? Colors.white.withValues(alpha: alpha * 0.22)
+            : const Color(0xFF0284C7).withValues(alpha: alpha * 0.28);
+
+        // Soft luminous frost aura behind the crystal so it reads unmistakably
+        haloPaint.color = shadowCol;
         canvas.drawCircle(center, f.radius * 1.25, haloPaint);
 
-        // Draw delicate 6-pointed rotating crystalline snowflake
-        final angle0 = f.phase + t * f.rotationSpeed;
+        // Subtle cool-ice drop contour in Light Mode so pure-white spokes pop
+        if (!isDark) {
+          crystalPaint
+            ..color = const Color(0xFF64748B).withValues(alpha: alpha * 0.32)
+            ..strokeWidth = (f.radius * 0.30).clamp(1.0, 1.6);
+          for (int arm = 0; arm < 3; arm++) {
+            final a = angle0 + (arm * math.pi / 3.0);
+            final dx = math.cos(a) * f.radius;
+            final dy = math.sin(a) * f.radius;
+            canvas.drawLine(
+              Offset(center.dx - dx, center.dy - dy + 0.6),
+              Offset(center.dx + dx, center.dy + dy + 0.6),
+              crystalPaint,
+            );
+          }
+        }
+
         crystalPaint
-          ..color = crystalColor.withValues(alpha: alpha)
-          ..strokeWidth = (f.radius * 0.19).clamp(0.75, 1.25);
-
-        for (int arm = 0; arm < 6; arm++) {
+          ..color = spokeColor
+          ..strokeWidth = (f.radius * 0.24).clamp(0.85, 1.35);
+        for (int arm = 0; arm < 3; arm++) {
           final a = angle0 + (arm * math.pi / 3.0);
-          final cosA = math.cos(a);
-          final sinA = math.sin(a);
-          final tip = Offset(
-            center.dx + cosA * f.radius,
-            center.dy + sinA * f.radius,
-          );
-          canvas.drawLine(center, tip, crystalPaint);
-
-          // Tiny realistic V-shaped dendritic side branches at 60% of arm
-          final midX = center.dx + cosA * (f.radius * 0.60);
-          final midY = center.dy + sinA * (f.radius * 0.60);
-          final branchLen = f.radius * 0.34;
-          final b1 = a + 0.62;
-          final b2 = a - 0.62;
+          final dx = math.cos(a) * f.radius;
+          final dy = math.sin(a) * f.radius;
           canvas.drawLine(
-            Offset(midX, midY),
-            Offset(midX + math.cos(b1) * branchLen, midY + math.sin(b1) * branchLen),
-            crystalPaint,
-          );
-          canvas.drawLine(
-            Offset(midX, midY),
-            Offset(midX + math.cos(b2) * branchLen, midY + math.sin(b2) * branchLen),
+            Offset(center.dx - dx, center.dy - dy),
+            Offset(center.dx + dx, center.dy + dy),
             crystalPaint,
           );
         }
+        corePaint.color = spokeColor;
+        canvas.drawCircle(center, (f.radius * 0.26).clamp(0.9, 1.4), corePaint);
+      } else if (isDark) {
+        // Dark Mode: crisp pure-white snow dot with whisper outer bloom
+        if (f.radius > 2.2) {
+          haloPaint.color = Colors.white.withValues(alpha: alpha * 0.24);
+          canvas.drawCircle(center, f.radius * 1.6, haloPaint);
+        }
+        corePaint.color = const Color(0xFFF8FAFC).withValues(alpha: alpha);
+        canvas.drawCircle(center, f.radius, corePaint);
       } else {
-        // Soft out-of-focus background snow flurry (realistic depth of field)
-        haloPaint.color = haloColor.withValues(alpha: alpha * 0.38);
-        canvas.drawCircle(center, f.radius * 1.65, haloPaint);
-
-        corePaint.color = crystalColor.withValues(alpha: alpha * 0.90);
-        canvas.drawCircle(center, f.radius * 0.82, corePaint);
+        // Light Mode: pure-white round snow flurry with a subtle downward frost
+        // shadow (no dark bubble halo!) so it reads cleanly as bright falling snow
+        final r = f.radius * 1.12;
+        softShadowPaint.color =
+            const Color(0xFF64748B).withValues(alpha: alpha * 0.22);
+        canvas.drawCircle(
+          Offset(center.dx, center.dy + 0.85),
+          r * 1.02,
+          softShadowPaint,
+        );
+        corePaint.color = Colors.white.withValues(alpha: alpha);
+        canvas.drawCircle(center, r, corePaint);
       }
     }
   }

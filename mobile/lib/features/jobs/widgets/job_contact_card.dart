@@ -4,6 +4,7 @@ import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../shared/widgets/press_scale.dart';
+import '../../../shared/widgets/snow_cap_overlay.dart';
 import '../utils/source_attribution_helper.dart';
 
 /// Clean Application & Contact card displaying deadline, schedule, direct
@@ -157,7 +158,12 @@ class JobContactCard extends StatelessWidget {
 
     if (rows.isEmpty) return const SizedBox.shrink();
 
-    return Container(
+    return SnowCapOverlay(
+      borderRadius: 20,
+      thickness: 4.4,
+      horizontalInset: 14,
+      seed: 173,
+      child: Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -205,6 +211,7 @@ class JobContactCard extends StatelessWidget {
           ...rows,
         ],
       ),
+    ),
     );
   }
 }

@@ -9,8 +9,11 @@ import '../../../data/models/job_model.dart';
 import '../../../data/repositories/companies_repository.dart';
 import '../../../shared/widgets/company_avatar.dart';
 import '../../../shared/widgets/empty_state_view.dart';
+import '../../../shared/widgets/floating_glass_top_bar.dart';
 import '../../../shared/widgets/job_card.dart';
 import '../../../shared/widgets/press_scale.dart';
+import '../../../shared/widgets/season_atmosphere_overlay.dart';
+import '../../../shared/widgets/snow_cap_overlay.dart';
 import '../../../shared/widgets/staggered_entrance.dart';
 import '../../bookmarks/providers/bookmarks_provider.dart';
 
@@ -40,6 +43,7 @@ class CompanyProfileScreen extends StatefulWidget {
 
 class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
   final _repo = CompaniesRepository();
+  final _scrollController = ScrollController();
   CompanyModel? _company;
   List<JobModel> _jobs = const [];
   bool _isLoading = true;
@@ -49,6 +53,12 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
   void initState() {
     super.initState();
     _loadCompanyData();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadCompanyData() async {
@@ -91,63 +101,27 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
         _company?.name ?? widget.args.initialName ?? 'Company Profile';
     final displayLogo = _company?.logoUrl ?? widget.args.initialLogoUrl;
 
+    final topContentPadding = FloatingGlassTopBar.contentTopPadding(context);
+
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            // Top bar matching JobDetailScreen
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
-              child: Row(
-                children: [
-                  PressScale(
-                    onTap: () => Navigator.of(context).maybePop(),
-                    pressedScale: 0.92,
-                    child: Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: AppColors.surface,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: const Color(0xFFE5ECF6)),
-                      ),
-                      child: const Icon(
-                        Icons.arrow_back_rounded,
-                        size: 20,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                  ),
-                  const Expanded(
-                    child: Center(
-                      child: Text(
-                        'Company Profile',
-                        style: TextStyle(
-                          fontSize: 16.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 42),
-                ],
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          const SeasonAtmosphereBackdrop(),
+          RefreshIndicator(
+            onRefresh: _loadCompanyData,
+            color: AppColors.primary,
+            edgeOffset: topContentPadding,
+            child: SingleChildScrollView(
+              controller: _scrollController,
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
               ),
-            ),
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: _loadCompanyData,
-                color: AppColors.primary,
-                child: SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(
-                    parent: BouncingScrollPhysics(),
-                  ),
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
+              padding: EdgeInsets.fromLTRB(20, topContentPadding, 20, 40),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                       // Card 1: Company Identity Header Card
                       StaggeredEntrance(
                         index: 0,
@@ -317,9 +291,18 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
                   ),
                 ),
               ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: FloatingGlassTopBar(
+              title: 'Company Profile',
+              scrolledTitle: displayName,
+              scrollController: _scrollController,
+              onBack: () => Navigator.of(context).maybePop(),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -346,7 +329,12 @@ class _CompanyHeaderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return SnowCapOverlay(
+      borderRadius: 22,
+      thickness: 4.8,
+      horizontalInset: 16,
+      seed: 211,
+      child: Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -485,6 +473,7 @@ class _CompanyHeaderCard extends StatelessWidget {
           ],
         ],
       ),
+    ),
     );
   }
 }
@@ -506,7 +495,12 @@ class _CompanyStatTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return SnowCapOverlay(
+      borderRadius: 18,
+      thickness: 4.0,
+      horizontalInset: 12,
+      seed: 223 + label.hashCode & 0xFF,
+      child: Container(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 15),
       decoration: BoxDecoration(
         color: AppColors.surface,
@@ -563,6 +557,7 @@ class _CompanyStatTile extends StatelessWidget {
           ),
         ],
       ),
+    ),
     );
   }
 }

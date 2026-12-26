@@ -10,8 +10,10 @@ import '../../../data/models/company_model.dart';
 import '../../../data/models/job_model.dart';
 import '../../../data/repositories/companies_repository.dart';
 import '../../../shared/widgets/company_avatar.dart';
+import '../../../shared/widgets/floating_glass_top_bar.dart';
 import '../../../shared/widgets/press_scale.dart';
 import '../../../shared/widgets/season_atmosphere_overlay.dart';
+import '../../../shared/widgets/snow_cap_overlay.dart';
 import '../../../shared/widgets/source_badge_pill.dart';
 import '../../../shared/widgets/staggered_entrance.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -60,6 +62,7 @@ class JobDetailScreen extends StatefulWidget {
 
 class _JobDetailScreenState extends State<JobDetailScreen> {
   final _companiesRepository = CompaniesRepository();
+  final _scrollController = ScrollController();
   JobModel? _fullJob;
   CompanyModel? _company;
   bool _isLoading = false;
@@ -69,6 +72,12 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     super.initState();
     _fullJob = widget.job;
     _fetchFullDetails();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
   }
 
   Future<void> _fetchFullDetails() async {
@@ -146,117 +155,144 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     );
 
     final p = context.palette;
+    final topContentPadding = FloatingGlassTopBar.contentTopPadding(context);
     return Scaffold(
       backgroundColor: p.background,
       body: Stack(
         fit: StackFit.expand,
         children: [
           const SeasonAtmosphereBackdrop(),
-          SafeArea(
-            bottom: false,
+          SingleChildScrollView(
+            controller: _scrollController,
+            physics: const BouncingScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(20, topContentPadding, 20, 130),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _DetailTopBar(
-                  isSaved: isSaved,
-                  onBack: () => Navigator.of(context).maybePop(),
-                  onToggleSave: () => bookmarks.toggleBookmark(job),
+                // Card 1: Company, Title & Category Header
+                StaggeredEntrance(
+                  index: 0,
+                  child: _JobHeaderBlock(
+                    job: job,
+                    category: category,
+                  ),
                 ),
-                Expanded(
-                  child: SingleChildScrollView(
-                    physics: const BouncingScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 130),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Card 1: Company, Title & Category Header
-                        StaggeredEntrance(
-                          index: 0,
-                          child: _JobHeaderBlock(
-                            job: job,
-                            category: category,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
+                const SizedBox(height: 16),
 
-                        // Card 2: Salary, Job Type, Experience & Work Mode
-                        StaggeredEntrance(
-                          index: 1,
-                          child: JobMetaCard(job: job),
-                        ),
+                // Card 2: Salary, Job Type, Experience & Work Mode
+                StaggeredEntrance(
+                  index: 1,
+                  child: JobMetaCard(job: job),
+                ),
 
-                        // Card 3: Required Skills (when available)
-                        if (job.skills.isNotEmpty) ...[
-                          const SizedBox(height: 16),
-                          StaggeredEntrance(
-                            index: 2,
-                            child: _SkillsCard(skills: job.skills),
-                          ),
-                        ],
+                // Card 3: Required Skills (when available)
+                if (job.skills.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  StaggeredEntrance(
+                    index: 2,
+                    child: _SkillsCard(skills: job.skills),
+                  ),
+                ],
 
-                        // Card 3b: Missing Skills (only shown when opened from AI Recommendations)
-                        if (widget.missingSkills.isNotEmpty) ...[
-                          const SizedBox(height: 16),
-                          StaggeredEntrance(
-                            index: 3,
-                            child: JobMissingSkillsCard(
-                              missingSkills: widget.missingSkills,
-                            ),
-                          ),
-                        ],
-
-                        // Card 4: Clean Job Description
-                        const SizedBox(height: 16),
-                        StaggeredEntrance(
-                          index: 3,
-                          child: JobDescriptionCard(
-                            paragraphs: parsed.paragraphs,
-                            isLoading: _isLoading,
-                          ),
-                        ),
-
-                        // Card 5: Location & Interactive Google Maps Card
-                        const SizedBox(height: 16),
-                        StaggeredEntrance(
-                          index: 4,
-                          child: JobLocationMapCard(
-                            address: parsed.address,
-                            companyName: job.company,
-                          ),
-                        ),
-
-                        // Card 6: Application & Contact Info (uses DB columns first, then parsed fallback)
-                        const SizedBox(height: 16),
-                        StaggeredEntrance(
-                          index: 5,
-                          child: JobContactCard(
-                            deadline: job.deadline ?? parsed.deadline,
-                            schedule: parsed.schedule,
-                            email: job.applyEmail ?? parsed.email,
-                            phone: job.applyPhone ?? parsed.phone,
-                            telegram: job.applyTelegram ?? parsed.telegram,
-                            companyUrl: job.companyUrl,
-                            applicationUrl: job.applicationUrl,
-                            sourceUrl: job.sourceUrl,
-                            sourceName: job.source,
-                          ),
-                        ),
-
-                        // Card 7: About Company Card (live from `companies` table, right inside this screen)
-                        const SizedBox(height: 16),
-                        StaggeredEntrance(
-                          index: 6,
-                          child: JobCompanyCard(
-                            companyName: job.company,
-                            logoUrl: job.companyLogoUrl,
-                            fallbackWebsiteUrl: job.companyUrl,
-                            company: _company,
-                          ),
-                        ),
-                      ],
+                // Card 3b: Missing Skills (only shown when opened from AI Recommendations)
+                if (widget.missingSkills.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  StaggeredEntrance(
+                    index: 3,
+                    child: JobMissingSkillsCard(
+                      missingSkills: widget.missingSkills,
                     ),
+                  ),
+                ],
+
+                // Card 4: Clean Job Description
+                const SizedBox(height: 16),
+                StaggeredEntrance(
+                  index: 3,
+                  child: JobDescriptionCard(
+                    paragraphs: parsed.paragraphs,
+                    isLoading: _isLoading,
+                  ),
+                ),
+
+                // Card 5: Location & Interactive Google Maps Card
+                const SizedBox(height: 16),
+                StaggeredEntrance(
+                  index: 4,
+                  child: JobLocationMapCard(
+                    address: parsed.address,
+                    companyName: job.company,
+                  ),
+                ),
+
+                // Card 6: Application & Contact Info (uses DB columns first, then parsed fallback)
+                const SizedBox(height: 16),
+                StaggeredEntrance(
+                  index: 5,
+                  child: JobContactCard(
+                    deadline: job.deadline ?? parsed.deadline,
+                    schedule: parsed.schedule,
+                    email: job.applyEmail ?? parsed.email,
+                    phone: job.applyPhone ?? parsed.phone,
+                    telegram: job.applyTelegram ?? parsed.telegram,
+                    companyUrl: job.companyUrl,
+                    applicationUrl: job.applicationUrl,
+                    sourceUrl: job.sourceUrl,
+                    sourceName: job.source,
+                  ),
+                ),
+
+                // Card 7: About Company Card (live from `companies` table, right inside this screen)
+                const SizedBox(height: 16),
+                StaggeredEntrance(
+                  index: 6,
+                  child: JobCompanyCard(
+                    companyName: job.company,
+                    logoUrl: job.companyLogoUrl,
+                    fallbackWebsiteUrl: job.companyUrl,
+                    company: _company,
                   ),
                 ),
               ],
+            ),
+          ),
+          // Dynamic solid floating top bar (zero setState on scroll, 120fps smooth)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: FloatingGlassTopBar(
+              title: context.l10n.jobDetails,
+              scrolledTitle: job.title,
+              scrollController: _scrollController,
+              onBack: () => Navigator.of(context).maybePop(),
+              trailingBuilder: (progress) => PressScale(
+                onTap: () => bookmarks.toggleBookmark(job),
+                pressedScale: 0.90,
+                child: FloatingGlassCircle(
+                  elevationProgress: progress,
+                  tintColor: isSaved
+                      ? p.accent.withValues(alpha: p.isDark ? 0.30 : 0.16)
+                      : null,
+                  borderTint: isSaved
+                      ? p.accent.withValues(alpha: 0.48)
+                      : null,
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 240),
+                    switchInCurve: Curves.easeOutBack,
+                    transitionBuilder: (child, anim) =>
+                        ScaleTransition(scale: anim, child: child),
+                    child: Icon(
+                      isSaved
+                          ? Icons.favorite_rounded
+                          : Icons.favorite_border_rounded,
+                      key: ValueKey(isSaved),
+                      size: 20,
+                      color: isSaved ? p.accent : p.textPrimary,
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
           Positioned(
@@ -264,93 +300,6 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
             right: 0,
             bottom: 0,
             child: FloatingApplyBar(onApply: _launchApplyUrl),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DetailTopBar extends StatelessWidget {
-  final bool isSaved;
-  final VoidCallback onBack;
-  final VoidCallback onToggleSave;
-
-  const _DetailTopBar({
-    required this.isSaved,
-    required this.onBack,
-    required this.onToggleSave,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
-      child: Row(
-        children: [
-          PressScale(
-            onTap: onBack,
-            pressedScale: 0.92,
-            child: Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: p.surface,
-                shape: BoxShape.circle,
-                border: Border.all(color: p.border),
-              ),
-              child: Icon(
-                Icons.arrow_back_rounded,
-                size: 20,
-                color: p.textPrimary,
-              ),
-            ),
-          ),
-          Expanded(
-            child: Center(
-              child: Text(
-                context.l10n.jobDetails,
-                style: AppTextStyles.h3.copyWith(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: p.textPrimary,
-                ),
-              ),
-            ),
-          ),
-          PressScale(
-            onTap: onToggleSave,
-            pressedScale: 0.90,
-            child: Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: isSaved
-                    ? p.accent.withValues(alpha: p.isDark ? 0.22 : 0.12)
-                    : p.surface,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: isSaved
-                      ? p.accent.withValues(alpha: 0.40)
-                      : p.border,
-                ),
-              ),
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 240),
-                switchInCurve: Curves.easeOutBack,
-                transitionBuilder: (child, anim) =>
-                    ScaleTransition(scale: anim, child: child),
-                child: Icon(
-                  isSaved
-                      ? Icons.favorite_rounded
-                      : Icons.favorite_border_rounded,
-                  key: ValueKey(isSaved),
-                  size: 20,
-                  color: isSaved ? p.accent : p.textPrimary,
-                ),
-              ),
-            ),
           ),
         ],
       ),
@@ -370,7 +319,12 @@ class _JobHeaderBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Container(
+    return SnowCapOverlay(
+      borderRadius: 22,
+      thickness: 4.8,
+      horizontalInset: 16,
+      seed: job.id + 151,
+      child: Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -470,6 +424,7 @@ class _JobHeaderBlock extends StatelessWidget {
           ),
         ],
       ),
+    ),
     );
   }
 }

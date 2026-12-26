@@ -3,6 +3,7 @@ import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../shared/widgets/press_scale.dart';
+import '../../../shared/widgets/snow_cap_overlay.dart';
 
 /// Clean Saved Jobs header with subtle swipe hint and dynamic source filter chips.
 class SavedJobsHeader extends StatelessWidget {
@@ -65,7 +66,12 @@ class SavedJobsHeader extends StatelessWidget {
                   return PressScale(
                     onTap: () => onSourceSelected(source),
                     pressedScale: 0.95,
-                    child: AnimatedContainer(
+                    child: SnowCapOverlay(
+                      borderRadius: 19,
+                      thickness: 3.4,
+                      horizontalInset: 10,
+                      seed: 127 + index * 7,
+                      child: AnimatedContainer(
                       duration: const Duration(milliseconds: 220),
                       curve: Curves.easeOutCubic,
                       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -90,6 +96,7 @@ class SavedJobsHeader extends StatelessWidget {
                               : source,
                         ),
                       ),
+                    ),
                     ),
                   );
                 },

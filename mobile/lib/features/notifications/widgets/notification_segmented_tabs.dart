@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme_colors.dart';
+import '../../../shared/widgets/snow_cap_overlay.dart';
 
 /// Sleek full-width segmented tab bar with a smoothly gliding indicator pill
 /// and subtle numeric count pills for All / Matches / Applied.
@@ -22,7 +23,12 @@ class NotificationSegmentedTabs extends StatelessWidget {
     final p = context.palette;
     final count = tabs.length;
 
-    return Container(
+    return SnowCapOverlay(
+      borderRadius: 14,
+      thickness: 3.8,
+      horizontalInset: 10,
+      seed: 197,
+      child: Container(
       height: 44,
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
@@ -140,6 +146,7 @@ class NotificationSegmentedTabs extends StatelessWidget {
           );
         },
       ),
+    ),
     );
   }
 }

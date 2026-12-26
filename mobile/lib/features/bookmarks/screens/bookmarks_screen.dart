@@ -6,6 +6,7 @@ import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../data/models/job_model.dart';
+import '../../../shared/widgets/floating_glass_top_bar.dart';
 import '../../../shared/widgets/scroll_to_top_button.dart';
 import '../../../shared/widgets/season_atmosphere_overlay.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -142,25 +143,10 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
             .toList();
     final matchScores = _matchScores(context);
 
+    final topContentPadding = FloatingGlassTopBar.contentTopPadding(context);
+
     return Scaffold(
       backgroundColor: bg,
-      appBar: AppBar(
-        backgroundColor: bg,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        centerTitle: true,
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SavedJobsIcon(size: 26, savedCount: allSaved.length),
-            const SizedBox(width: 8),
-            Text(
-              context.l10n.savedJobs,
-              style: AppTextStyles.h2.copyWith(color: p.textPrimary),
-            ),
-          ],
-        ),
-      ),
       body: Stack(
         children: [
           if (bookmarks.isLoading && allSaved.isEmpty)
@@ -168,22 +154,26 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
               child: CircularProgressIndicator(color: p.accent),
             )
           else if (allSaved.isEmpty)
-            SavedJobsEmptyState(
-              icon: Icons.favorite_border_rounded,
-              title: context.l10n.noSavedJobs,
-              message: context.l10n.noSavedJobsMsg,
-              actionText: context.l10n.navHome,
-              onAction: () {
-                if (widget.onBrowseJobs != null) {
-                  widget.onBrowseJobs!();
-                } else {
-                  Navigator.pushNamed(context, AppRouter.allJobs);
-                }
-              },
+            Padding(
+              padding: EdgeInsets.only(top: topContentPadding),
+              child: SavedJobsEmptyState(
+                icon: Icons.favorite_border_rounded,
+                title: context.l10n.noSavedJobs,
+                message: context.l10n.noSavedJobsMsg,
+                actionText: context.l10n.navHome,
+                onAction: () {
+                  if (widget.onBrowseJobs != null) {
+                    widget.onBrowseJobs!();
+                  } else {
+                    Navigator.pushNamed(context, AppRouter.allJobs);
+                  }
+                },
+              ),
             )
           else ...[
             RefreshIndicator(
               color: p.accent,
+              edgeOffset: topContentPadding,
               onRefresh: () => bookmarks.fetchBookmarks(),
               child: CustomScrollView(
                 controller: _scrollController,
@@ -191,6 +181,9 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                   parent: AlwaysScrollableScrollPhysics(),
                 ),
                 slivers: [
+                  SliverToBoxAdapter(
+                    child: SizedBox(height: topContentPadding),
+                  ),
                   SliverToBoxAdapter(
                     child: SavedJobsHeader(
                       sources: sources,
@@ -224,6 +217,20 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
             ),
             ScrollToTopButton(controller: _scrollController),
           ],
+          // Compact solid floating pill fitting Saved Jobs (no hard cut)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: FloatingGlassTopBar(
+              title: context.l10n.savedJobs,
+              titleLeading: SavedJobsIcon(
+                size: 24,
+                savedCount: allSaved.length,
+              ),
+              scrollController: _scrollController,
+            ),
+          ),
           SavedUndoToast(
             jobTitle: _lastRemovedJob?.title,
             onUndo: () => _handleUndo(bookmarks),

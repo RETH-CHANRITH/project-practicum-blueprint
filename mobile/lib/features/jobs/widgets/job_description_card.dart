@@ -3,6 +3,7 @@ import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../shared/widgets/press_scale.dart';
+import '../../../shared/widgets/snow_cap_overlay.dart';
 
 /// Clean, structured Job Description card displaying section headings (`## `),
 /// crisp bullet points (`• `), and readable paragraphs with smooth expand/collapse
@@ -35,7 +36,12 @@ class _JobDescriptionCardState extends State<JobDescriptionCard> {
         ? widget.paragraphs.take(_collapsedBlockLimit).toList()
         : widget.paragraphs;
 
-    return Container(
+    return SnowCapOverlay(
+      borderRadius: 20,
+      thickness: 4.4,
+      horizontalInset: 14,
+      seed: 163,
+      child: Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -169,6 +175,7 @@ class _JobDescriptionCardState extends State<JobDescriptionCard> {
           ],
         ],
       ),
+    ),
     );
   }
 

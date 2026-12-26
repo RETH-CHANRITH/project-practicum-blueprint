@@ -6,6 +6,7 @@ import '../../../core/theme/app_theme_colors.dart';
 import '../../../data/models/company_model.dart';
 import '../../../shared/widgets/company_avatar.dart';
 import '../../../shared/widgets/press_scale.dart';
+import '../../../shared/widgets/snow_cap_overlay.dart';
 
 /// Clean single-card Company overview displayed directly inside JobDetailScreen
 /// using live data from `GET /api/v1/companies/{id}` (no extra screen needed).
@@ -51,7 +52,12 @@ class JobCompanyCard extends StatelessWidget {
     final isVerified = company?.isVerified ?? false;
 
     final p = context.palette;
-    return Container(
+    return SnowCapOverlay(
+      borderRadius: 20,
+      thickness: 4.4,
+      horizontalInset: 14,
+      seed: 181,
+      child: Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -211,6 +217,7 @@ class JobCompanyCard extends StatelessWidget {
           ],
         ],
       ),
+    ),
     );
   }
 }

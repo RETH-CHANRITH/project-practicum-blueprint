@@ -6,6 +6,7 @@ import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../data/models/match_recommendation.dart';
 import '../../../shared/widgets/empty_state_view.dart';
+import '../../../shared/widgets/floating_glass_top_bar.dart';
 import '../../../shared/widgets/season_atmosphere_overlay.dart';
 import '../../../shared/widgets/job_card.dart';
 import '../../../shared/widgets/scroll_to_top_button.dart';
@@ -137,147 +138,151 @@ class _MatchingScreenState extends State<MatchingScreen>
     final filteredRecs = _applyFilter(allRecs);
 
     final bg = SeasonAtmosphereOverlay.scaffoldColor(context, p.background);
+    final topContentPadding = FloatingGlassTopBar.contentTopPadding(context);
     return Scaffold(
       backgroundColor: bg,
-      appBar: AppBar(
-        backgroundColor: bg,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        centerTitle: true,
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AiRobotAvatar(
-              size: 36,
+      body: Stack(
+        children: [
+          if (matching.errorMessage != null && allRecs.isEmpty)
+            Padding(
+              padding: EdgeInsets.only(top: topContentPadding),
+              child: EmptyStateView(
+                icon: Icons.error_outline_rounded,
+                title: 'Recommendation Error',
+                message: matching.errorMessage!,
+                actionText: 'Retry',
+                onAction: () => matching.fetchRecommendations(),
+              ),
+            )
+          else ...[
+            RefreshIndicator(
+              color: p.accent,
+              edgeOffset: topContentPadding,
+              onRefresh: () => matching.fetchRecommendations(),
+              child: CustomScrollView(
+                controller: _scrollController,
+                physics: const BouncingScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
+                ),
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: SizedBox(height: topContentPadding + 4),
+                  ),
+                  SliverToBoxAdapter(
+                    child: MatchFilterChips(
+                      selected: _selectedFilter,
+                      onSelected: (f) => setState(() => _selectedFilter = f),
+                    ),
+                  ),
+                  const SliverToBoxAdapter(child: SizedBox(height: 10)),
+                  if (matching.isInitialLoading)
+                    const SliverToBoxAdapter(
+                      child: HomeLoadingSkeleton(),
+                    )
+                  else if (filteredRecs.isEmpty)
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: EmptyStateView(
+                        icon: Icons.auto_awesome_outlined,
+                        title: allRecs.isEmpty
+                            ? context.l10n.t(
+                                'No Matches Yet',
+                                'មិនទាន់មានការងារសមស្រប',
+                              )
+                            : context.l10n.t(
+                                'No Jobs in This Filter',
+                                'គ្មានការងារក្នុងតម្រងនេះ',
+                              ),
+                        message: allRecs.isEmpty
+                            ? context.l10n.t(
+                                'Add skills in your Profile so AI can match you with top jobs.',
+                                'បន្ថែមជំនាញក្នុងប្រវត្តិរូបរបស់អ្នក ដើម្បីឱ្យ AI ស្វែងរកការងារសមស្របបំផុត។',
+                              )
+                            : context.l10n.t(
+                                'Try switching back to All Matches.',
+                                'សូមប្តូរត្រឡប់ទៅ សមស្របទាំងអស់ វិញ។',
+                              ),
+                        actionText: allRecs.isEmpty
+                            ? context.l10n.askAi
+                            : context.l10n.allMatches,
+                        onAction: () {
+                          if (allRecs.isEmpty) {
+                            AiCareerChatSheet.show(context);
+                          } else {
+                            setState(
+                              () => _selectedFilter = 'All Matches',
+                            );
+                          }
+                        },
+                      ),
+                    )
+                  else
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 108),
+                      sliver: SliverList.builder(
+                        itemCount: filteredRecs.length,
+                        itemBuilder: (context, index) {
+                          final rec = filteredRecs[index];
+                          final isSaved = bookmarks.isBookmarked(rec.job.id);
+                          return StaggeredEntrance(
+                            key: ValueKey(
+                              '${_selectedFilter}_${rec.job.id}',
+                            ),
+                            index: index,
+                            step: const Duration(milliseconds: 35),
+                            maxStaggered: 4,
+                            child: JobCard(
+                              job: rec.job,
+                              matchScore: rec.matchScore,
+                              matchedSkills: rec.matchedSkills,
+                              missingSkills: rec.missingSkills,
+                              isBookmarked: isSaved,
+                              onTap: () => Navigator.pushNamed(
+                                context,
+                                AppRouter.jobDetail,
+                                arguments: JobDetailArgs(
+                                  job: rec.job,
+                                  missingSkills: rec.missingSkills,
+                                ),
+                              ),
+                              onBookmarkToggle: () =>
+                                  bookmarks.toggleBookmark(rec.job),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            ScrollToTopButton(controller: _scrollController),
+            FloatingAiBubble(
+              hidden: _isChatOpen,
               emotion: matching.isLoading
                   ? AiRobotEmotion.thinking
                   : AiRobotEmotion.happy,
-              showThinkingDots: false,
-            ),
-            const SizedBox(width: 8),
-            Text(
-              context.l10n.aiRecommendations,
-              style: AppTextStyles.h2.copyWith(color: p.textPrimary),
+              onTap: (origin) => _openAiChat(origin: origin),
             ),
           ],
-        ),
+          // Compact floating solid pill fitting the robot icon + title (no hard cut)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: FloatingGlassTopBar(
+              title: context.l10n.aiRecommendations,
+              titleLeading: AiRobotAvatar(
+                size: 26,
+                emotion: matching.isLoading
+                    ? AiRobotEmotion.thinking
+                    : AiRobotEmotion.happy,
+                showThinkingDots: false,
+              ),
+              scrollController: _scrollController,
+            ),
+          ),
+        ],
       ),
-      body: matching.errorMessage != null && allRecs.isEmpty
-          ? EmptyStateView(
-              icon: Icons.error_outline_rounded,
-              title: 'Recommendation Error',
-              message: matching.errorMessage!,
-              actionText: 'Retry',
-              onAction: () => matching.fetchRecommendations(),
-            )
-          : Stack(
-              children: [
-                RefreshIndicator(
-                  color: p.accent,
-                  onRefresh: () => matching.fetchRecommendations(),
-                  child: CustomScrollView(
-                    controller: _scrollController,
-                    physics: const BouncingScrollPhysics(
-                      parent: AlwaysScrollableScrollPhysics(),
-                    ),
-                    slivers: [
-                      const SliverToBoxAdapter(
-                        child: SizedBox(height: 8),
-                      ),
-                      SliverToBoxAdapter(
-                        child: MatchFilterChips(
-                          selected: _selectedFilter,
-                          onSelected: (f) =>
-                              setState(() => _selectedFilter = f),
-                        ),
-                      ),
-                      const SliverToBoxAdapter(child: SizedBox(height: 10)),
-                      if (matching.isInitialLoading)
-                        const SliverToBoxAdapter(
-                          child: HomeLoadingSkeleton(),
-                        )
-                      else if (filteredRecs.isEmpty)
-                            SliverFillRemaining(
-                              hasScrollBody: false,
-                              child: EmptyStateView(
-                                icon: Icons.auto_awesome_outlined,
-                                title: allRecs.isEmpty
-                                    ? context.l10n.t('No Matches Yet', 'មិនទាន់មានការងារសមស្រប')
-                                    : context.l10n.t('No Jobs in This Filter', 'គ្មានការងារក្នុងតម្រងនេះ'),
-                                message: allRecs.isEmpty
-                                    ? context.l10n.t(
-                                        'Add skills in your Profile so AI can match you with top jobs.',
-                                        'បន្ថែមជំនាញក្នុងប្រវត្តិរូបរបស់អ្នក ដើម្បីឱ្យ AI ស្វែងរកការងារសមស្របបំផុត។',
-                                      )
-                                    : context.l10n.t(
-                                        'Try switching back to All Matches.',
-                                        'សូមប្តូរត្រឡប់ទៅ សមស្របទាំងអស់ វិញ។',
-                                      ),
-                                actionText: allRecs.isEmpty
-                                    ? context.l10n.askAi
-                                    : context.l10n.allMatches,
-                                onAction: () {
-                                  if (allRecs.isEmpty) {
-                                    AiCareerChatSheet.show(context);
-                                  } else {
-                                    setState(
-                                      () => _selectedFilter = 'All Matches',
-                                    );
-                                  }
-                                },
-                              ),
-                            )
-                          else
-                            SliverPadding(
-                              padding:
-                                  const EdgeInsets.fromLTRB(20, 0, 20, 108),
-                              sliver: SliverList.builder(
-                                itemCount: filteredRecs.length,
-                                itemBuilder: (context, index) {
-                                  final rec = filteredRecs[index];
-                                  final isSaved =
-                                      bookmarks.isBookmarked(rec.job.id);
-                                  return StaggeredEntrance(
-                                    key: ValueKey(
-                                      '${_selectedFilter}_${rec.job.id}',
-                                    ),
-                                    index: index,
-                                    step: const Duration(milliseconds: 35),
-                                    maxStaggered: 4,
-                                    child: JobCard(
-                                      job: rec.job,
-                                      matchScore: rec.matchScore,
-                                      matchedSkills: rec.matchedSkills,
-                                      missingSkills: rec.missingSkills,
-                                      isBookmarked: isSaved,
-                                      onTap: () => Navigator.pushNamed(
-                                        context,
-                                        AppRouter.jobDetail,
-                                        arguments: JobDetailArgs(
-                                          job: rec.job,
-                                          missingSkills: rec.missingSkills,
-                                        ),
-                                      ),
-                                      onBookmarkToggle: () =>
-                                          bookmarks.toggleBookmark(rec.job),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    ScrollToTopButton(controller: _scrollController),
-                    FloatingAiBubble(
-                      hidden: _isChatOpen,
-                      emotion: matching.isLoading
-                          ? AiRobotEmotion.thinking
-                          : AiRobotEmotion.happy,
-                      onTap: (origin) => _openAiChat(origin: origin),
-                    ),
-                  ],
-                ),
     );
   }
 }
