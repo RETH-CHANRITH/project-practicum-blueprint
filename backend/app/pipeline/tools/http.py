@@ -91,7 +91,8 @@ class HttpClient:
             "Accept-Language": "en-US,en;q=0.8,km;q=0.6",
         }
         self._last_request_ts: Optional[float] = None
-        self._robots_cache: Dict[str, Tuple[str, Optional[urllib.robotparser.RobotFileParser]]] = {}
+        # origin -> (state, parser, expires_at_monotonic)
+        self._robots_cache: Dict[str, Tuple[str, Optional[urllib.robotparser.RobotFileParser], float]] = {}
 
     def is_allowed_by_robots(self, url: str) -> bool:
         if not self.respect_robots:
@@ -100,10 +101,12 @@ class HttpClient:
         if not parsed.scheme or not parsed.netloc:
             return True
         origin = f"{parsed.scheme}://{parsed.netloc}"
-        if origin not in self._robots_cache:
+        now = time.monotonic()
+        cached = self._robots_cache.get(origin)
+        if cached is None or now >= cached[2]:
             robots_url = f"{origin}/robots.txt"
             robots_headers = {"User-Agent": self.user_agent}
-            robots_timeout = min(5, self.timeout)
+            robots_timeout = min(10, self.timeout)
 
             status_code: Optional[int] = None
             body_text: Optional[str] = None
@@ -119,25 +122,33 @@ class HttpClient:
                 body_text = proxy_res.text
                 fetch_err = proxy_res.error
             else:
-                try:
-                    r = requests.get(
-                        robots_url,
-                        headers=robots_headers,
-                        timeout=robots_timeout,
-                    )
-                    status_code = r.status_code
-                    body_text = r.text
-                except requests.RequestException as exc:
-                    fetch_err = sanitize_proxy_text(str(exc))
+                for attempt in range(2):
+                    try:
+                        r = requests.get(
+                            robots_url,
+                            headers=robots_headers,
+                            timeout=robots_timeout,
+                        )
+                        status_code = r.status_code
+                        body_text = r.text
+                        fetch_err = None
+                        break
+                    except requests.Timeout as exc:
+                        fetch_err = sanitize_proxy_text(str(exc))
+                        if attempt == 0:
+                            time.sleep(0.5)
+                    except requests.RequestException as exc:
+                        fetch_err = sanitize_proxy_text(str(exc))
+                        break
 
             if status_code == 200:
                 rp = urllib.robotparser.RobotFileParser()
                 rp.set_url(robots_url)
                 rp.parse((body_text or "").splitlines())
-                self._robots_cache[origin] = ("RULES", rp)
+                self._robots_cache[origin] = ("RULES", rp, now + 3600.0)
             elif status_code in (404, 410):
                 # RFC 9309: 404/410 means no robots.txt rules exist for this origin.
-                self._robots_cache[origin] = ("ALLOW", None)
+                self._robots_cache[origin] = ("ALLOW", None, now + 3600.0)
             else:
                 reason = fetch_err or (f"http_{status_code}" if status_code is not None else "unavailable")
                 logger.warning(
@@ -145,9 +156,11 @@ class HttpClient:
                     origin,
                     sanitize_proxy_text(reason),
                 )
-                self._robots_cache[origin] = ("DENY", None)
+                # Short TTL on transient failure so one brief network blip never
+                # permanently disables a source for the lifetime of the server.
+                self._robots_cache[origin] = ("DENY", None, now + 30.0)
 
-        state, rp = self._robots_cache[origin]
+        state, rp, _ = self._robots_cache[origin]
         if state == "ALLOW":
             return True
         if state == "DENY" or rp is None:

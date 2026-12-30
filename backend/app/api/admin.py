@@ -171,7 +171,12 @@ def trigger_scrape(
             message="Dry run: nothing fetched or saved.",
         )
 
-    result = run_scrape(db, src_clean, process_immediately=request.process_immediately)
+    result = run_scrape(
+        db,
+        src_clean,
+        process_immediately=request.process_immediately,
+        max_process_seconds=55.0,
+    )
     auto_scraper_scheduler.register_custom_source(src_clean)
     conn, proc = result["connect"], result["process"]
     errors = [f"{r['source']}: {r['error']}" for r in conn.get("sources", []) if r.get("error")]
@@ -268,6 +273,7 @@ def trigger_process_raw_jobs(
         sources=SOURCES,
         limit=request.limit,
         source_platform=request.source_platform,
+        max_seconds=55.0,
     )
     publish_admin_event(
         topic="pipeline",

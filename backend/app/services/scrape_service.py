@@ -175,7 +175,70 @@ def load_dynamic_fetch_kwargs(db: Session) -> Dict[str, Any]:
     return kwargs
 
 
-def run_scrape(db: Session, source: str, process_immediately: bool = True, limit: int = 200) -> Dict[str, Any]:
+_VISION_RESCUE_REASON_PREFIXES = (
+    "image only",
+    "missing_job_title",
+    "insufficient_content",
+    "no_hiring_signal",
+)
+
+
+def _requeue_vision_eligible_rejects(
+    db: Session,
+    source_name: Optional[str] = None,
+    max_rows: int = 25,
+) -> int:
+    """
+    When Vision AI is enabled, rescue previously rejected Telegram poster rows
+    that were rejected before Vision AI was turned on (or before image_url was
+    recovered). Each row is stamped `vision_rescue_attempted=True` so genuine
+    non-job posters are never retried repeatedly.
+    """
+    from app.pipeline.tools.telegram_vision import is_telegram_vision_available
+
+    if not is_telegram_vision_available():
+        return 0
+
+    q = db.query(RawScrapedJob).filter(
+        RawScrapedJob.source_platform == "telegram",
+        RawScrapedJob.processing_status == "rejected",
+    )
+    if source_name:
+        q = q.filter(RawScrapedJob.source_name.ilike(source_name.strip()))
+
+    candidates = q.order_by(RawScrapedJob.id.desc()).limit(max(1, int(max_rows)) * 2).all()
+    requeued = 0
+    for row in candidates:
+        if requeued >= max_rows:
+            break
+        reason = (row.rejection_reason or "").strip().lower()
+        if not any(reason.startswith(p) for p in _VISION_RESCUE_REASON_PREFIXES):
+            continue
+        payload = dict(row.raw_payload) if isinstance(row.raw_payload, dict) else {}
+        if payload.get("vision_rescue_attempted"):
+            continue
+        has_poster = bool(payload.get("has_image") or payload.get("image_url") or payload.get("image_urls"))
+        if not has_poster:
+            continue
+        payload["vision_rescue_attempted"] = True
+        row.raw_payload = payload
+        row.processing_status = "pending"
+        row.rejection_reason = None
+        row.processed_at = None
+        requeued += 1
+
+    if requeued:
+        db.commit()
+    return requeued
+
+
+def run_scrape(
+    db: Session,
+    source: str,
+    process_immediately: bool = True,
+    limit: int = 200,
+    max_process_seconds: Optional[float] = None,
+) -> Dict[str, Any]:
     """Connect (fetch -> raw rows) and optionally process pending rows via the shared pipeline."""
     from app.worker import SOURCES
 
@@ -185,14 +248,29 @@ def run_scrape(db: Session, source: str, process_immediately: bool = True, limit
         return {"label": label, "connect": {"total_staged_pending": 0, "sources": []}, "process": {}}
 
     # Save any newly entered Telegram channel or public web URL to `sources`
+    target_source_name: Optional[str] = None
     if fetch_kwargs:
         register_source_if_new(db, fetch_kwargs)
+        chs = fetch_kwargs.get("channels")
+        if isinstance(chs, list) and len(chs) == 1 and chs[0]:
+            target_source_name = f"@{_extract_tg_handle(chs[0])}"
     else:
         fetch_kwargs = load_dynamic_fetch_kwargs(db)
 
     connect = connect_all(db, selected, fetch_kwargs=fetch_kwargs) if fetch_kwargs else connect_all(db, selected)
+    if platform == "telegram" or platform is None:
+        rescued = _requeue_vision_eligible_rejects(db, source_name=target_source_name)
+        if rescued:
+            connect["total_staged_pending"] = int(connect.get("total_staged_pending", 0)) + rescued
     process = (
-        process_pending(db, sources=selected, limit=limit, source_platform=platform)
+        process_pending(
+            db,
+            sources=selected,
+            limit=limit,
+            source_platform=platform,
+            source_name=target_source_name,
+            max_seconds=max_process_seconds,
+        )
         if process_immediately
         else {"processed": 0, "duplicates": 0, "rejected": 0, "failed": 0}
     )

@@ -379,3 +379,41 @@ def test_proxy_error_sanitization_scrubs_credentials_everywhere():
     assert "UltraSecretPass123" not in (res.error or "")
     assert "proxyuser" not in (res.error or "")
 
+
+def test_robots_txt_transient_timeout_retries_and_expires_deny_cache():
+    import requests as req
+
+    # 1. Single transient Timeout on robots.txt retries once and succeeds
+    client1 = HttpClient(delay=0.0, proxy=False, respect_robots=True)
+    robots_200 = MagicMock(status_code=200, text="User-agent: *\nAllow: /\n")
+    page_200 = MagicMock(status_code=200, url="https://t.me/s/ababankcareer", text="<html>OK</html>")
+    with (
+        patch("app.pipeline.tools.http.time.sleep"),
+        patch(
+            "app.pipeline.tools.http.requests.get",
+            side_effect=[req.Timeout("read timed out"), robots_200, page_200],
+        ) as mock_get,
+    ):
+        res1 = client1.get("https://t.me/s/ababankcareer")
+    assert res1.ok is True
+    assert mock_get.call_count == 3
+
+    # 2. Persistent Timeout denies crawl temporarily, then recovers after 30s TTL expires
+    client2 = HttpClient(delay=0.0, proxy=False, respect_robots=True)
+    with (
+        patch("app.pipeline.tools.http.time.sleep"),
+        patch("app.pipeline.tools.http.time.monotonic", side_effect=[100.0, 110.0, 135.0, 135.0]),
+        patch(
+            "app.pipeline.tools.http.requests.get",
+            side_effect=[req.Timeout("t1"), req.Timeout("t2"), robots_200, page_200],
+        ),
+    ):
+        denied_1 = client2.get("https://t.me/s/ababankcareer")
+        denied_cached = client2.get("https://t.me/s/ababankcareer")
+        recovered = client2.get("https://t.me/s/ababankcareer")
+
+    assert denied_1.ok is False and denied_1.error == "disallowed_by_robots_txt"
+    assert denied_cached.ok is False and denied_cached.error == "disallowed_by_robots_txt"
+    assert recovered.ok is True
+
+

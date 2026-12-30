@@ -1581,6 +1581,129 @@ def test_retry_recovers_missing_poster_image_url_via_embed_for_legacy_rejected_r
     assert parsed.company == "Chip Mong Supermarket"
 
 
+def test_requeue_vision_eligible_rejects_rescues_once_per_channel():
+    """Turning GEMINI_ENABLED=true rescues prior poster rejects for that channel ONCE."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from app.core.database import Base
+    from app.services.scrape_service import _requeue_vision_eligible_rejects
+
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(bind=engine)
+    db = sessionmaker(bind=engine)()
+    try:
+        aba_poster = RawScrapedJob(
+            source_platform="telegram",
+            source_name="@ababankcareer",
+            external_id="801",
+            source_url="https://t.me/ababankcareer/801",
+            raw_text="[image only]",
+            raw_payload={"has_image": True, "image_url": "https://cdn.example.com/801.jpg"},
+            content_hash="h801",
+            processing_status="rejected",
+            rejection_reason="image only",
+        )
+        lolc_poster = RawScrapedJob(
+            source_platform="telegram",
+            source_name="@lolccareers",
+            external_id="901",
+            source_url="https://t.me/lolccareers/901",
+            raw_text="[image only]",
+            raw_payload={"has_image": True, "image_url": "https://cdn.example.com/901.jpg"},
+            content_hash="h901",
+            processing_status="rejected",
+            rejection_reason="image only",
+        )
+        aba_promo = RawScrapedJob(
+            source_platform="telegram",
+            source_name="@ababankcareer",
+            external_id="802",
+            source_url="https://t.me/ababankcareer/802",
+            raw_text="Happy Khmer New Year!",
+            raw_payload={"has_image": True, "image_url": "https://cdn.example.com/802.jpg"},
+            content_hash="h802",
+            processing_status="rejected",
+            rejection_reason="non_job_announcement",
+        )
+        db.add_all([aba_poster, lolc_poster, aba_promo])
+        db.commit()
+
+        # When Vision is disabled: nothing is re-queued
+        with patch("app.pipeline.tools.telegram_vision.is_telegram_vision_available", return_value=False):
+            assert _requeue_vision_eligible_rejects(db, source_name="@ababankcareer") == 0
+
+        # When Vision is enabled: only @ababankcareer poster-starved row is rescued
+        with patch("app.pipeline.tools.telegram_vision.is_telegram_vision_available", return_value=True):
+            assert _requeue_vision_eligible_rejects(db, source_name="@ababankcareer") == 1
+            db.refresh(aba_poster)
+            db.refresh(lolc_poster)
+            db.refresh(aba_promo)
+            assert aba_poster.processing_status == "pending"
+            assert aba_poster.raw_payload.get("vision_rescue_attempted") is True
+            assert lolc_poster.processing_status == "rejected"
+            assert aba_promo.processing_status == "rejected"
+
+            # If rejected again after Vision ran, it must NOT be re-queued a second time
+            aba_poster.processing_status = "rejected"
+            aba_poster.rejection_reason = "image only"
+            db.commit()
+            assert _requeue_vision_eligible_rejects(db, source_name="@ababankcareer") == 0
+    finally:
+        db.close()
+
+
+def test_process_pending_scopes_by_source_name():
+    """process_pending(..., source_name='@lolccareers') only touches that channel."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from app.core.database import Base
+    from app.pipeline.run import process_pending
+    from app.pipeline.sources import telegram as tg_source
+
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(bind=engine)
+    db = sessionmaker(bind=engine)()
+    try:
+        db.add_all([
+            RawScrapedJob(
+                source_platform="telegram",
+                source_name="@ababankcareer",
+                external_id="a1",
+                source_url="https://t.me/ababankcareer/a1",
+                raw_text="Happy holiday!",
+                raw_payload={},
+                content_hash="ha1",
+                processing_status="pending",
+            ),
+            RawScrapedJob(
+                source_platform="telegram",
+                source_name="@lolccareers",
+                external_id="l1",
+                source_url="https://t.me/lolccareers/l1",
+                raw_text="Happy holiday!",
+                raw_payload={},
+                content_hash="hl1",
+                processing_status="pending",
+            ),
+        ])
+        db.commit()
+
+        summary = process_pending(
+            db,
+            sources=[tg_source],
+            source_platform="telegram",
+            source_name="@lolccareers",
+        )
+        assert summary["scanned"] == 1
+        aba_row = db.query(RawScrapedJob).filter_by(external_id="a1").one()
+        lolc_row = db.query(RawScrapedJob).filter_by(external_id="l1").one()
+        assert aba_row.processing_status == "pending"
+        assert lolc_row.processing_status == "rejected"
+    finally:
+        db.close()
+
+
+
 
 
 

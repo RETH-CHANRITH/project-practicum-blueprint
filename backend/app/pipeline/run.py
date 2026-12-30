@@ -22,6 +22,7 @@ from datetime import datetime, timezone
 import hashlib
 import inspect
 import logging
+import time
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -99,22 +100,61 @@ def _persist_yielded_raw_row(db: Session, row: RawScrapedJob) -> str:
     return "updated" if prior_same_post is not None else "inserted"
 
 
-def _last_seen_for_source(db: Session, source_name: str) -> Optional[datetime]:
-    return (
-        db.query(func.max(RawScrapedJob.scraped_at))
-        .filter(RawScrapedJob.source_platform == source_name)
-        .scalar()
+def _last_seen_for_source(
+    db: Session,
+    source_name: str,
+    channel_handle: Optional[str] = None,
+) -> Optional[datetime]:
+    q = db.query(func.max(RawScrapedJob.scraped_at)).filter(
+        RawScrapedJob.source_platform == source_name
     )
+    if channel_handle:
+        handle_at = channel_handle if channel_handle.startswith("@") else f"@{channel_handle}"
+        q = q.filter(RawScrapedJob.source_name.ilike(handle_at))
+    return q.scalar()
+
+
+def _has_legacy_missing_image_rejects(
+    db: Session,
+    source_name: str,
+    channel_handle: Optional[str] = None,
+) -> bool:
+    q = db.query(RawScrapedJob.raw_payload).filter(
+        RawScrapedJob.source_platform == source_name,
+        RawScrapedJob.processing_status == "rejected",
+    )
+    if channel_handle:
+        handle_at = channel_handle if channel_handle.startswith("@") else f"@{channel_handle}"
+        q = q.filter(RawScrapedJob.source_name.ilike(handle_at))
+    for (payload,) in q.limit(100).all():
+        if isinstance(payload, dict) and payload.get("has_image") and not payload.get("image_url"):
+            return True
+    return False
 
 
 def _known_ids_for_source(db: Session, source_name: str) -> Set[str]:
     rows = (
-        db.query(RawScrapedJob.external_id, RawScrapedJob.source_url, RawScrapedJob.content_hash)
+        db.query(
+            RawScrapedJob.external_id,
+            RawScrapedJob.source_url,
+            RawScrapedJob.content_hash,
+            RawScrapedJob.processing_status,
+            RawScrapedJob.raw_payload,
+        )
         .filter(RawScrapedJob.source_platform == source_name)
         .all()
     )
     known: Set[str] = set()
-    for ext_id, url, c_hash in rows:
+    for ext_id, url, c_hash, proc_status, payload in rows:
+        # Allow legacy rejected poster rows that lacked `image_url` to be
+        # re-yielded so `_persist_yielded_raw_row` backfills `image_url` for Vision AI.
+        if (
+            proc_status == "rejected"
+            and isinstance(payload, dict)
+            and payload.get("has_image")
+            and not payload.get("image_url")
+        ):
+            continue
         if ext_id:
             known.add(str(ext_id))
         if url:
@@ -136,7 +176,23 @@ def connect_source(
     `urls=[...]`); only those accepted by the source's `fetch` signature are used.
     """
     name = getattr(source, "NAME", "unknown")
-    effective_since = since if since is not None else _last_seen_for_source(db, name)
+    channels_arg = (fetch_kwargs or {}).get("channels")
+    single_channel = (
+        str(channels_arg[0]).strip()
+        if isinstance(channels_arg, (list, tuple)) and len(channels_arg) == 1
+        else None
+    )
+    if since is not None:
+        effective_since = since
+    elif getattr(source, "USE_PER_ITEM_DEDUP_ONLY", False) or channels_arg:
+        # Multi-channel sources must NEVER cut off slower channels using a busier
+        # channel's timestamp; `known_ids` already deduplicates unchanged posts.
+        if single_channel and not _has_legacy_missing_image_rejects(db, name, single_channel):
+            effective_since = _last_seen_for_source(db, name, single_channel)
+        else:
+            effective_since = None
+    else:
+        effective_since = _last_seen_for_source(db, name)
     inserted = 0
     updated = 0
     unchanged = 0
@@ -224,8 +280,10 @@ def process_pending(
     sources: Iterable[Any],
     limit: int = 200,
     source_platform: Optional[str] = None,
+    source_name: Optional[str] = None,
     raw_id: Optional[int] = None,
     raw_ids: Optional[Sequence[int]] = None,
+    max_seconds: Optional[float] = None,
 ) -> Dict[str, Any]:
     """
     Run Stages 2, 3, and 4 on pending `raw_scraped_jobs` rows using the
@@ -254,11 +312,13 @@ def process_pending(
         q = q.filter(RawScrapedJob.id.in_(clean_ids))
     if source_platform:
         q = q.filter(RawScrapedJob.source_platform == source_platform.strip().lower())
+    if source_name:
+        q = q.filter(RawScrapedJob.source_name.ilike(source_name.strip()))
 
     rows = q.order_by(RawScrapedJob.id.asc()).limit(max(1, int(limit))).all()
 
     summary: Dict[str, Any] = {
-        "scanned": len(rows),
+        "scanned": 0,
         "processed": 0,
         "duplicates": 0,
         "rejected": 0,
@@ -273,7 +333,12 @@ def process_pending(
         )
         bucket[key] += 1
 
+    deadline_mono = (time.monotonic() + float(max_seconds)) if max_seconds and max_seconds > 0 else None
+
     for raw_row in rows:
+        if deadline_mono is not None and summary["scanned"] > 0 and time.monotonic() >= deadline_mono:
+            break
+        summary["scanned"] += 1
         platform = (raw_row.source_platform or "").strip().lower()
         _bump(platform, "scanned")
         parser = parser_by_name.get(platform)
