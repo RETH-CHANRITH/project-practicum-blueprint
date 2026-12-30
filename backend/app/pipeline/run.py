@@ -60,6 +60,26 @@ def _persist_yielded_raw_row(db: Session, row: RawScrapedJob) -> str:
         )
         if same_hash is not None:
             same_hash.last_seen_at = now
+            # Backfill missing poster image_url(s) on previously staged rows
+            # (without ever mutating immutable raw_text) so rejected posters
+            # can be rescued by Vision AI on the next pass.
+            new_payload = row.raw_payload if isinstance(row.raw_payload, dict) else {}
+            old_payload = dict(same_hash.raw_payload) if isinstance(same_hash.raw_payload, dict) else {}
+            backfilled = False
+            if new_payload.get("image_url") and not old_payload.get("image_url"):
+                old_payload["image_url"] = new_payload["image_url"]
+                backfilled = True
+            if new_payload.get("image_urls") and not old_payload.get("image_urls"):
+                old_payload["image_urls"] = new_payload["image_urls"]
+                backfilled = True
+            if backfilled:
+                same_hash.raw_payload = old_payload
+                if same_hash.processing_status == "rejected":
+                    same_hash.processing_status = "pending"
+                    same_hash.rejection_reason = None
+                    same_hash.processed_at = None
+                    db.commit()
+                    return "updated"
             db.commit()
             return "unchanged"
 

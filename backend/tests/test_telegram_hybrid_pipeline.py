@@ -1457,6 +1457,131 @@ Telegram: https://t.me/Thona_CAMMED
     assert v5["title"] == "Senior Accountant"
 
 
+def test_fetch_extracts_poster_image_inside_telegram_body_emoji_image_class():
+    """Regression: Telegram puts `emoji_image` on <body>; fetch must NOT skip real posters."""
+    from bs4 import BeautifulSoup
+    from app.pipeline.sources.telegram.fetch import _extract_poster_image_urls
+
+    html = """
+    <html>
+      <body class="widget_frame_base tgme_webpreview emoji_image thin_box_shadow">
+        <div class="tgme_widget_message_wrap">
+          <div class="tgme_widget_message">
+            <i class="tgme_widget_message_user_photo"><img src="https://cdn5.telesco.pe/file/avatar.jpg"/></i>
+            <a class="tgme_widget_message_photo_wrap"
+               style="width:640px;background-image:url('https://cdn5.telesco.pe/file/real_poster_459.jpg')">
+              <div class="tgme_widget_message_photo"></div>
+            </a>
+          </div>
+        </div>
+      </body>
+    </html>
+    """
+    soup = BeautifulSoup(html, "html.parser")
+    wrap = soup.find("div", class_="tgme_widget_message_wrap")
+    urls = _extract_poster_image_urls(wrap)
+    assert urls == ["https://cdn5.telesco.pe/file/real_poster_459.jpg"]
+
+
+def test_telegram_fixes_split_company_comma_adjectives_o4c_header_and_join_banner():
+    # 1. Multi-line split company ("The\nCIPL\nis looking for 1 Project Intern...")
+    split_text = (
+        "[Internship Opportunity]\n"
+        "The\n"
+        "Conserve Indigenous People Languages (CIPL)\n"
+        "is looking for 1 Project Intern to support project activities.\n"
+        "Location: Ratanakiri\n"
+        "Tel: 095 448 010\n"
+        "Hands-on experience in project implementation, budget management."
+    )
+    raw_s = _make_raw(split_text, source_name="@internshipscambodia", ext_id="8601")
+    with patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=False):
+        p_s = tg_parse(raw_s)
+    assert p_s.title == "Project Intern"
+    assert p_s.company == "Conserve Indigenous People Languages (CIPL)"
+
+    # 2. Comma-separated leading adjectives stripped cleanly
+    adj_text = (
+        "📣\n"
+        "Spring Education Center seeks an enthusiastic, qualified Academic Assistant for the Chinese Department.\n"
+        "Apply here: https://forms.gle/example\n"
+        "Tel: 086401333\n"
+        "Full-time position in Phnom Penh. Requirements: fluent Chinese & English."
+    )
+    raw_a = _make_raw(adj_text, source_name="@CBjobopportunity", ext_id="8600")
+    with patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=False):
+        p_a = tg_parse(raw_a)
+    assert p_a.company == "Spring Education Center"
+    assert p_a.title == "Academic Assistant for the Chinese Department"
+
+    # 3. O4C header without colon extracts real title (never rhetorical "?" question)
+    o4c_text = (
+        "[Green Climate Fund Internships 2027 in South Korea (US$1,600 per Month) — Opportunity for Cambodia]\n"
+        "🚀\n"
+        "Looking for real work experience?\n"
+        "The Green Climate Fund offers about 30 internships at its headquarters in Incheon.\n"
+        "Requirements: Bachelor or Master degree, fluent English. Apply: https://opportunityforcambodia.com/gcf"
+    )
+    raw_o = _make_raw(o4c_text, source_name="@opportunityforcambodia", ext_id="8598")
+    with patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=False):
+        p_o = tg_parse(raw_o)
+    assert p_o.title == "Green Climate Fund Internships 2027 in South Korea"
+    assert not p_o.title.endswith("?")
+
+    # 4. "Join Chip Mong Consumer Goods" / "creative and proactive" skipped so Vision rescues real title
+    cmsm_text = (
+        "Join Chip Mong Consumer Goods\n"
+        "Chip Mong Supermarket is looking for creative and proactive individuals.\n"
+        "Apply: hr@chipmong.com"
+    )
+    raw_c = _make_raw(cmsm_text, source_name="@cmsmcareers", ext_id="458", image_url="https://cdn5.telesco.pe/file/458.jpg")
+    with patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=False):
+        with pytest.raises(NotAJob) as exc_c:
+            tg_parse(raw_c)
+        assert exc_c.value.reason == "missing_job_title"
+
+
+def test_retry_recovers_missing_poster_image_url_via_embed_for_legacy_rejected_rows():
+    """Legacy rejected rows with has_image=True & no image_url recover poster via ?embed=1 on Retry."""
+    raw = RawScrapedJob(
+        source_platform="telegram",
+        source_name="@cmsmcareers",
+        external_id="459",
+        source_url="https://t.me/cmsmcareers/459",
+        raw_text="Join Chip Mong Consumer Goods\nApply: hr@chipmong.com",
+        raw_payload={"has_image": True, "channel": "@cmsmcareers"},
+        processing_status="pending",
+    )
+    fake_vision = {
+        "is_job": True,
+        "title": "Supervisor, Wholesale",
+        "company": "Chip Mong Supermarket",
+        "location": "Phnom Penh",
+        "extra_details": "Requirements: Bachelor degree, 2+ years retail/wholesale experience. Full-time.",
+    }
+    with (
+        patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=True),
+        patch.object(
+            tg_parse_mod,
+            "_recover_poster_urls_from_embed",
+            return_value=["https://cdn5.telesco.pe/file/recovered_459.jpg"],
+        ) as mock_rec,
+        patch.object(
+            tg_parse_mod,
+            "extract_telegram_job_with_vision",
+            return_value=fake_vision,
+        ) as mock_vis,
+    ):
+        parsed = tg_parse(raw)
+
+    assert mock_rec.call_count == 1
+    assert mock_vis.call_count == 1
+    assert mock_vis.call_args.kwargs["image_url"] == "https://cdn5.telesco.pe/file/recovered_459.jpg"
+    assert parsed.title == "Supervisor, Wholesale"
+    assert parsed.company == "Chip Mong Supermarket"
+
+
+
 
 
 

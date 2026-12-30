@@ -1156,18 +1156,77 @@ async function handleRetryRawJobsBatch({ rawIds = null, statusFilter = null, tot
   setTopLoader(true);
   try {
     state.lastLocalMutationAt = Date.now();
-    const res = await retryRawJobsBatch({
-      rawIds: Array.isArray(rawIds) && rawIds.length ? rawIds.slice(0, 200) : null,
-      statusFilter: Array.isArray(rawIds) && rawIds.length ? null : statusFilter,
-      limit: Math.min(200, Math.max(1, count)),
-    });
-    if (Array.isArray(rawIds)) {
-      rawIds.forEach((id) => state.selectedRawIds.delete(Number(id)));
-    } else {
+    // Resolve explicit ID list so we can chunk into 5-row batches and NEVER
+    // hit Cloudflare's 100s gateway timeout when Hybrid Vision reads posters.
+    let idsToRetry = [];
+    if (Array.isArray(rawIds) && rawIds.length) {
+      idsToRetry = Array.from(new Set(rawIds.map((id) => Number(id)).filter((id) => id > 0))).slice(0, 200);
+    } else if (statusFilter) {
+      const cap = Math.min(200, Math.max(1, count));
+      const fetchStatusIds = async (st, maxItems) => {
+        const collected = [];
+        for (let skip = 0; skip < maxItems; skip += 100) {
+          const pageLimit = Math.min(100, maxItems - skip);
+          const res = await getRawJobs({ status: st, skip, limit: pageLimit });
+          const batch = res?.items || [];
+          collected.push(...batch.map((r) => Number(r.id)).filter((id) => id > 0));
+          if (batch.length < pageLimit) break;
+        }
+        return collected;
+      };
+      if (statusFilter === "all_retryable") {
+        const [rejIds, failIds, pendIds] = await Promise.all([
+          fetchStatusIds("rejected", cap),
+          fetchStatusIds("failed", cap),
+          fetchStatusIds("pending", cap),
+        ]);
+        idsToRetry = Array.from(new Set([...rejIds, ...failIds, ...pendIds])).slice(0, cap);
+      } else {
+        idsToRetry = Array.from(new Set(await fetchStatusIds(statusFilter, cap))).slice(0, cap);
+      }
+    }
+
+    if (!idsToRetry.length) {
+      showToast("No matching raw rows found to retry.", "info");
+      return;
+    }
+
+    const CHUNK_SIZE = 5;
+    let totalRetried = 0;
+    let totalProcessed = 0;
+    let totalDuplicates = 0;
+    let totalRejected = 0;
+    let totalFailed = 0;
+
+    for (let i = 0; i < idsToRetry.length; i += CHUNK_SIZE) {
+      const chunk = idsToRetry.slice(i, i + CHUNK_SIZE);
+      state.lastLocalMutationAt = Date.now();
+      const res = await retryRawJobsBatch({ rawIds: chunk, limit: chunk.length });
+      chunk.forEach((id) => state.selectedRawIds.delete(id));
+      totalRetried += Number(res.retried || 0);
+      totalProcessed += Number(res.processed || 0);
+      totalDuplicates += Number(res.duplicates || 0);
+      totalRejected += Number(res.rejected || 0);
+      totalFailed += Number(res.failed || 0);
+
+      if (idsToRetry.length > CHUNK_SIZE) {
+        const doneSoFar = Math.min(i + chunk.length, idsToRetry.length);
+        showToast(
+          `Retrying ${doneSoFar}/${idsToRetry.length}… (${totalProcessed} rescued so far)`,
+          "info"
+        );
+        await loadAllData({ silent: true });
+      }
+    }
+
+    if (!Array.isArray(rawIds)) {
       state.selectedRawIds.clear();
     }
-    const kind = Number(res.processed || 0) > 0 ? "success" : "info";
-    showToast(res.message || `Retried ${res.retried || 0} row(s).`, kind);
+    const kind = totalProcessed > 0 ? "success" : "info";
+    showToast(
+      `Retried ${totalRetried} raw row(s): ${totalProcessed} processed, ${totalDuplicates} duplicate, ${totalRejected} rejected, ${totalFailed} failed.`,
+      kind
+    );
     await loadAllData({ silent: true });
   } catch (err) {
     showToast(`Batch retry failed: ${err.message}`, "error");

@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "JobMatch API Collection",
-    "description": "API Test Collection covering EP-01 to EP-20, INGEST, Company Resolution, and Admin Stats",
+    "description": "API Test Collection covering EP-01 to EP-46 (Auth, OAuth, OTP, Profile, Jobs, AI Matching, AI Chat, Admin CRUD, Raw Queue Retry, Auto-Scraper Schedule, and Real-Time SSE)",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -11,6 +11,30 @@
     },
     {
       "key": "token",
+      "value": ""
+    },
+    {
+      "key": "jobId",
+      "value": "1"
+    },
+    {
+      "key": "skillId",
+      "value": "1"
+    },
+    {
+      "key": "userId",
+      "value": "1"
+    },
+    {
+      "key": "rawId",
+      "value": "1"
+    },
+    {
+      "key": "customSourceKey",
+      "value": "custom:https://example.com/jobs"
+    },
+    {
+      "key": "telegramState",
       "value": ""
     }
   ],
@@ -495,6 +519,317 @@
           "raw": "{{baseUrl}}/api/v1/auth/password/verify-otp",
           "host": ["{{baseUrl}}"],
           "path": ["api", "v1", "auth", "password", "verify-otp"]
+        }
+      }
+    },
+    {
+      "name": "EP-29 List Raw Scraped Jobs",
+      "request": {
+        "method": "GET",
+        "header": [
+          {"key": "Authorization", "value": "Bearer {{token}}"}
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/admin/raw-jobs?status=rejected&limit=50&skip=0",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "admin", "raw-jobs"],
+          "query": [
+            {"key": "status", "value": "rejected"},
+            {"key": "limit", "value": "50"},
+            {"key": "skip", "value": "0"}
+          ]
+        }
+      }
+    },
+    {
+      "name": "EP-30 Process Pending Raw Jobs",
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "Authorization", "value": "Bearer {{token}}"},
+          {"key": "Content-Type", "value": "application/json"}
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"limit\": 200\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/admin/raw-jobs/process",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "admin", "raw-jobs", "process"]
+        }
+      }
+    },
+    {
+      "name": "EP-31 Toggle Job Active Status",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {"key": "Authorization", "value": "Bearer {{token}}"},
+          {"key": "Content-Type", "value": "application/json"}
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"is_active\": true\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/admin/jobs/{{jobId}}/status",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "admin", "jobs", "{{jobId}}", "status"]
+        }
+      }
+    },
+    {
+      "name": "EP-32 Delete or Soft-Trash Job",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {"key": "Authorization", "value": "Bearer {{token}}"}
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/admin/jobs/{{jobId}}?soft=true",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "admin", "jobs", "{{jobId}}"],
+          "query": [
+            {"key": "soft", "value": "true"}
+          ]
+        }
+      }
+    },
+    {
+      "name": "EP-33 List Admin Users",
+      "request": {
+        "method": "GET",
+        "header": [
+          {"key": "Authorization", "value": "Bearer {{token}}"}
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/admin/users",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "admin", "users"]
+        }
+      }
+    },
+    {
+      "name": "EP-34 Create Normalized Skill",
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "Authorization", "value": "Bearer {{token}}"},
+          {"key": "Content-Type", "value": "application/json"}
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"FastAPI\",\n  \"category\": \"Backend\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/admin/skills",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "admin", "skills"]
+        }
+      }
+    },
+    {
+      "name": "EP-35 Get Auto Scraper Schedule",
+      "request": {
+        "method": "GET",
+        "header": [
+          {"key": "Authorization", "value": "Bearer {{token}}"}
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/admin/scraper-schedule",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "admin", "scraper-schedule"]
+        }
+      }
+    },
+    {
+      "name": "EP-36 Update Auto Scraper Schedule",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {"key": "Authorization", "value": "Bearer {{token}}"},
+          {"key": "Content-Type", "value": "application/json"}
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"enabled\": true,\n  \"interval_minutes\": 120,\n  \"selected_sources\": [\"telegram\", \"linkedin\", \"bongthom\"]\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/admin/scraper-schedule",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "admin", "scraper-schedule"]
+        }
+      }
+    },
+    {
+      "name": "EP-37 Delete Normalized Skill",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {"key": "Authorization", "value": "Bearer {{token}}"}
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/admin/skills/{{skillId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "admin", "skills", "{{skillId}}"]
+        }
+      }
+    },
+    {
+      "name": "EP-38 Edit Job Listing",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {"key": "Authorization", "value": "Bearer {{token}}"},
+          {"key": "Content-Type", "value": "application/json"}
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Senior Flutter Developer\",\n  \"location\": \"Phnom Penh\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/admin/jobs/{{jobId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "admin", "jobs", "{{jobId}}"]
+        }
+      }
+    },
+    {
+      "name": "EP-39 Update User Role",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {"key": "Authorization", "value": "Bearer {{token}}"},
+          {"key": "Content-Type", "value": "application/json"}
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"role\": \"admin\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/admin/users/{{userId}}/role",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "admin", "users", "{{userId}}", "role"]
+        }
+      }
+    },
+    {
+      "name": "EP-40 Delete User Account",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {"key": "Authorization", "value": "Bearer {{token}}"}
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/admin/users/{{userId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "admin", "users", "{{userId}}"]
+        }
+      }
+    },
+    {
+      "name": "EP-41 Retry Failed/Rejected Raw Job",
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "Authorization", "value": "Bearer {{token}}"}
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/admin/raw-jobs/{{rawId}}/retry",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "admin", "raw-jobs", "{{rawId}}", "retry"]
+        }
+      }
+    },
+    {
+      "name": "EP-42 Remove Custom Schedule Source",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {"key": "Authorization", "value": "Bearer {{token}}"}
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/admin/scraper-schedule/sources?key={{customSourceKey}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "admin", "scraper-schedule", "sources"],
+          "query": [
+            {"key": "key", "value": "{{customSourceKey}}"}
+          ]
+        }
+      }
+    },
+    {
+      "name": "EP-43 List All Admin Jobs (Active/Hidden/Trash)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {"key": "Authorization", "value": "Bearer {{token}}"}
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/admin/jobs?status=all&limit=50&skip=0",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "admin", "jobs"],
+          "query": [
+            {"key": "status", "value": "all"},
+            {"key": "limit", "value": "50"},
+            {"key": "skip", "value": "0"}
+          ]
+        }
+      }
+    },
+    {
+      "name": "EP-44 Admin Real-Time SSE Event Stream",
+      "request": {
+        "method": "GET",
+        "header": [
+          {"key": "Authorization", "value": "Bearer {{token}}"},
+          {"key": "Accept", "value": "text/event-stream"}
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/admin/events?once=true",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "admin", "events"],
+          "query": [
+            {"key": "once", "value": "true"}
+          ]
+        }
+      }
+    },
+    {
+      "name": "EP-45 Batch Retry Raw Scraped Jobs",
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "Authorization", "value": "Bearer {{token}}"},
+          {"key": "Content-Type", "value": "application/json"}
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status_filter\": \"rejected\",\n  \"limit\": 100\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/admin/raw-jobs/retry-batch",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "admin", "raw-jobs", "retry-batch"]
+        }
+      }
+    },
+    {
+      "name": "EP-46 Candidate Real-Time SSE Event Stream",
+      "request": {
+        "method": "GET",
+        "header": [
+          {"key": "Authorization", "value": "Bearer {{token}}"},
+          {"key": "Accept", "value": "text/event-stream"}
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/events/stream?once=true",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "events", "stream"],
+          "query": [
+            {"key": "once", "value": "true"}
+          ]
         }
       }
     }

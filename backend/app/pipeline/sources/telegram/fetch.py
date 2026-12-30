@@ -60,14 +60,14 @@ _DOC_LINK_RE = re.compile(
 
 
 _AVATAR_OR_NON_POSTER_CLASS_RE = re.compile(
-    r"tgme_widget_message_(?:user_photo|author|forwarded_from|link_preview|service)|emoji",
+    r"tgme_widget_message_(?:user_photo|author|forwarded_from|link_preview|service)|\bemoji\b",
     re.IGNORECASE,
 )
 
 
-def _is_inside_non_poster_container(el) -> bool:
+def _is_inside_non_poster_container(el, stop_at=None) -> bool:
     cur = el
-    while cur is not None:
+    while cur is not None and cur is not stop_at:
         classes = cur.get("class") if hasattr(cur, "get") else None
         if classes:
             joined = " ".join(classes) if isinstance(classes, (list, tuple)) else str(classes)
@@ -88,7 +88,7 @@ def _extract_poster_image_urls(wrap) -> list[str]:
             urls.append(clean)
 
     for photo_wrap in wrap.find_all(class_=re.compile(r"tgme_widget_message_photo_wrap")):
-        if _is_inside_non_poster_container(photo_wrap):
+        if _is_inside_non_poster_container(photo_wrap, stop_at=wrap):
             continue
         style = photo_wrap.get("style") or ""
         m = _BG_IMAGE_URL_RE.search(style)
@@ -96,7 +96,7 @@ def _extract_poster_image_urls(wrap) -> list[str]:
             _push(m.group(1))
     if not urls:
         for el in wrap.find_all(class_=_IMAGE_WRAP_RE):
-            if _is_inside_non_poster_container(el):
+            if _is_inside_non_poster_container(el, stop_at=wrap):
                 continue
             style = el.get("style") or ""
             m = _BG_IMAGE_URL_RE.search(style)
@@ -104,7 +104,7 @@ def _extract_poster_image_urls(wrap) -> list[str]:
                 _push(m.group(1))
     if not urls:
         for img in wrap.find_all("img"):
-            if _is_inside_non_poster_container(img):
+            if _is_inside_non_poster_container(img, stop_at=wrap):
                 continue
             src = (img.get("src") or "").strip()
             if "emoji" in src.lower():

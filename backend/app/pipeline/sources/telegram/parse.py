@@ -40,6 +40,35 @@ from app.pipeline.tools.text_rules import (
     extract_raw_salary_hint,
     extract_urls,
 )
+from app.pipeline.tools.url_safety import safe_urlopen
+from urllib.request import Request as _UrlRequest
+
+_TELEGRAM_POST_URL_RE = re.compile(r"^https?://t\.me/([A-Za-z0-9_]{3,64})/(\d+)(?:\?.*)?$", re.IGNORECASE)
+
+
+def _recover_poster_urls_from_embed(source_url: Optional[str]) -> List[str]:
+    """Recover poster image URL(s) via Telegram's lightweight `?embed=1` view
+    for legacy rejected raw rows whose `raw_payload` had `has_image=True` but
+    no stored `image_url` (e.g. during Admin Raw Queue Retry EP-41 / EP-45)."""
+    m = _TELEGRAM_POST_URL_RE.match((source_url or "").strip())
+    if not m:
+        return []
+    embed_url = f"https://t.me/{m.group(1)}/{m.group(2)}?embed=1"
+    try:
+        from app.pipeline.sources.telegram.fetch import _extract_poster_image_urls
+        from app.pipeline.tools.html import parse_html
+
+        req = _UrlRequest(
+            embed_url,
+            headers={"User-Agent": "JobMatchCambodia/1.0 (+https://jobmatchcambodia.app)"},
+        )
+        with safe_urlopen(req, timeout=8.0) as resp:
+            html = resp.read(256 * 1024).decode("utf-8", errors="replace")
+        soup = parse_html(html)
+        wrap = soup.find("div", class_="tgme_widget_message") or soup
+        return _extract_poster_image_urls(wrap)
+    except Exception:
+        return []
 
 # Leading decorative emojis/bullets/guillemets/zero-width spaces stripped before matching
 _LEADING_DECOR_RE = re.compile(
@@ -74,6 +103,30 @@ _KHMER_GENERIC_FILLER_RE = re.compile(
 )
 _O4C_BRACKET_HEADER_RE = re.compile(
     r"^\[([^\[\]:—–]{3,120}?)\s*:\s*([^\[\]—–]{2,90}?)\s*[—–\-]\s*Opportunity\s+for\s+Cambodia\]$",
+    re.IGNORECASE,
+)
+_O4C_BRACKET_TITLE_ONLY_RE = re.compile(
+    r"^\[([^\[\]—–]{5,140}?)\s*[—–\-]\s*Opportunity\s+for\s+Cambodia\]$",
+    re.IGNORECASE,
+)
+_SPLIT_LINE_HIRING_ROLE_RE = re.compile(
+    r"^is\s+(?:currently\s+|urgently\s+|now\s+|actively\s+)?"
+    r"(?:seeking|hiring|looking\s+for|recruiting)\s+"
+    r"(?:for\s+)?(?:a\s+|an\s+|\d+\s+)?(.+?)"
+    r"(?:\s+candidates?\b|\s+who\s+(?:are|is|have|has|will|can|bring|love)\b|"
+    r"\s+to\s+(?:join|support|lead|help|manage|oversee|drive|assist|work|grow|develop|handle)\b|"
+    r"\s+in\s+[A-Z]|[!.\n]|$)",
+    re.IGNORECASE,
+)
+_PURE_ADJECTIVE_TITLE_RE = re.compile(
+    r"^(?:(?:a|an|and|or|very|highly)\s+)*"
+    r"(?:creative|proactive|passionate|dynamic|motivated|dedicated|talented|driven|"
+    r"ambitious|enthusiastic|qualified|experienced|energetic|skilled|reliable|"
+    r"hardworking|responsible|friendly|innovative|strong|new|young)"
+    r"(?:(?:\s*,\s*|\s+(?:and|or)\s+|\s+)"
+    r"(?:creative|proactive|passionate|dynamic|motivated|dedicated|talented|driven|"
+    r"ambitious|enthusiastic|qualified|experienced|energetic|skilled|reliable|"
+    r"hardworking|responsible|friendly|innovative|strong|new|young))*$",
     re.IGNORECASE,
 )
 _O4C_CATEGORY_DIGEST_RE = re.compile(
@@ -178,7 +231,7 @@ _AT_COMPANY_RE = re.compile(
 _COMPANY_HIRING_ROLE_RE = re.compile(
     r"^([A-Za-z0-9][A-Za-z0-9&.,'’()/\-\s]{1,80}?)\s+is\s+"
     r"(?:currently\s+|urgently\s+|now\s+|actively\s+)?"
-    r"(?:seeking|hiring|looking\s+for|recruiting)\s+"
+    r"(?:seeking|hiring|looking\s+for|recruiting)(?:\s*[:៖\-–]\s*|\s+)"
     r"(?:for\s+)?(?:a\s+|an\s+|\d+\s+)?(.+?)"
     r"(?:\s+candidates?\b|\s+who\s+(?:are|is|have|has|will|can|bring|love)\b|"
     r"\s+to\s+(?:join|support|lead|help|manage|oversee|drive|assist|work|grow|develop|handle)\b|"
@@ -188,7 +241,7 @@ _COMPANY_HIRING_ROLE_RE = re.compile(
 _COMPANY_URGENTLY_SEEKS_RE = re.compile(
     r"^([A-Za-z0-9][A-Za-z0-9&.,'’()/\-\s]{1,80}?)\s+"
     r"(?:urgently\s+|currently\s+|now\s+|actively\s+)?"
-    r"(?:seeks|hires|recruits)\s+"
+    r"(?:seeks|hires|recruits)(?:\s*[:៖\-–]\s*|\s+)"
     r"(?:for\s+)?(?:a\s+|an\s+|\d+\s+)?(.+?)"
     r"(?:\s+candidates?\b|\s+who\s+(?:are|is|have|has|will|can|bring|love)\b|"
     r"\s+to\s+(?:join|support|lead|help|manage|oversee|drive|assist|work|grow|develop|handle)\b|"
@@ -197,7 +250,7 @@ _COMPANY_URGENTLY_SEEKS_RE = re.compile(
 )
 _WE_HIRING_ROLE_RE = re.compile(
     r"^(?:.*?)(?:we(?:'re|’re|\s+are))\s+(?:currently\s+|urgently\s+|now\s+|actively\s+)?"
-    r"(?:seeking|hiring|looking\s+for|recruiting)\s+"
+    r"(?:seeking|hiring|looking\s+for|recruiting)(?:\s*[:៖\-–]\s*|\s+)"
     r"(?:for\s+)?(?:a\s+|an\s+|\d+\s+)?(.+?)"
     r"(?:\s+candidates?\b|\s+who\s+(?:are|is|have|has|will|can|bring|love)\b|"
     r"\s+to\s+(?:join|support|lead|help|manage|oversee|drive|assist|work|grow|develop|handle)\b|"
@@ -209,6 +262,7 @@ _GENERIC_TEASER_TITLE_RE = re.compile(
     r"your\s+next\s+career\s+opportunit(?:y|ies).*|"
     r"join\s+.+\s+and\s+become\s+part\s+of\s+.*|"
     r"join\s+our\s+(?:growing\s+|dynamic\s+|amazing\s+)?team.*|"
+    r"join\s+(?:us\b.*|[A-Z][A-Za-z0-9&.,'’\-\s]{2,65})|"
     r"ready\s+(?:for\s+(?:a\s+|your\s+)?(?:new|next)\s+career|to\s+take\s+the\s+next\s+step).*|"
     r"grow\s+your\s+career\s+with.*|"
     r"follow\s+.+\s+(?:on|to\s+stay|for\s+more).*|"
@@ -574,6 +628,11 @@ def parse(raw: RawScrapedJob) -> ParsedPost:
     if image_url and image_url not in image_urls:
         image_urls.insert(0, image_url)
     has_image = bool(payload.get("has_image") or image_urls)
+    if has_image and not image_urls and is_telegram_vision_available():
+        recovered_imgs = _recover_poster_urls_from_embed(raw.source_url)
+        if recovered_imgs:
+            image_urls = recovered_imgs
+            image_url = image_urls[0]
     doc_urls = find_document_urls(text, payload)
     has_doc = bool(doc_urls or payload.get("documents"))
     channel_name = (raw.source_name or payload.get("channel") or "").strip()
@@ -642,6 +701,15 @@ def parse(raw: RawScrapedJob) -> ParsedPost:
                 title = _strip_decor(m_o4c.group(1))
             if not company:
                 company = _strip_decor(m_o4c.group(2))
+            continue
+        m_o4c_title = _O4C_BRACKET_TITLE_ONLY_RE.match(cln)
+        if m_o4c_title:
+            if not title:
+                raw_o4c = _strip_decor(m_o4c_title.group(1))
+                # Strip trailing salary/location parenthetical like "(US$1,600 per Month)"
+                raw_o4c = re.sub(r"\s*\([^)]*(?:\$|usd|month|year|funded)[^)]*\)\s*$", "", raw_o4c, flags=re.IGNORECASE).strip()
+                if 4 <= len(raw_o4c) <= 110:
+                    title = raw_o4c
             continue
         m_fmt = _FORMAT_LINE_RE.match(cln)
         if m_fmt:
@@ -772,27 +840,41 @@ def parse(raw: RawScrapedJob) -> ParsedPost:
             if m_loc:
                 location = _clean_location_candidate(m_loc.group(1))
 
-    # Pass 2: Natural English hiring sentences ("<Company> is seeking <Title>", "We're looking for <Title>")
+    # Pass 2: Natural English hiring sentences ("<Company> is seeking <Title>",
+    # Telegram split-line "<Company>\nis looking for <Title>", "We're looking for <Title>")
     if not title or not company:
-        for cln in clean_lines[:10]:
+        for idx, cln in enumerate(clean_lines[:10]):
             if not cln:
                 continue
             if _EN_COMPANY_HIRING_HEADER_RE.match(cln) or _SPLIT_IS_HIRING_RE.match(cln) or _JOB_OPP_FROM_COMPANY_RE.match(cln) or _WE_HIRING_HEADER_RE.match(cln):
                 continue
             m_hire = _COMPANY_HIRING_ROLE_RE.match(cln) or _COMPANY_URGENTLY_SEEKS_RE.match(cln)
-            if m_hire:
-                cand_comp = _strip_decor(m_hire.group(1))
-                cand_role = _strip_decor(m_hire.group(2))
+            m_split = None if m_hire else _SPLIT_LINE_HIRING_ROLE_RE.match(cln)
+            if m_hire or m_split:
+                if m_hire:
+                    cand_comp = _strip_decor(m_hire.group(1))
+                    cand_role = _strip_decor(m_hire.group(2))
+                else:
+                    # Company name is on the preceding line (Telegram <a> tag split onto its own line)
+                    cand_comp = ""
+                    for back in reversed(clean_lines[:idx]):
+                        if not back or back.lower() in ("the", "a", "an"):
+                            continue
+                        if _GENERIC_TEASER_TITLE_RE.match(back) or back.startswith("["):
+                            continue
+                        cand_comp = _strip_decor(back)
+                        break
+                    cand_role = _strip_decor(m_split.group(1))
                 cand_role = re.sub(r"^(?:to\s+hire|to\s+recruit|hiring)\s+", "", cand_role, flags=re.IGNORECASE).strip()
                 cand_role = re.sub(
-                    r"^(?:(?:an?\s+)?(?:enthusiastic|passionate|motivated|dynamic|dedicated|qualified|experienced|talented|driven|ambitious)\s+(?:and\s+)?)+",
+                    r"^(?:(?:an?\s+)?(?:enthusiastic|passionate|motivated|dynamic|dedicated|qualified|experienced|talented|driven|ambitious|creative|proactive|energetic|skilled)(?:\s*,\s*|\s+(?:and|or)\s+|\s+))+",
                     "",
                     cand_role,
                     flags=re.IGNORECASE,
                 ).strip()
                 cand_role = re.sub(r"^(?:and|or)\s+", "", cand_role, flags=re.IGNORECASE).strip()
                 cand_role = re.sub(r"\s+candidates?$", "", cand_role, flags=re.IGNORECASE).strip()
-                if not company and len(cand_comp) >= 2:
+                if not company and 2 <= len(cand_comp) <= 95:
                     company = cand_comp
                 if (
                     not title
@@ -800,6 +882,7 @@ def parse(raw: RawScrapedJob) -> ParsedPost:
                     and len(cand_role.split()) <= 10
                     and cand_role.lower() not in _STOPWORD_ROLES
                     and not _GENERIC_TEASER_TITLE_RE.match(cand_role)
+                    and not _PURE_ADJECTIVE_TITLE_RE.match(cand_role)
                 ):
                     title = cand_role
                 if title and company:
@@ -808,12 +891,19 @@ def parse(raw: RawScrapedJob) -> ParsedPost:
                 m_we = _WE_HIRING_ROLE_RE.match(cln)
                 if m_we:
                     cand_role = _strip_decor(m_we.group(1))
+                    cand_role = re.sub(
+                        r"^(?:(?:an?\s+)?(?:enthusiastic|passionate|motivated|dynamic|dedicated|qualified|experienced|talented|driven|ambitious|creative|proactive|energetic|skilled)(?:\s*,\s*|\s+(?:and|or)\s+|\s+))+",
+                        "",
+                        cand_role,
+                        flags=re.IGNORECASE,
+                    ).strip()
                     cand_role = re.sub(r"\s+candidates?$", "", cand_role, flags=re.IGNORECASE).strip()
                     if (
                         3 <= len(cand_role) <= 85
                         and len(cand_role.split()) <= 10
                         and cand_role.lower() not in _STOPWORD_ROLES
                         and not _GENERIC_TEASER_TITLE_RE.match(cand_role)
+                        and not _PURE_ADJECTIVE_TITLE_RE.match(cand_role)
                     ):
                         title = cand_role
 
@@ -850,8 +940,16 @@ def parse(raw: RawScrapedJob) -> ParsedPost:
                 alnum_len >= 3
                 and len(cln) <= 95
                 and word_count <= 12
+                and not cln.endswith("?")
+                and not re.search(
+                    r"\b(?:is|are)\s+(?:currently\s+|urgently\s+|now\s+|actively\s+)?"
+                    r"(?:hiring|recruiting|seeking|looking\s+for)\b",
+                    cln,
+                    re.IGNORECASE,
+                )
                 and not re.match(r"^(?:and|or|but|where|if|when|to\s+join|be\s+part\s+of)\b", cln, re.IGNORECASE)
                 and not _GENERIC_TEASER_TITLE_RE.match(cln)
+                and not _PURE_ADJECTIVE_TITLE_RE.match(cln)
                 and not re.match(
                     r"^(?:អត្ថប្រយោជន៍|បំណាច់ឆ្នាំ|លុយអតីតភាព|រ៉ាប់រង|លក្ខខណ្ឌ|តម្រូវការ|"
                     r"ដាក់ពាក្យ|តេលេក្រាម|ទីតាំង|ចំពោះបេក្ខជន|ប្រភព|តាមដាន)",

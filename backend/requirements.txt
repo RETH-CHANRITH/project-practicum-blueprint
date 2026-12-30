@@ -19,3 +19,4 @@ pytest>=8.0.0
 # 50+ languages natively; Khmer postings rely on English technical tokens/aliases
 sentence-transformers>=3.0.0
 rapidfuzz>=3.0.0
+pypdf>=4.0.0
