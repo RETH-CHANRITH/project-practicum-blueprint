@@ -93,9 +93,12 @@ def fetch(
                 if abs_url not in urls_to_fetch:
                     urls_to_fetch.append(abs_url)
 
-    for job_url in urls_to_fetch[:max_jobs]:
+    yielded = 0
+    for job_url in urls_to_fetch:
+        if yielded >= max_jobs:
+            break
         if job_url in seen:
-            break  # "Ask less": stop at first already-known post
+            continue  # Skip pinned VIP listings already seen without cutting off newer jobs below
         resp = active_client.get(job_url)
         if not resp.ok or not resp.text:
             logger.warning(
@@ -121,6 +124,7 @@ def fetch(
         if not visible_text:
             continue
         final_url = resp.final_url or job_url
+        yielded += 1
         yield RawScrapedJob(
             source_platform="aseanworks",
             source_name="Asean-Works",

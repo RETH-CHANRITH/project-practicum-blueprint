@@ -510,4 +510,37 @@ def test_reliefweb_uses_official_api_v2_when_appname_configured():
     assert parsed.location == "Phnom Penh"
 
 
+def test_cambojob_skips_pinned_seen_vip_ad_and_fetches_newer_jobs():
+    listing_html = """
+    <html><body>
+      <a href="/jobs/jobs-show-22698-.htm">Old Pinned VIP Job</a>
+      <a href="/jobs/jobs-show-22915-.htm">Brand New Job</a>
+    </body></html>
+    """
+    detail_html = """
+    <html><head>
+      <script type="application/ld+json">
+      {"@context": "https://schema.org", "@type": "JobPosting", "title": "Brand New Job",
+       "hiringOrganization": {"@type": "Organization", "name": "Phnom Penh Co."},
+       "description": "Full time role in Phnom Penh with competitive salary."}
+      </script>
+    </head><body><article><h1>Brand New Job</h1></article></body></html>
+    """
+    mock_client = MagicMock()
+    mock_client.get.side_effect = [
+        MagicMock(ok=True, status_code=200, text=listing_html, final_url="https://www.cambojob.com/jobs/jobs_list.htm", error=None, stopped_by_rate_limit=False),
+        MagicMock(ok=True, status_code=200, text=detail_html, final_url="https://www.cambojob.com/jobs/jobs-show-22915-.htm", error=None, stopped_by_rate_limit=False),
+    ]
+    rows = list(
+        cambojob.fetch(
+            http_client=mock_client,
+            known_ids={"https://www.cambojob.com/jobs/jobs-show-22698-.htm"},
+            max_jobs=5,
+        )
+    )
+    assert len(rows) == 1
+    assert rows[0].source_url == "https://www.cambojob.com/jobs/jobs-show-22915-.htm"
+
+
+
 

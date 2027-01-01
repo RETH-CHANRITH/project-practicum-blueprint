@@ -974,7 +974,15 @@ const CANONICAL_SOURCE_META = {
   workingna: { label: "Workingna", scrapeKey: "workingna", mode: "import" },
 };
 
-export function renderSourcesView(container, stats, sources, onScrapeSource, statusFilter = "all", onFilterChange = null) {
+export function renderSourcesView(
+  container,
+  stats,
+  sources,
+  onScrapeSource,
+  statusFilter = "all",
+  onFilterChange = null,
+  onImportSource = null
+) {
   if (!container) return;
   const countsBySource = stats?.jobs_by_source || {};
   const merged = new Map();
@@ -1070,10 +1078,12 @@ export function renderSourcesView(container, stats, sources, onScrapeSource, sta
             <span style="font-size:12px;font-weight:700;color:var(--text-muted);">${pct}% share</span>
           </div>
           <div class="source-bar-track"><div class="source-bar-fill" style="width:${pct}%;background:${brand.color};"></div></div>
-          <div style="font-size:12px;color:var(--text-muted);">${isImportOnly ? "Compliant / Dataset Import" : "Normalized Job Listings"}</div>
-          <button class="btn-primary-pill" data-scrape-one="${escapeHtml(entry.scrapeKey)}" style="justify-content:center;margin-top:2px;">
-            ${isImportOnly ? "Import / Check" : "Scrape Now"}
-          </button>
+          <div style="font-size:12px;color:var(--text-muted);">${entry.mode === "import" ? "Compliant / Dataset Import" : "Normalized Job Listings"}</div>
+          ${
+            entry.mode === "import"
+              ? `<button class="btn-primary-pill" data-import-one="${escapeHtml(entry.scrapeKey)}" data-import-label="${escapeHtml(entry.label)}" style="justify-content:center;margin-top:2px;">Import Dataset</button>`
+              : `<button class="btn-primary-pill" data-scrape-one="${escapeHtml(entry.scrapeKey)}" style="justify-content:center;margin-top:2px;">Scrape Now</button>`
+          }
         </div>
       `;
     })
@@ -1104,6 +1114,18 @@ export function renderSourcesView(container, stats, sources, onScrapeSource, sta
       btn.addEventListener("click", () => onFilterChange(btn.getAttribute("data-src-filter") || "all"));
     });
   }
+
+  container.querySelectorAll("[data-import-one]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const key = btn.getAttribute("data-import-one") || "";
+      const label = btn.getAttribute("data-import-label") || key;
+      if (typeof onImportSource === "function") {
+        onImportSource({ sourceKey: key, sourceLabel: label });
+      } else {
+        onScrapeSource(key);
+      }
+    });
+  });
 
   container.querySelectorAll("[data-scrape-one]").forEach((btn) => {
     btn.addEventListener("click", async () => {

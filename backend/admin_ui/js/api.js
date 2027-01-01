@@ -122,6 +122,13 @@ export function triggerScrape(source = "all", dryRun = false, processImmediately
   });
 }
 
+export function ingestJob(payload) {
+  return apiFetch("/jobs/ingest", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
 export function processPendingRaw(limit = 200) {
   return apiFetch("/admin/raw-jobs/process", {
     method: "POST",

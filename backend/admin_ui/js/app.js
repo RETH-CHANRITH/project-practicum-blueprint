@@ -39,6 +39,7 @@ import {
 import { renderCatalogView, renderUsersView } from "./admin_views.js";
 import { createAiRobotController } from "./ai_robot.js";
 import { openConfirmModal } from "./confirm_modal.js";
+import { openDatasetImportModal } from "./dataset_import_modal.js";
 import { initGlobalSearch } from "./global_search.js";
 import { renderJobDetailView } from "./job_detail_view.js";
 import { openJobEditModal } from "./job_edit_modal.js";
@@ -528,6 +529,19 @@ function renderCurrentView() {
       (nextStatus) => {
         state.sourcesStatusFilter = nextStatus;
         renderCurrentView();
+      },
+      ({ sourceKey, sourceLabel }) => {
+        openDatasetImportModal({
+          sourceKey,
+          sourceLabel,
+          onImported: async ({ imported, duplicates, failed }) => {
+            showToast(
+              `${sourceLabel} import: +${imported} added, ${duplicates} duplicate(s)${failed ? `, ${failed} failed` : ""}.`,
+              imported > 0 ? "success" : "info"
+            );
+            await loadAllData();
+          },
+        });
       }
     );
   } else if (state.view === "schedule") {

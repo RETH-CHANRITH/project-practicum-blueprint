@@ -31,14 +31,14 @@ logger = logging.getLogger(__name__)
 BASE_URL = "https://www.cambojob.com"
 DEFAULT_LIST_URL = f"{BASE_URL}/jobs/jobs_list.htm"
 
-client = HttpClient(delay=3.0, proxy=False)
+client = HttpClient(delay=1.5, proxy=False)
 
 
 def _resolve_client(http_client: Optional[HttpClient]) -> HttpClient:
     if http_client is not None:
         return http_client
     if settings.is_proxy_enabled_for("cambojob"):
-        return HttpClient(delay=3.0, proxy=True)
+        return HttpClient(delay=1.5, proxy=True)
     return client
 
 
@@ -69,7 +69,7 @@ def fetch(
     known_urls: Optional[Set[str]] = None,
     known_ids: Optional[Set[str]] = None,
     http_client: Optional[HttpClient] = None,
-    max_jobs: int = 15,
+    max_jobs: int = 10,
 ) -> Iterator[RawScrapedJob]:
     """Yield one new, unsaved `RawScrapedJob` per CamboJob job page."""
     active_client = _resolve_client(http_client)
@@ -96,9 +96,12 @@ def fetch(
                 if abs_url not in urls_to_fetch:
                     urls_to_fetch.append(abs_url)
 
-    for job_url in urls_to_fetch[:max_jobs]:
+    yielded = 0
+    for job_url in urls_to_fetch:
+        if yielded >= max_jobs:
+            break
         if job_url in seen:
-            break  # "Ask less": stop at first already-known post
+            continue  # Skip pinned/VIP ads already seen without cutting off newer jobs below
         resp = active_client.get(job_url)
         if not resp.ok or not resp.text:
             logger.warning(
@@ -119,6 +122,7 @@ def fetch(
         if not visible_text:
             continue
         final_url = resp.final_url or job_url
+        yielded += 1
         yield RawScrapedJob(
             source_platform="cambojob",
             source_name="CamboJob",
