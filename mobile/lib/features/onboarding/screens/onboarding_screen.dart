@@ -58,8 +58,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       Navigator.pushReplacementNamed(context, AppRouter.authWelcome);
     } else {
       _pageController.nextPage(
-        duration: const Duration(milliseconds: 380),
-        curve: Curves.easeOutCubic,
+        duration: const Duration(milliseconds: 390),
+        curve: Curves.easeInOutCubic,
       );
     }
   }
@@ -67,8 +67,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   void _jumpToPage(int index) {
     _pageController.animateToPage(
       index,
-      duration: const Duration(milliseconds: 340),
-      curve: Curves.easeOutCubic,
+      duration: const Duration(milliseconds: 380),
+      curve: Curves.easeInOutCubic,
     );
   }
 
@@ -119,9 +119,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             final signedDelta =
                                 (index - offset).clamp(-1.0, 1.0);
                             final delta = signedDelta.abs();
-                            final opacity = (1.0 - delta * 0.85).clamp(0.0, 1.0);
-                            final scale = 1.0 - (delta * 0.10);
-                            final shiftY = delta * 10.0;
+                            final curvedDelta =
+                                Curves.easeOutCubic.transform(delta);
+                            final opacity =
+                                (1.0 - curvedDelta * 0.88).clamp(0.0, 1.0);
+                            final scale = 1.0 - (curvedDelta * 0.11);
+                            final shiftY = curvedDelta * 14.0;
+                            final parallaxX = signedDelta * 32.0;
 
                             return Padding(
                               padding: const EdgeInsets.fromLTRB(24, 4, 24, 16),
@@ -132,7 +136,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                   children: [
                                     Flexible(
                                       child: Transform.translate(
-                                        offset: Offset(0, shiftY),
+                                        offset: Offset(parallaxX * 0.45, shiftY),
                                         child: Transform.scale(
                                           scale: scale,
                                           child: OnboardingIllustration(
@@ -143,8 +147,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                     ),
                                     const SizedBox(height: 16),
                                     Transform.translate(
-                                      offset: Offset(
-                                          signedDelta * 26.0, shiftY * 0.4),
+                                      offset: Offset(parallaxX, shiftY * 0.45),
                                       child: OnboardingAnimatedText(
                                         tag: slide.tag,
                                         titlePrefix: slide.titlePrefix,
@@ -174,10 +177,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
             ),
 
-            // Soft curved footer + dynamic Mint Get Started / Next pill.
+            // Dynamic transition-synced water-wave footer + stationary CTA pill.
             OnboardingBottomBar(
               primaryLabel: _primaryLabel,
               onPrimaryAction: _handleAdvance,
+              pageController: _pageController,
+              currentPage: _currentPage,
             ),
           ],
         ),

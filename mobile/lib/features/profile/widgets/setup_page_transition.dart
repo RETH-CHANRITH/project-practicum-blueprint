@@ -34,10 +34,7 @@ class SetupPageTransition extends StatelessWidget {
           opacity: eased,
           child: Transform.translate(
             offset: Offset(delta * 36, 0),
-            child: Transform.scale(
-              scale: 1 - 0.05 * distance,
-              child: child,
-            ),
+            child: Transform.scale(scale: 1 - 0.05 * distance, child: child),
           ),
         );
       },

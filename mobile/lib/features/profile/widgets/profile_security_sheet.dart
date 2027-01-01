@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+
 import '../../../app/app_router.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_colors.dart';
@@ -184,9 +185,7 @@ class _ProfileSecuritySheetState extends State<ProfileSecuritySheet> {
           ),
           decoration: InputDecoration(
             hintText: hint,
-            hintStyle: AppTextStyles.body.copyWith(
-              color: p.textMuted,
-            ),
+            hintStyle: AppTextStyles.body.copyWith(color: p.textMuted),
             prefixIcon: Icon(icon, size: 20, color: p.accent),
             suffixIcon: onToggleObscure == null
                 ? null
@@ -216,10 +215,7 @@ class _ProfileSecuritySheetState extends State<ProfileSecuritySheet> {
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
-              borderSide: BorderSide(
-                color: p.accent,
-                width: 1.5,
-              ),
+              borderSide: BorderSide(color: p.accent, width: 1.5),
             ),
           ),
         ),
@@ -271,7 +267,8 @@ class _ProfileSecuritySheetState extends State<ProfileSecuritySheet> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom +
+    final bottomInset =
+        MediaQuery.of(context).viewInsets.bottom +
         MediaQuery.of(context).padding.bottom;
     final maxHeight = MediaQuery.of(context).size.height * 0.88;
 
@@ -304,11 +301,7 @@ class _ProfileSecuritySheetState extends State<ProfileSecuritySheet> {
                     shape: BoxShape.circle,
                     color: p.accentSoft,
                   ),
-                  child: Icon(
-                    Icons.shield_outlined,
-                    color: p.accent,
-                    size: 22,
-                  ),
+                  child: Icon(Icons.shield_outlined, color: p.accent, size: 22),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -389,9 +382,8 @@ class _ProfileSecuritySheetState extends State<ProfileSecuritySheet> {
                                 hint: 'At least 8 characters',
                                 icon: Icons.vpn_key_outlined,
                                 obscure: _obscureNew,
-                                onToggleObscure: () => setState(
-                                  () => _obscureNew = !_obscureNew,
-                                ),
+                                onToggleObscure: () =>
+                                    setState(() => _obscureNew = !_obscureNew),
                               ),
                               const SizedBox(height: 14),
                               _buildInput(
@@ -462,8 +454,8 @@ class _ProfileSecuritySheetState extends State<ProfileSecuritySheet> {
                                 icon: Icons.lock_outline_rounded,
                                 obscure: _obscureContactPwd,
                                 onToggleObscure: () => setState(
-                                  () => _obscureContactPwd =
-                                      !_obscureContactPwd,
+                                  () =>
+                                      _obscureContactPwd = !_obscureContactPwd,
                                 ),
                               ),
                             ],

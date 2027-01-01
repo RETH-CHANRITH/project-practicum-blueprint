@@ -1,6 +1,9 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:provider/provider.dart';
+import '../../data/models/app_theme_pack.dart';
+import '../../features/home/widgets/home_theme_backdrop.dart';
 import '../../features/profile/providers/preferences_provider.dart';
 import '../models/season_atmosphere_mode.dart';
 import 'season_atmosphere_painter.dart';
@@ -24,6 +27,7 @@ class _SeasonFrameController extends ChangeNotifier {
   double prevAlpha = 0.0;
   double keyboardDampen = 1.0;
   bool isDark = false;
+  bool hasCulturalTheme = false;
 
   bool get hasVisibleLayer =>
       (activeMode != SeasonAtmosphereMode.off && activeAlpha > 0.005) ||
@@ -35,10 +39,12 @@ class _SeasonFrameController extends ChangeNotifier {
 class _SeasonBackdropScope extends InheritedWidget {
   final _SeasonFrameController controller;
   final bool isSeasonVisible;
+  final bool hasCulturalTheme;
 
   const _SeasonBackdropScope({
     required this.controller,
     required this.isSeasonVisible,
+    required this.hasCulturalTheme,
     required super.child,
   });
 
@@ -49,6 +55,7 @@ class _SeasonBackdropScope extends InheritedWidget {
   @override
   bool updateShouldNotify(_SeasonBackdropScope oldWidget) {
     return oldWidget.isSeasonVisible != isSeasonVisible ||
+        oldWidget.hasCulturalTheme != hasCulturalTheme ||
         oldWidget.controller != controller;
   }
 }
@@ -67,16 +74,23 @@ class SeasonAtmosphereOverlay extends StatefulWidget {
 
   const SeasonAtmosphereOverlay({super.key, required this.child});
 
-  /// Returns `Colors.transparent` when a live seasonal backdrop is mounted
-  /// behind a tab/screen so the background layer shines cleanly behind cards,
-  /// or [fallback] when the season wallpaper is Off.
+  /// Returns `Colors.transparent` when a live seasonal or cultural theme
+  /// backdrop is mounted behind a tab/screen so the background layer shines
+  /// cleanly behind cards, or [fallback] when neither is active.
   static Color scaffoldColor(BuildContext context, Color fallback) {
     final scope = _SeasonBackdropScope.maybeOf(context);
-    return (scope?.isSeasonVisible ?? false) ? Colors.transparent : fallback;
+    return ((scope?.isSeasonVisible ?? false) ||
+            (scope?.hasCulturalTheme ?? false))
+        ? Colors.transparent
+        : fallback;
   }
 
   static bool isVisible(BuildContext context) {
     return _SeasonBackdropScope.maybeOf(context)?.isSeasonVisible ?? false;
+  }
+
+  static bool hasCulturalTheme(BuildContext context) {
+    return _SeasonBackdropScope.maybeOf(context)?.hasCulturalTheme ?? false;
   }
 
   @override
@@ -182,16 +196,26 @@ class _SeasonAtmosphereOverlayState extends State<SeasonAtmosphereOverlay>
   Widget build(BuildContext context) {
     SeasonAtmosphereMode nextMode = SeasonAtmosphereMode.off;
     bool isDark = Theme.of(context).brightness == Brightness.dark;
+    bool hasCulturalTheme = false;
     try {
       final prefs = context.watch<PreferencesProvider>();
       nextMode = prefs.effectiveSeasonMode;
       isDark = prefs.isDarkMode;
+      hasCulturalTheme = prefs.hasActiveCulturalTheme;
     } catch (_) {
       // Safe fallback in isolated widget tests without PreferencesProvider.
     }
 
     _keyboardOpen = MediaQuery.of(context).viewInsets.bottom > 40.0;
+    final frameStyleChanged =
+        _frame.isDark != isDark || _frame.hasCulturalTheme != hasCulturalTheme;
     _frame.isDark = isDark;
+    _frame.hasCulturalTheme = hasCulturalTheme;
+    if (frameStyleChanged && _frame.hasVisibleLayer) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _frame.emitFrame();
+      });
+    }
 
     if (nextMode != _targetMode) {
       final outgoingMode = _frame.activeMode;
@@ -219,31 +243,55 @@ class _SeasonAtmosphereOverlayState extends State<SeasonAtmosphereOverlay>
     return _SeasonBackdropScope(
       controller: _frame,
       isSeasonVisible: _reportedVisible || _frame.hasVisibleLayer,
+      hasCulturalTheme: hasCulturalTheme,
       child: widget.child,
     );
   }
 }
 
-/// Pure BACK-LAYER live seasonal wallpaper widget.
+/// Pure BACK-LAYER live seasonal & cultural theme wallpaper widget.
 ///
-/// Place as the FIRST child inside a screen/shell [Stack] so rain, dry-season
-/// golden sunlight, and snow glide smoothly BEHIND every card, search bar,
-/// chip, button, and bottom navigation bar without ever obstructing text.
+/// Place as the FIRST child inside a screen/shell [Stack] so cultural themes
+/// (Khmer Heritage, Bon Om Touk, Pchum Ben, Golden Land, Khmer New Year, Retro,
+/// Dots) and seasonal weather (Rainy, Dry, Snow) glide smoothly BEHIND every
+/// card, search bar, chip, button, and bottom navigation bar without ever
+/// overwriting the user's Accent Color or Dark/Light Mode.
 class SeasonAtmosphereBackdrop extends StatelessWidget {
   const SeasonAtmosphereBackdrop({super.key});
 
   @override
   Widget build(BuildContext context) {
     final scope = _SeasonBackdropScope.maybeOf(context);
-    if (scope == null || !scope.isSeasonVisible) {
+    AppThemePack? activePack;
+    Uint8List? activeWallpaper;
+    try {
+      final prefs = context.watch<PreferencesProvider>();
+      activePack = prefs.activeThemePack;
+      activeWallpaper = prefs.activeThemeWallpaperBytes;
+    } catch (_) {}
+
+    final showSeason = scope != null && scope.isSeasonVisible;
+    if (activePack == null && !showSeason) {
       return const SizedBox.shrink();
     }
+
     return Positioned.fill(
       child: IgnorePointer(
-        child: RepaintBoundary(
-          child: CustomPaint(
-            painter: _DualSeasonBackdropPainter(scope.controller),
-          ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (activePack != null)
+              HomeThemeBackdrop(
+                pack: activePack,
+                wallpaperBytes: activeWallpaper,
+              ),
+            if (showSeason)
+              RepaintBoundary(
+                child: CustomPaint(
+                  painter: _DualSeasonBackdropPainter(scope.controller),
+                ),
+              ),
+          ],
         ),
       ),
     );
@@ -268,6 +316,7 @@ class _DualSeasonBackdropPainter extends CustomPainter {
         elapsedSeconds: controller.elapsedSeconds,
         intensity: (easedPrev * dampen).clamp(0.0, 1.0),
         isDark: controller.isDark,
+        hasCulturalTheme: controller.hasCulturalTheme,
       ).paint(canvas, size);
     }
 
@@ -280,6 +329,7 @@ class _DualSeasonBackdropPainter extends CustomPainter {
         elapsedSeconds: controller.elapsedSeconds,
         intensity: (easedActive * dampen).clamp(0.0, 1.0),
         isDark: controller.isDark,
+        hasCulturalTheme: controller.hasCulturalTheme,
       ).paint(canvas, size);
     }
   }

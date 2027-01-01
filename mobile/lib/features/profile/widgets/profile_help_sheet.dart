@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_text_styles.dart';
 import 'profile_floating_card.dart';
@@ -44,9 +45,9 @@ class _ProfileHelpSheetState extends State<ProfileHelpSheet> {
     ),
     (
       q: 'How does Apply History work?',
-      a: 'Whenever you tap Apply Now on a job detail screen, the job and exact date, year, and time are logged automatically in your Apply History.',
+      a: 'After opening an external job link with Apply Now, JobMatch asks if you actually applied when you return. Only confirmed applications are saved with date & time.',
       qKm: 'តើប្រវត្តិការដាក់ពាក្យដំណើរការយ៉ាងដូចម្តេច?',
-      aKm: 'រាល់ពេលអ្នកចុច «ដាក់ពាក្យឥឡូវ» លើការងារណាមួយ ប្រព័ន្ធនឹងកត់ត្រាការងារ ថ្ងៃ ខែ ឆ្នាំ និងម៉ោងដោយស្វ័យប្រវត្តិ។',
+      aKm: 'ក្រោយបើកតំណដាក់ពាក្យខាងក្រៅ រួចត្រឡប់ចូល App វិញ ប្រព័ន្ធនឹងសួរបញ្ជាក់ថាអ្នកបានដាក់ពាក្យឬគ្រាន់តែមើល ដើម្បីកត់ត្រាតែការងារដែលបានដាក់ពាក្យពិត។',
     ),
   ];
 
@@ -55,8 +56,12 @@ class _ProfileHelpSheetState extends State<ProfileHelpSheet> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final sheetBg = isDark ? const Color(0xFF0E1626) : const Color(0xFFF3F5F9);
     final cardBg = isDark ? const Color(0xFF172236) : Colors.white;
-    final primaryText = isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
-    final secondaryText = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    final primaryText = isDark
+        ? const Color(0xFFF1F5F9)
+        : const Color(0xFF0F172A);
+    final secondaryText = isDark
+        ? const Color(0xFF94A3B8)
+        : const Color(0xFF64748B);
     final dividerColor = isDark
         ? Colors.white.withValues(alpha: 0.08)
         : Colors.black.withValues(alpha: 0.06);
@@ -156,23 +161,29 @@ class _ProfileHelpSheetState extends State<ProfileHelpSheet> {
                                   children: [
                                     Expanded(
                                       child: Text(
-                                        context.l10n.isKhmer ? item.qKm : item.q,
-                                        style: AppTextStyles.bodyMedium.copyWith(
-                                          fontSize: 14.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: primaryText,
-                                        ),
+                                        context.l10n.isKhmer
+                                            ? item.qKm
+                                            : item.q,
+                                        style: AppTextStyles.bodyMedium
+                                            .copyWith(
+                                              fontSize: 14.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: primaryText,
+                                            ),
                                       ),
                                     ),
                                     const SizedBox(width: 8),
                                     AnimatedRotation(
                                       turns: expanded ? 0.5 : 0.0,
-                                      duration:
-                                          const Duration(milliseconds: 220),
+                                      duration: const Duration(
+                                        milliseconds: 220,
+                                      ),
                                       child: Icon(
                                         Icons.keyboard_arrow_down_rounded,
                                         size: 20,
-                                        color: expanded ? accent : secondaryText,
+                                        color: expanded
+                                            ? accent
+                                            : secondaryText,
                                       ),
                                     ),
                                   ],

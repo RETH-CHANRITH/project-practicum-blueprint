@@ -30,6 +30,7 @@ def chat_with_career_assistant(
             preferred_model=payload.model,
             applied_jobs=[a.model_dump() for a in payload.applied_jobs],
             bio=payload.bio,
+            past_sessions=[s.model_dump() for s in payload.past_sessions],
         )
         return ChatResponse(**result)
     except LookupError as exc:

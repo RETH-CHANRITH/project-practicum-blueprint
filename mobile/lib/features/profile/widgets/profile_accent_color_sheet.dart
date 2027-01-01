@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme_colors.dart';
@@ -56,7 +57,7 @@ class _ProfileAccentColorSheetState extends State<ProfileAccentColorSheet> {
     Navigator.pop(context);
     if (!changed) return;
     if (reveal != null) {
-      await reveal.animateThemeChange(() => prefs.setAccentColor(_draftKey));
+      reveal.animateAfterModalDismiss(() => prefs.setAccentColor(_draftKey));
     } else {
       await prefs.setAccentColor(_draftKey);
     }
@@ -67,10 +68,7 @@ class _ProfileAccentColorSheetState extends State<ProfileAccentColorSheet> {
     final options = PreferencesProvider.accentOptions;
     final rows = <Widget>[];
     for (int i = 0; i < options.length; i += columns) {
-      final slice = options.sublist(
-        i,
-        (i + columns).clamp(0, options.length),
-      );
+      final slice = options.sublist(i, (i + columns).clamp(0, options.length));
       if (rows.isNotEmpty) {
         rows.add(const SizedBox(height: 14));
       }
@@ -78,9 +76,7 @@ class _ProfileAccentColorSheetState extends State<ProfileAccentColorSheet> {
         Row(
           children: [
             for (final item in slice)
-              Expanded(
-                child: _buildSwatchItem(item, p),
-              ),
+              Expanded(child: _buildSwatchItem(item, p)),
             for (int pad = slice.length; pad < columns; pad++)
               const Expanded(child: SizedBox.shrink()),
           ],
@@ -178,8 +174,9 @@ class _ProfileAccentColorSheetState extends State<ProfileAccentColorSheet> {
     final isDark = p.isDark;
     final sheetBg = isDark ? const Color(0xFF0C1322) : const Color(0xFFF4F7FB);
     final stageBg = isDark ? const Color(0xFF131D31) : Colors.white;
-    final innerSurface =
-        isDark ? const Color(0xFF1A2640) : const Color(0xFFF4F7FC);
+    final innerSurface = isDark
+        ? const Color(0xFF1A2640)
+        : const Color(0xFFF4F7FC);
     final opt = _selectedOption;
     final accent = opt.color;
     final hexLabel = _toHex(accent);
@@ -377,7 +374,9 @@ class _ProfileAccentColorSheetState extends State<ProfileAccentColorSheet> {
                     borderRadius: BorderRadius.circular(18),
                     boxShadow: [
                       BoxShadow(
-                        color: opt.color.withValues(alpha: isDark ? 0.28 : 0.22),
+                        color: opt.color.withValues(
+                          alpha: isDark ? 0.28 : 0.22,
+                        ),
                         blurRadius: 14,
                         offset: const Offset(0, 6),
                       ),
@@ -543,8 +542,9 @@ class _ProfileAccentColorSheetState extends State<ProfileAccentColorSheet> {
                                 height: 5,
                                 child: LinearProgressIndicator(
                                   value: 0.94,
-                                  backgroundColor:
-                                      p.border.withValues(alpha: 0.8),
+                                  backgroundColor: p.border.withValues(
+                                    alpha: 0.8,
+                                  ),
                                   valueColor: AlwaysStoppedAnimation(accent),
                                 ),
                               ),
@@ -591,11 +591,7 @@ class _ProfileAccentColorSheetState extends State<ProfileAccentColorSheet> {
                             color: p.textMuted,
                           ),
                           const SizedBox(width: 6),
-                          Icon(
-                            Icons.favorite_rounded,
-                            size: 14,
-                            color: accent,
-                          ),
+                          Icon(Icons.favorite_rounded, size: 14, color: accent),
                         ],
                       ),
                     ),

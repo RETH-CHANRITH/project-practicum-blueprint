@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
@@ -9,7 +10,9 @@ import '../../../data/models/user_model.dart';
 import '../../../shared/widgets/press_scale.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../matching/providers/matching_provider.dart';
+import '../models/profile_setup_options.dart';
 import 'profile_floating_card.dart';
+import 'profile_sheet_header.dart';
 import 'setup_add_custom_sheet.dart';
 
 /// Premium modal bottom sheet for editing Preferred Role, Experience Level,
@@ -52,10 +55,10 @@ class _ProfileSkillsSheetState extends State<ProfileSkillsSheet> {
   String? _error;
 
   static const List<({String key, String label})> _defaultLevels = [
-    (key: 'entry', label: 'Entry'),
+    (key: 'entry', label: 'Entry / Intern'),
     (key: 'junior', label: 'Junior'),
-    (key: 'mid', label: 'Mid'),
-    (key: 'senior', label: 'Senior'),
+    (key: 'mid', label: 'Mid-Level'),
+    (key: 'senior', label: 'Senior / Lead'),
   ];
 
   late List<({String key, String label})> _levels;
@@ -86,9 +89,7 @@ class _ProfileSkillsSheetState extends State<ProfileSkillsSheet> {
         : 'entry';
     _levels = List<({String key, String label})>.from(_defaultLevels);
     if (!_levels.any((l) => l.key == _experienceLevel)) {
-      final label = _experienceLevel.isNotEmpty
-          ? '${_experienceLevel[0].toUpperCase()}${_experienceLevel.substring(1)}'
-          : 'Entry';
+      final label = ProfileSetupOptions.labelForExperience(_experienceLevel);
       _levels.add((key: _experienceLevel, label: label));
     }
     _selectedSkills = List<String>.from(widget.profile.skills);
@@ -144,8 +145,9 @@ class _ProfileSkillsSheetState extends State<ProfileSkillsSheet> {
     final raw = _customSkillController.text.trim();
     if (raw.isEmpty) return;
     HapticFeedback.selectionClick();
-    final exists =
-        _selectedSkills.any((s) => s.toLowerCase() == raw.toLowerCase());
+    final exists = _selectedSkills.any(
+      (s) => s.toLowerCase() == raw.toLowerCase(),
+    );
     setState(() {
       _error = null;
       if (!exists) _selectedSkills.insert(0, raw);
@@ -195,7 +197,8 @@ class _ProfileSkillsSheetState extends State<ProfileSkillsSheet> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final maxHeight = MediaQuery.of(context).size.height * 0.88;
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom +
+    final bottomInset =
+        MediaQuery.of(context).viewInsets.bottom +
         MediaQuery.of(context).padding.bottom;
 
     return Container(
@@ -216,73 +219,18 @@ class _ProfileSkillsSheetState extends State<ProfileSkillsSheet> {
               borderRadius: BorderRadius.circular(999),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 16, 14),
-            child: Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: p.accentSoft,
-                  ),
-                  child: Icon(
-                    Icons.auto_awesome_outlined,
-                    color: p.accent,
-                    size: 21,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        context.l10n.mySkillsRole,
-                        style: AppTextStyles.h3.copyWith(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w800,
-                          color: p.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        context.l10n.isKhmer
-                            ? 'បានជ្រើស ${_selectedSkills.length} ជំនាញ • សម្រាប់ AI ណែនាំ'
-                            : '${_selectedSkills.length} selected • powers AI Recommendations',
-                        style: AppTextStyles.caption.copyWith(
-                          color: p.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                PressScale(
-                  onTap: () => Navigator.pop(context),
-                  pressedScale: 0.90,
-                  child: Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: p.surfaceSubtle,
-                    ),
-                    child: Icon(
-                      Icons.close_rounded,
-                      size: 19,
-                      color: p.textSecondary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          ProfileSheetHeader(
+            icon: Icons.auto_awesome_outlined,
+            title: context.l10n.mySkillsRole,
+            subtitle: context.l10n.isKhmer
+                ? 'បានជ្រើស ${_selectedSkills.length} ជំនាញ • សម្រាប់ AI ណែនាំ'
+                : '${_selectedSkills.length} selected • powers AI Recommendations',
           ),
           Divider(height: 1, color: p.divider),
           Flexible(
             child: SingleChildScrollView(
               physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+              padding: EdgeInsets.fromLTRB(20, 16, 20, bottomInset + 22),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -328,10 +276,7 @@ class _ProfileSkillsSheetState extends State<ProfileSkillsSheet> {
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide(
-                          color: p.accent,
-                          width: 1.5,
-                        ),
+                        borderSide: BorderSide(color: p.accent, width: 1.5),
                       ),
                     ),
                   ),
@@ -557,94 +502,88 @@ class _ProfileSkillsSheetState extends State<ProfileSkillsSheet> {
                       );
                     }).toList(),
                   ),
-                  const SizedBox(height: 10),
-                ],
-              ),
-            ),
-          ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(20, 8, 20, bottomInset + 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (_error != null) ...[
-                  Container(
-                    width: double.infinity,
-                    margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.error.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Text(
-                      _error!,
-                      style: AppTextStyles.caption.copyWith(
-                        color: AppColors.error,
-                        fontWeight: FontWeight.w600,
+                  const SizedBox(height: 22),
+
+                  // Elevated gradient primary save CTA (matches My Account)
+                  if (_error != null) ...[
+                    Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(bottom: 14),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.error.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Text(
+                        _error!,
+                        style: AppTextStyles.caption.copyWith(
+                          color: AppColors.error,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
-                ],
-                PressScale(
-                  onTap: _saving ? null : _save,
-                  pressedScale: 0.98,
-                  child: Container(
-                    width: double.infinity,
-                    height: 54,
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          p.accent,
-                          Color.lerp(p.accent, Colors.white, 0.16)!,
+                  ],
+                  PressScale(
+                    onTap: _saving ? null : _save,
+                    pressedScale: 0.98,
+                    child: Container(
+                      width: double.infinity,
+                      height: 54,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            p.accent,
+                            Color.lerp(p.accent, Colors.white, 0.16)!,
+                          ],
+                        ),
+                        borderRadius: BorderRadius.circular(18),
+                        boxShadow: [
+                          BoxShadow(
+                            color: p.accent.withValues(alpha: 0.28),
+                            blurRadius: 16,
+                            offset: const Offset(0, 6),
+                          ),
                         ],
                       ),
-                      borderRadius: BorderRadius.circular(18),
-                      boxShadow: [
-                        BoxShadow(
-                          color: p.accent.withValues(alpha: 0.28),
-                          blurRadius: 16,
-                          offset: const Offset(0, 6),
-                        ),
-                      ],
-                    ),
-                    alignment: Alignment.center,
-                    child: _saving
-                        ? const SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.4,
-                              color: Colors.white,
-                            ),
-                          )
-                        : Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(
-                                Icons.auto_awesome_rounded,
+                      alignment: Alignment.center,
+                      child: _saving
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.4,
                                 color: Colors.white,
-                                size: 19,
                               ),
-                              const SizedBox(width: 8),
-                              Text(
-                                context.l10n.t(
-                                  'Save & Update AI Matches',
-                                  'រក្សាទុក និងធ្វើបច្ចុប្បន្នភាព AI',
-                                ),
-                                style: AppTextStyles.bodyMedium.copyWith(
+                            )
+                          : Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(
+                                  Icons.auto_awesome_rounded,
                                   color: Colors.white,
-                                  fontSize: 15.5,
-                                  fontWeight: FontWeight.w700,
+                                  size: 19,
                                 ),
-                              ),
-                            ],
-                          ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  context.l10n.t(
+                                    'Save & Update AI Matches',
+                                    'រក្សាទុក និងធ្វើបច្ចុប្បន្នភាព AI',
+                                  ),
+                                  style: AppTextStyles.bodyMedium.copyWith(
+                                    color: Colors.white,
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],

@@ -1,8 +1,10 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
@@ -55,12 +57,9 @@ class _ProfileBannerSheetState extends State<ProfileBannerSheet> {
       final mime = picked.path.toLowerCase().endsWith('.png')
           ? 'image/png'
           : picked.path.toLowerCase().endsWith('.webp')
-              ? 'image/webp'
-              : 'image/jpeg';
-      auth.uploadBanner(
-        imageBase64: base64Encode(bytes),
-        contentType: mime,
-      );
+          ? 'image/webp'
+          : 'image/jpeg';
+      auth.uploadBanner(imageBase64: base64Encode(bytes), contentType: mime);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -206,10 +205,7 @@ class _ProfileBannerSheetState extends State<ProfileBannerSheet> {
                               width: 56,
                               height: 44,
                               child: customBytes != null
-                                  ? Image.memory(
-                                      customBytes,
-                                      fit: BoxFit.cover,
-                                    )
+                                  ? Image.memory(customBytes, fit: BoxFit.cover)
                                   : DecoratedBox(
                                       decoration: BoxDecoration(
                                         color: p.accentSoft,
@@ -299,16 +295,17 @@ class _ProfileBannerSheetState extends State<ProfileBannerSheet> {
                   ),
                   const SizedBox(height: 10),
                   GridView.builder(
+                    padding: EdgeInsets.zero,
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: ProfileBannerTemplates.all.length,
                     gridDelegate:
                         const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      mainAxisSpacing: 12,
-                      crossAxisSpacing: 12,
-                      childAspectRatio: 1.55,
-                    ),
+                          crossAxisCount: 2,
+                          mainAxisSpacing: 12,
+                          crossAxisSpacing: 12,
+                          childAspectRatio: 1.55,
+                        ),
                     itemBuilder: (context, index) {
                       final tpl = ProfileBannerTemplates.all[index];
                       final selected = tpl.key == activeKey;
@@ -398,11 +395,13 @@ class _ProfileBannerSheetState extends State<ProfileBannerSheet> {
                                       height: 28,
                                       decoration: BoxDecoration(
                                         shape: BoxShape.circle,
-                                        color: Colors.white
-                                            .withValues(alpha: 0.92),
+                                        color: Colors.white.withValues(
+                                          alpha: 0.92,
+                                        ),
                                         border: Border.all(
-                                          color: Colors.white
-                                              .withValues(alpha: 0.55),
+                                          color: Colors.white.withValues(
+                                            alpha: 0.55,
+                                          ),
                                           width: 2,
                                         ),
                                       ),
@@ -412,10 +411,12 @@ class _ProfileBannerSheetState extends State<ProfileBannerSheet> {
                                       width: 52,
                                       height: 6,
                                       decoration: BoxDecoration(
-                                        color: Colors.white
-                                            .withValues(alpha: 0.85),
-                                        borderRadius:
-                                            BorderRadius.circular(999),
+                                        color: Colors.white.withValues(
+                                          alpha: 0.85,
+                                        ),
+                                        borderRadius: BorderRadius.circular(
+                                          999,
+                                        ),
                                       ),
                                     ),
                                     const SizedBox(height: 5),
@@ -424,8 +425,9 @@ class _ProfileBannerSheetState extends State<ProfileBannerSheet> {
                                       style: AppTextStyles.caption.copyWith(
                                         fontSize: 11.5,
                                         fontWeight: FontWeight.w700,
-                                        color: Colors.white
-                                            .withValues(alpha: 0.96),
+                                        color: Colors.white.withValues(
+                                          alpha: 0.96,
+                                        ),
                                         shadows: tpl.assetPath != null
                                             ? const [
                                                 Shadow(
@@ -453,8 +455,9 @@ class _ProfileBannerSheetState extends State<ProfileBannerSheet> {
                                         color: Colors.white,
                                         boxShadow: [
                                           BoxShadow(
-                                            color: Colors.black
-                                                .withValues(alpha: 0.22),
+                                            color: Colors.black.withValues(
+                                              alpha: 0.22,
+                                            ),
                                             blurRadius: 6,
                                           ),
                                         ],

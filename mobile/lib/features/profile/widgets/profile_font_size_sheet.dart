@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme_colors.dart';
@@ -142,9 +143,8 @@ class _ProfileFontSizeSheetState extends State<ProfileFontSizeSheet> {
 
           // Full-width navigation header (keep chrome crisp at 1.0x scale)
           MediaQuery(
-            data: MediaQuery.of(context).copyWith(
-              textScaler: const TextScaler.linear(1.0),
-            ),
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.0)),
             child: SizedBox(
               width: double.infinity,
               height: 36,
@@ -235,9 +235,8 @@ class _ProfileFontSizeSheetState extends State<ProfileFontSizeSheet> {
               children: [
                 // Top studio caption (fixed 1.0x so badge never wraps)
                 MediaQuery(
-                  data: MediaQuery.of(context).copyWith(
-                    textScaler: const TextScaler.linear(1.0),
-                  ),
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(1.0)),
                   child: Row(
                     children: [
                       Container(
@@ -350,9 +349,8 @@ class _ProfileFontSizeSheetState extends State<ProfileFontSizeSheet> {
 
           // Tactile Stepped Slider + Preset Pills Card (fixed 1.0x chrome)
           MediaQuery(
-            data: MediaQuery.of(context).copyWith(
-              textScaler: const TextScaler.linear(1.0),
-            ),
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.0)),
             child: Container(
               width: double.infinity,
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
@@ -386,10 +384,12 @@ class _ProfileFontSizeSheetState extends State<ProfileFontSizeSheet> {
                             thumbColor: Colors.white,
                             overlayColor: accent.withValues(alpha: 0.16),
                             trackHeight: 4.5,
-                            activeTickMarkColor:
-                                Colors.white.withValues(alpha: 0.75),
-                            inactiveTickMarkColor:
-                                p.textSecondary.withValues(alpha: 0.35),
+                            activeTickMarkColor: Colors.white.withValues(
+                              alpha: 0.75,
+                            ),
+                            inactiveTickMarkColor: p.textSecondary.withValues(
+                              alpha: 0.35,
+                            ),
                             thumbShape: const RoundSliderThumbShape(
                               enabledThumbRadius: 11.5,
                               elevation: 3,
@@ -471,9 +471,8 @@ class _ProfileFontSizeSheetState extends State<ProfileFontSizeSheet> {
 
           // Primary Apply CTA (fixed 1.0x button label)
           MediaQuery(
-            data: MediaQuery.of(context).copyWith(
-              textScaler: const TextScaler.linear(1.0),
-            ),
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.0)),
             child: PressScale(
               onTap: _apply,
               pressedScale: 0.98,

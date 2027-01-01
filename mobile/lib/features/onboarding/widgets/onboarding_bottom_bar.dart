@@ -1,30 +1,51 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'onboarding_water_wave_painter.dart';
 
-/// Soft cool-gray bottom tray with a clearly visible centered S-curve dome
-/// rising smoothly above the jade-mint CTA pill ("Get Started" -> "Next" -> "Next").
+/// Dynamic single-wave S-curve ("ទឹករលក") bottom tray synced with slide
+/// transitions, paired with a completely stationary jade-mint CTA pill
+/// ("Get Started" -> "Next" -> "Next").
 class OnboardingBottomBar extends StatefulWidget {
   final String primaryLabel;
   final VoidCallback onPrimaryAction;
+  final PageController? pageController;
+  final int currentPage;
 
   const OnboardingBottomBar({
     super.key,
     required this.primaryLabel,
     required this.onPrimaryAction,
+    this.pageController,
+    this.currentPage = 0,
   });
 
   @override
   State<OnboardingBottomBar> createState() => _OnboardingBottomBarState();
 }
 
-class _OnboardingBottomBarState extends State<OnboardingBottomBar> {
+class _OnboardingBottomBarState extends State<OnboardingBottomBar>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _waveController;
   bool _ctaPressed = false;
 
-  static const Color _trayColor = Color(0xFFDCE3F0);
-  static const Color _trayBottomColor = Color(0xFFE7ECF6);
   static const Color _mintTop = Color(0xFF43C99F);
   static const Color _mintBottom = Color(0xFF35B78E);
+
+  @override
+  void initState() {
+    super.initState();
+    _waveController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 3800),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _waveController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -36,19 +57,22 @@ class _OnboardingBottomBarState extends State<OnboardingBottomBar> {
       child: Stack(
         alignment: Alignment.topCenter,
         children: [
-          // Clearly visible bold S-curve center-dome footer completely above CTA pill.
-          const Positioned.fill(
-            child: CustomPaint(
-              painter: _CenterDomeTrayPainter(
-                topColor: _trayColor,
-                bottomColor: _trayBottomColor,
+          // Smooth flowing & transition-reactive S-curve water wave ("ទឹករលក").
+          Positioned.fill(
+            child: RepaintBoundary(
+              child: CustomPaint(
+                painter: OnboardingWaterWavePainter(
+                  animation: _waveController,
+                  pageController: widget.pageController,
+                  fallbackPage: widget.currentPage.toDouble(),
+                ),
               ),
             ),
           ),
 
-          // Jade-mint pill CTA sitting cleanly inside the tray below the curve.
+          // Stationary jade-mint pill CTA anchored cleanly in the center.
           Positioned(
-            top: 64,
+            top: 66,
             child: AnimatedScale(
               scale: _ctaPressed ? 0.96 : 1.0,
               duration: const Duration(milliseconds: 110),
@@ -119,66 +143,4 @@ class _OnboardingBottomBarState extends State<OnboardingBottomBar> {
       ),
     );
   }
-}
-
-/// Draws flat shoulders (`y = 54`) rising via a smooth, prominent S-curve dome
-/// to `y = 4` (`50px` crest height) cleanly above the Mint CTA pill (`top = 64`).
-class _CenterDomeTrayPainter extends CustomPainter {
-  final Color topColor;
-  final Color bottomColor;
-
-  const _CenterDomeTrayPainter({
-    required this.topColor,
-    required this.bottomColor,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-    final midX = w / 2;
-
-    const double baseY = 54.0;
-    const double peakY = 4.0;
-    final double halfSpan = (w * 0.35).clamp(118.0, 158.0);
-
-    final path = Path()
-      ..moveTo(0, baseY)
-      ..lineTo(midX - halfSpan, baseY)
-      ..cubicTo(
-        midX - halfSpan * 0.50,
-        baseY,
-        midX - halfSpan * 0.44,
-        peakY,
-        midX,
-        peakY,
-      )
-      ..cubicTo(
-        midX + halfSpan * 0.44,
-        peakY,
-        midX + halfSpan * 0.50,
-        baseY,
-        midX + halfSpan,
-        baseY,
-      )
-      ..lineTo(w, baseY)
-      ..lineTo(w, h)
-      ..lineTo(0, h)
-      ..close();
-
-    final rect = Rect.fromLTWH(0, 0, w, h);
-    final gradientPaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [topColor, bottomColor],
-      ).createShader(rect);
-
-    canvas.drawPath(path, gradientPaint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _CenterDomeTrayPainter oldDelegate) =>
-      oldDelegate.topColor != topColor ||
-      oldDelegate.bottomColor != bottomColor;
 }

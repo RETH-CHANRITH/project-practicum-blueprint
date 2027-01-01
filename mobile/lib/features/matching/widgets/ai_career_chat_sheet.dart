@@ -133,7 +133,11 @@ class _AiCareerChatSheetState extends State<AiCareerChatSheet> {
 
   int? _currentUserId() {
     try {
-      return context.read<AuthProvider>().currentUser?.id;
+      final auth = context.read<AuthProvider>();
+      final uid = auth.currentUser?.id;
+      if (uid != null && uid > 0) return uid;
+      final pid = auth.currentProfile?.userId;
+      return (pid != null && pid > 0) ? pid : null;
     } catch (_) {
       return null;
     }

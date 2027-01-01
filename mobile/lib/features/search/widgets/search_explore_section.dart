@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../shared/widgets/press_scale.dart';
+import '../../../shared/widgets/season_atmosphere_overlay.dart';
 import '../../../shared/widgets/snow_cap_overlay.dart';
 import '../../../shared/widgets/staggered_entrance.dart';
 
@@ -50,6 +51,17 @@ class SearchExploreSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final hasTheme = SeasonAtmosphereOverlay.hasCulturalTheme(context);
+    final headingShadow = hasTheme
+        ? [
+            Shadow(
+              color: p.isDark
+                  ? Colors.black.withValues(alpha: 0.55)
+                  : Colors.white.withValues(alpha: 0.80),
+              blurRadius: 8,
+            ),
+          ]
+        : null;
     final items = <Widget>[
         if (recentSearches.isNotEmpty) ...[
           StaggeredEntrance(
@@ -63,6 +75,7 @@ class SearchExploreSection extends StatelessWidget {
                       fontSize: 16.5,
                       fontWeight: FontWeight.w800,
                       color: p.textPrimary,
+                      shadows: headingShadow,
                     ),
                   ),
                 ),
@@ -140,6 +153,7 @@ class SearchExploreSection extends StatelessWidget {
               fontSize: 16.5,
               fontWeight: FontWeight.w800,
               color: p.textPrimary,
+              shadows: headingShadow,
             ),
           ),
         ),
@@ -153,29 +167,67 @@ class SearchExploreSection extends StatelessWidget {
               return PressScale(
                 onTap: () => onSelectKeyword(isKhmer ? item.kh : item.query),
                 pressedScale: 0.95,
-                child: Container(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
+                    horizontal: 13,
                     vertical: 9,
                   ),
                   decoration: BoxDecoration(
-                    color: p.accent.withValues(alpha: p.isDark ? 0.18 : 0.10),
+                    color: hasTheme
+                        ? p.surface
+                        : p.accent.withValues(alpha: p.isDark ? 0.18 : 0.10),
                     borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Text(
-                    isKhmer ? item.kh : item.en,
-                    style: AppTextStyles.caption.copyWith(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: p.accent,
+                    border: Border.all(
+                      color: hasTheme
+                          ? p.accent.withValues(alpha: p.isDark ? 0.38 : 0.24)
+                          : Colors.transparent,
+                      width: 1,
                     ),
+                    boxShadow: hasTheme
+                        ? [
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: p.isDark ? 0.28 : 0.06,
+                              ),
+                              blurRadius: 8,
+                              offset: const Offset(0, 3),
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (hasTheme) ...[
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            color: p.accent,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 7),
+                      ],
+                      Text(
+                        isKhmer ? item.kh : item.en,
+                        style: AppTextStyles.caption.copyWith(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: hasTheme
+                              ? (p.isDark ? Colors.white : p.textPrimary)
+                              : p.accent,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               );
             }).toList(),
           ),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 18),
         StaggeredEntrance(
           index: 4,
           child: Text(
@@ -184,20 +236,22 @@ class SearchExploreSection extends StatelessWidget {
               fontSize: 16.5,
               fontWeight: FontWeight.w800,
               color: p.textPrimary,
+              shadows: headingShadow,
             ),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         GridView.builder(
+          padding: EdgeInsets.zero,
           shrinkWrap: true,
           clipBehavior: Clip.none,
           physics: const NeverScrollableScrollPhysics(),
           itemCount: _categories.length,
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 2,
-            mainAxisSpacing: 12,
-            crossAxisSpacing: 12,
-            childAspectRatio: 2.15,
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: 2.25,
           ),
           itemBuilder: (context, index) {
             final cat = _categories[index];

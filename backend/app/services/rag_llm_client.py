@@ -114,7 +114,7 @@ def _call_openai_compatible(
         headers["Authorization"] = f"Bearer {api_key}"
 
     messages: List[Dict[str, str]] = [{"role": "system", "content": system_instruction}]
-    for turn in (history or [])[-6:]:
+    for turn in (history or [])[-10:]:
         role = (turn.get("role") or "user").strip().lower()
         content = (turn.get("content") or turn.get("text") or "").strip()
         if content:
@@ -307,7 +307,7 @@ def generate_rag_reply(
         reply_text = gemini_generate_text(
             prompt=prompt,
             system_instruction=system_instruction,
-            history=(history or [])[-6:],
+            history=(history or [])[-10:],
             temperature=temperature,
             timeout=6.0,
         )

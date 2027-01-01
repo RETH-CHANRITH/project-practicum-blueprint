@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+
 import '../core/config/app_config.dart';
 import '../core/theme/app_theme.dart';
+import '../data/repositories/jobs_repository.dart';
 import '../features/auth/providers/auth_provider.dart';
 import '../features/bookmarks/providers/bookmarks_provider.dart';
 import '../features/home/providers/jobs_provider.dart';
@@ -34,7 +36,20 @@ class JobMatchApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => MatchingProvider()),
         ChangeNotifierProvider(create: (_) => AiChatProvider()),
         ChangeNotifierProvider(create: (_) => BookmarksProvider()),
-        ChangeNotifierProvider(create: (_) => ApplyHistoryProvider()),
+        ChangeNotifierProvider(
+          create: (_) {
+            final jobsRepo = JobsRepository();
+            return ApplyHistoryProvider(
+              jobResolver: (id) async {
+                try {
+                  return await jobsRepo.getJobDetail(id);
+                } catch (_) {
+                  return null;
+                }
+              },
+            );
+          },
+        ),
         ChangeNotifierProvider(
           create: (_) {
             final provider = NotificationsProvider();
@@ -85,10 +100,11 @@ class JobMatchApp extends StatelessWidget {
           builder: (context, child) {
             final mq = MediaQuery.of(context);
             final isDark = Theme.of(context).brightness == Brightness.dark;
-            final overlayStyle = (isDark
-                    ? SystemUiOverlayStyle.light
-                    : SystemUiOverlayStyle.dark)
-                .copyWith(statusBarColor: Colors.transparent);
+            final overlayStyle =
+                (isDark
+                        ? SystemUiOverlayStyle.light
+                        : SystemUiOverlayStyle.dark)
+                    .copyWith(statusBarColor: Colors.transparent);
             return AnnotatedRegion<SystemUiOverlayStyle>(
               value: overlayStyle,
               child: TweenAnimationBuilder<double>(

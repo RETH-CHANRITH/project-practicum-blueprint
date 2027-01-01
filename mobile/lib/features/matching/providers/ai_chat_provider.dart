@@ -21,6 +21,7 @@ class AiChatProvider extends ChangeNotifier {
   final List<ChatMessage> _messages = [];
   final List<ChatSession> _sessions = [];
   int? _loadedUserId;
+  Future<void>? _loadFuture;
   bool _isSending = false;
 
   AiChatProvider({
@@ -37,28 +38,45 @@ class AiChatProvider extends ChangeNotifier {
   bool get isSending => _isSending;
   bool get hasUserMessages => _messages.any((m) => m.isUser);
 
-  /// Loads persisted chat history strictly for [userId]. Safe to call repeatedly.
-  /// If a different user logs in, replaces in-memory state cleanly.
+  /// Loads persisted chat history strictly for [userId]. Safe to call repeatedly;
+  /// concurrent callers await the in-flight load so past sessions are always
+  /// hydrated before sending a message or starting a new chat.
   Future<void> loadForUser(int? userId) async {
-    if (userId == null) return;
-    if (_loadedUserId == userId) return;
+    if (userId == null || userId <= 0) return;
+    if (_loadedUserId == userId) {
+      if (_loadFuture != null) {
+        await _loadFuture;
+      }
+      return;
+    }
 
     _loadedUserId = userId;
     _sessions.clear();
     _resetActiveThread();
 
-    final loaded = await _historyStorage.loadSessions(userId);
-    if (_loadedUserId != userId) return;
-    _sessions
-      ..clear()
-      ..addAll(loaded);
-    notifyListeners();
+    final future = () async {
+      final loaded = await _historyStorage.loadSessions(userId);
+      if (_loadedUserId != userId) return;
+      _sessions
+        ..clear()
+        ..addAll(loaded);
+      notifyListeners();
+    }();
+    _loadFuture = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_loadFuture, future)) {
+        _loadFuture = null;
+      }
+    }
   }
 
   /// Clears in-memory chat state on sign-out (stored per-user data remains safe
   /// on-device for when that user logs back in).
   void clearMemory() {
     _loadedUserId = null;
+    _loadFuture = null;
     _sessions.clear();
     _resetActiveThread();
     notifyListeners();
@@ -77,6 +95,7 @@ class AiChatProvider extends ChangeNotifier {
   /// Switches smoothly to a saved conversation from Chat History.
   Future<void> openSession(String sessionId, {int? userId}) async {
     if (_isSending) return;
+    if (userId != null) await loadForUser(userId);
     if (sessionId == _activeSessionId) return;
     await _persistActiveSessionIfNeeded(userId: userId);
 
@@ -94,6 +113,7 @@ class AiChatProvider extends ChangeNotifier {
   /// Deletes a saved conversation from the current user's Chat History.
   Future<void> deleteSession(String sessionId, {int? userId}) async {
     final targetUserId = userId ?? _loadedUserId;
+    if (targetUserId != null) await loadForUser(targetUserId);
     _sessions.removeWhere((s) => s.id == sessionId);
     if (_activeSessionId == sessionId) {
       _resetActiveThread();
@@ -119,7 +139,13 @@ class AiChatProvider extends ChangeNotifier {
       await loadForUser(userId);
     }
 
-    final historyBefore = List<ChatMessage>.from(_messages);
+    final historyBefore = _messages
+        .where((m) => m.text != _welcomeText)
+        .toList();
+    final pastSessionsForContext = _sessions
+        .where((s) => s.id != _activeSessionId && s.userMessageCount > 0)
+        .take(6)
+        .toList();
     _messages.add(ChatMessage(role: 'user', text: trimmed));
     _isSending = true;
     notifyListeners();
@@ -129,6 +155,7 @@ class AiChatProvider extends ChangeNotifier {
         message: trimmed,
         jobId: focusJob?.id,
         history: historyBefore,
+        pastSessions: pastSessionsForContext,
         appliedJobs: appliedJobs,
         bio: bio,
       );

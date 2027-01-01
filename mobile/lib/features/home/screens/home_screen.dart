@@ -21,6 +21,7 @@ import '../widgets/home_loading_skeleton.dart';
 import '../widgets/home_search_bar.dart';
 import '../widgets/home_section_header.dart';
 import '../widgets/home_source_chips.dart';
+import '../widgets/home_top_status_veil.dart';
 import '../widgets/orb_flashlight_beams.dart';
 import '../widgets/suggested_jobs_deck.dart';
 
@@ -224,6 +225,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final hasSearchQuery = _searchController.text.trim().isNotEmpty;
 
     final p = context.palette;
+    final topInset = MediaQuery.of(context).padding.top;
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
     final showEyeFlashlight = isDarkMode && _isSearchFocused;
     return Scaffold(
@@ -231,90 +233,94 @@ class _HomeScreenState extends State<HomeScreen> {
           SeasonAtmosphereOverlay.scaffoldColor(context, p.background),
       body: Stack(
         children: [
-          SafeArea(
-            bottom: false,
-            child: RefreshIndicator(
-          color: p.accent,
-          onRefresh: _onRefresh,
-          child: CustomScrollView(
-            controller: _scrollController,
-            physics: const AlwaysScrollableScrollPhysics(
-              parent: BouncingScrollPhysics(),
-            ),
-            slivers: [
-              SliverToBoxAdapter(
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-                          child: StaggeredEntrance(
-                            index: 0,
-                            child: HomeHeader(
-                              name: displayName,
-                              location: activeLocation,
-                              isLiveLocation: isShowingLiveGps,
-                              isTrackingSearch: showEyeFlashlight,
-                              searchTrackProgress: _typingProgress,
-                              onLocationTap: () => _openFilters(context),
-                              onNotificationsTap: () => Navigator.pushNamed(
-                                context,
-                                AppRouter.notifications,
+          RefreshIndicator(
+            color: p.accent,
+            edgeOffset: topInset,
+            onRefresh: _onRefresh,
+            child: CustomScrollView(
+              controller: _scrollController,
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              20,
+                              topInset + 14,
+                              20,
+                              0,
+                            ),
+                            child: StaggeredEntrance(
+                              index: 0,
+                              child: HomeHeader(
+                                name: displayName,
+                                location: activeLocation,
+                                isLiveLocation: isShowingLiveGps,
+                                isTrackingSearch: showEyeFlashlight,
+                                searchTrackProgress: _typingProgress,
+                                onLocationTap: () => _openFilters(context),
+                                onNotificationsTap: () => Navigator.pushNamed(
+                                  context,
+                                  AppRouter.notifications,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 16),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          child: StaggeredEntrance(
-                            index: 1,
-                            child: HomeSearchBar(
-                              controller: _searchController,
-                              focusNode: _searchFocusNode,
-                              hintText: context.l10n.searchJobsHint,
-                              hasActiveFilters: jobsProvider.hasActiveFilters,
-                              onChanged: _onHomeSearchChanged,
-                              onSubmitted: (val) {
-                                _searchDebounce?.cancel();
-                                jobsProvider.setKeyword(val);
-                              },
-                              onClear: () {
-                                _searchDebounce?.cancel();
-                                _searchController.clear();
-                                jobsProvider.setKeyword(null);
-                              },
-                              onFilterTap: () => _openFilters(context),
+                          const SizedBox(height: 16),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                            child: StaggeredEntrance(
+                              index: 1,
+                              child: HomeSearchBar(
+                                controller: _searchController,
+                                focusNode: _searchFocusNode,
+                                hintText: context.l10n.searchJobsHint,
+                                hasActiveFilters: jobsProvider.hasActiveFilters,
+                                onChanged: _onHomeSearchChanged,
+                                onSubmitted: (val) {
+                                  _searchDebounce?.cancel();
+                                  jobsProvider.setKeyword(val);
+                                },
+                                onClear: () {
+                                  _searchDebounce?.cancel();
+                                  _searchController.clear();
+                                  jobsProvider.setKeyword(null);
+                                },
+                                onFilterTap: () => _openFilters(context),
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 16),
-                        StaggeredEntrance(
-                          index: 2,
-                          child: HomeSourceChips(
-                            sources: _sources,
-                            selected: jobsProvider.selectedSource ?? 'All',
-                            onSelected: jobsProvider.setSourceFilter,
+                          const SizedBox(height: 16),
+                          StaggeredEntrance(
+                            index: 2,
+                            child: HomeSourceChips(
+                              sources: _sources,
+                              selected: jobsProvider.selectedSource ?? 'All',
+                              onSelected: jobsProvider.setSourceFilter,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                    // Dark-mode dual-eye flashlight beams ("ពិល") that ignite
-                    // and smoothly follow the user's typing across the Search bar.
-                    Positioned.fill(
-                      child: OrbFlashlightBeams(
-                        isActive: showEyeFlashlight,
-                        typingProgress: _typingProgress,
-                        accentColor: p.accent,
-                        orbCenter: const Offset(43, 37),
+                        ],
                       ),
-                    ),
-                  ],
+                      // Dark-mode dual-eye flashlight beams ("ពិល") that ignite
+                      // and smoothly follow the user's typing across the Search bar.
+                      Positioned.fill(
+                        child: OrbFlashlightBeams(
+                          isActive: showEyeFlashlight,
+                          typingProgress: _typingProgress,
+                          accentColor: p.accent,
+                          orbCenter: Offset(43, topInset + 37),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
               if (jobsProvider.isLoading && jobsProvider.jobs.isEmpty)
                 const SliverToBoxAdapter(child: HomeLoadingSkeleton())
               else if (jobsProvider.errorMessage != null &&
@@ -435,10 +441,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
               ],
-            ],
+              ],
+            ),
           ),
-        ),
-      ),
+          HomeTopStatusVeil(scrollController: _scrollController),
           ScrollToTopButton(controller: _scrollController),
         ],
       ),

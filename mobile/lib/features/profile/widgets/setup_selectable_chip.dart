@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../../../core/theme/app_colors.dart';
+
 import '../../../core/theme/app_text_styles.dart';
 
-/// Tactile selectable pill or compact tile with smooth color, scale, and shadow animation.
+/// Tactile, theme-aware selectable chip or compact grid tile for Profile Setup.
 class SetupSelectableChip extends StatefulWidget {
   final String label;
   final String? subtitle;
@@ -33,49 +33,61 @@ class _SetupSelectableChipState extends State<SetupSelectableChip> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final accent = theme.colorScheme.primary;
+    final accentInk = isDark
+        ? (Color.lerp(accent, Colors.white, 0.38) ?? accent)
+        : accent;
+    final accentDeep =
+        Color.lerp(accent, const Color(0xFF0A2463), 0.22) ?? accent;
+    final unselectedBg = isDark
+        ? const Color(0xFF172235)
+        : const Color(0xFFF8FAFD);
+    final unselectedBorder = isDark
+        ? const Color(0xFF25354E)
+        : const Color(0xFFE3EAF4);
+    final textPrimary = isDark
+        ? const Color(0xFFF1F5F9)
+        : const Color(0xFF0F172A);
+    final textMuted = isDark
+        ? const Color(0xFF94A3B8)
+        : const Color(0xFF64748B);
+
     final isSelected = widget.selected;
 
     final content = AnimatedContainer(
-      duration: const Duration(milliseconds: 220),
+      duration: const Duration(milliseconds: 200),
       curve: Curves.easeOutCubic,
       padding: widget.subtitle != null
           ? const EdgeInsets.symmetric(horizontal: 8, vertical: 8)
           : EdgeInsets.symmetric(
-              horizontal: widget.compact ? 13 : 15,
-              vertical: widget.compact ? 10 : 11,
+              horizontal: widget.compact ? 12.5 : 14,
+              vertical: widget.compact ? 9.5 : 11,
             ),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(13),
         gradient: isSelected
-            ? const LinearGradient(
+            ? LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [
-                  Color(0xFF0066E6),
-                  AppColors.primary,
-                ],
+                colors: [accent, accentDeep],
               )
             : null,
-        color: isSelected ? null : AppColors.surface,
+        color: isSelected ? null : unselectedBg,
         border: Border.all(
-          color: isSelected ? Colors.transparent : const Color(0xFFE5ECF6),
-          width: 1.15,
+          color: isSelected ? Colors.transparent : unselectedBorder,
+          width: 1.0,
         ),
         boxShadow: isSelected
             ? [
                 BoxShadow(
-                  color: AppColors.primary.withValues(alpha: 0.24),
-                  blurRadius: 12,
-                  offset: const Offset(0, 5),
+                  color: accent.withValues(alpha: 0.24),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
                 ),
               ]
-            : [
-                BoxShadow(
-                  color: const Color(0xFF0F172A).withValues(alpha: 0.025),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+            : null,
       ),
       child: widget.subtitle != null
           ? Column(
@@ -91,7 +103,7 @@ class _SetupSelectableChipState extends State<SetupSelectableChip> {
                   style: AppTextStyles.bodyMedium.copyWith(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
-                    color: isSelected ? Colors.white : AppColors.textPrimary,
+                    color: isSelected ? Colors.white : textPrimary,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -101,26 +113,26 @@ class _SetupSelectableChipState extends State<SetupSelectableChip> {
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
                   style: AppTextStyles.caption.copyWith(
-                    fontSize: 11,
+                    fontSize: 10.8,
+                    fontWeight: FontWeight.w500,
                     color: isSelected
                         ? Colors.white.withValues(alpha: 0.85)
-                        : AppColors.textMuted,
+                        : textMuted,
                   ),
                 ),
               ],
             )
           : Row(
-              mainAxisSize:
-                  widget.expand ? MainAxisSize.max : MainAxisSize.min,
+              mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 if (widget.icon != null) ...[
                   Icon(
                     widget.icon,
-                    size: 16,
-                    color: isSelected ? Colors.white : AppColors.primary,
+                    size: 15.5,
+                    color: isSelected ? Colors.white : accentInk,
                   ),
-                  const SizedBox(width: 7),
+                  const SizedBox(width: 6.5),
                 ],
                 Flexible(
                   child: Text(
@@ -129,9 +141,10 @@ class _SetupSelectableChipState extends State<SetupSelectableChip> {
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.bodySmall.copyWith(
                       fontSize: widget.compact ? 12.8 : 13.2,
-                      fontWeight:
-                          isSelected ? FontWeight.w600 : FontWeight.w500,
-                      color: isSelected ? Colors.white : AppColors.textPrimary,
+                      fontWeight: isSelected
+                          ? FontWeight.w600
+                          : FontWeight.w500,
+                      color: isSelected ? Colors.white : textPrimary,
                     ),
                   ),
                 ),
@@ -157,7 +170,7 @@ class _SetupSelectableChipState extends State<SetupSelectableChip> {
   }
 }
 
-/// Sleek horizontal row option card with leading icon badge and check indicator.
+/// Executive horizontal option tile with leading icon badge and animated check ring.
 class SetupOptionTile extends StatefulWidget {
   final String label;
   final String subtitle;
@@ -183,10 +196,31 @@ class _SetupOptionTileState extends State<SetupOptionTile> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final accent = theme.colorScheme.primary;
+    final accentInk = isDark
+        ? (Color.lerp(accent, Colors.white, 0.38) ?? accent)
+        : accent;
+    final accentDeep =
+        Color.lerp(accent, const Color(0xFF0A2463), 0.22) ?? accent;
+    final unselectedBg = isDark
+        ? const Color(0xFF172235)
+        : const Color(0xFFF8FAFD);
+    final unselectedBorder = isDark
+        ? const Color(0xFF25354E)
+        : const Color(0xFFE3EAF4);
+    final textPrimary = isDark
+        ? const Color(0xFFF1F5F9)
+        : const Color(0xFF0F172A);
+    final textSecondary = isDark
+        ? const Color(0xFF94A3B8)
+        : const Color(0xFF64748B);
+
     final isSelected = widget.selected;
 
     return AnimatedScale(
-      scale: _pressed ? 0.98 : 1.0,
+      scale: _pressed ? 0.985 : 1.0,
       duration: const Duration(milliseconds: 100),
       curve: Curves.easeOut,
       child: GestureDetector(
@@ -200,40 +234,30 @@ class _SetupOptionTileState extends State<SetupOptionTile> {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11.5),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(14),
             gradient: isSelected
-                ? const LinearGradient(
+                ? LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [
-                      Color(0xFF0066E6),
-                      AppColors.primary,
-                    ],
+                    colors: [accent, accentDeep],
                   )
                 : null,
-            color: isSelected ? null : AppColors.surface,
+            color: isSelected ? null : unselectedBg,
             border: Border.all(
-              color:
-                  isSelected ? Colors.transparent : const Color(0xFFE5ECF6),
-              width: 1.15,
+              color: isSelected ? Colors.transparent : unselectedBorder,
+              width: 1.0,
             ),
             boxShadow: isSelected
                 ? [
                     BoxShadow(
-                      color: AppColors.primary.withValues(alpha: 0.22),
-                      blurRadius: 14,
+                      color: accent.withValues(alpha: 0.24),
+                      blurRadius: 12,
                       offset: const Offset(0, 5),
                     ),
                   ]
-                : [
-                    BoxShadow(
-                      color: const Color(0xFF0F172A).withValues(alpha: 0.025),
-                      blurRadius: 6,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
+                : null,
           ),
           child: Row(
             children: [
@@ -243,13 +267,13 @@ class _SetupOptionTileState extends State<SetupOptionTile> {
                 decoration: BoxDecoration(
                   color: isSelected
                       ? Colors.white.withValues(alpha: 0.18)
-                      : AppColors.primaryLight,
-                  borderRadius: BorderRadius.circular(11),
+                      : accent.withValues(alpha: isDark ? 0.18 : 0.10),
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(
                   widget.icon,
                   size: 18,
-                  color: isSelected ? Colors.white : AppColors.primary,
+                  color: isSelected ? Colors.white : accentInk,
                 ),
               ),
               const SizedBox(width: 12),
@@ -260,20 +284,19 @@ class _SetupOptionTileState extends State<SetupOptionTile> {
                     Text(
                       widget.label,
                       style: AppTextStyles.bodyMedium.copyWith(
-                        fontSize: 14.5,
+                        fontSize: 14,
                         fontWeight: FontWeight.w700,
-                        color:
-                            isSelected ? Colors.white : AppColors.textPrimary,
+                        color: isSelected ? Colors.white : textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 1),
+                    const SizedBox(height: 1.5),
                     Text(
                       widget.subtitle,
                       style: AppTextStyles.caption.copyWith(
                         fontSize: 12,
                         color: isSelected
-                            ? Colors.white.withValues(alpha: 0.85)
-                            : AppColors.textSecondary,
+                            ? Colors.white.withValues(alpha: 0.86)
+                            : textSecondary,
                       ),
                     ),
                   ],
@@ -295,8 +318,8 @@ class _SetupOptionTileState extends State<SetupOptionTile> {
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           border: Border.all(
-                            color: AppColors.border,
-                            width: 1.5,
+                            color: unselectedBorder,
+                            width: 1.6,
                           ),
                         ),
                       ),

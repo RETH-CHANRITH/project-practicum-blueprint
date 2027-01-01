@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
-import 'setup_step_title.dart';
 import 'package:flutter/services.dart';
+
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import 'setup_add_custom_sheet.dart';
+import 'setup_section_card.dart';
 import 'setup_selectable_chip.dart';
+import 'setup_step_title.dart';
 
-/// Step 4 of 4: Clean categorized AI skills selector with search,
-/// pinned selected skills tray, category tabs, and floating `+ Add Skill` card.
+/// Step 4 of 4: Executive categorized AI skills selector with recessed search,
+/// pinned selected skills tray, category pills, and solid skills card.
 class SetupSkillsStep extends StatefulWidget {
   final List<String> availableSkills;
   final List<String> selectedSkills;
@@ -130,6 +132,21 @@ class _SetupSkillsStepState extends State<SetupSkillsStep> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final accent = theme.colorScheme.primary;
+    final surface = isDark ? const Color(0xFF111C2E) : Colors.white;
+    final border = isDark ? const Color(0xFF223047) : const Color(0xFFE6EDF6);
+    final textPrimary = isDark
+        ? const Color(0xFFF1F5F9)
+        : const Color(0xFF0F172A);
+    final textSecondary = isDark
+        ? const Color(0xFF94A3B8)
+        : const Color(0xFF64748B);
+    final hintColor = isDark
+        ? const Color(0xFF64748B)
+        : const Color(0xFF94A3B8);
+
     final trimmed = _query.trim();
     final lowerQuery = trimmed.toLowerCase();
 
@@ -149,19 +166,22 @@ class _SetupSkillsStepState extends State<SetupSkillsStep> {
       final popular = allSkills
           .where((s) => _popularSet.contains(s.toLowerCase()))
           .toList();
-      displayedSkills =
-          popular.isNotEmpty ? popular : allSkills.take(12).toList();
+      displayedSkills = popular.isNotEmpty
+          ? popular
+          : allSkills.take(12).toList();
     } else {
       displayedSkills = allSkills
           .where((s) => _categorizeSkill(s) == _activeCategory)
           .toList();
     }
 
-    final exactMatchExists =
-        allSkills.any((s) => s.toLowerCase() == lowerQuery);
+    final exactMatchExists = allSkills.any(
+      (s) => s.toLowerCase() == lowerQuery,
+    );
+    final hasSelected = widget.selectedSkills.isNotEmpty;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(22, 12, 22, 100),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 114),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -173,19 +193,17 @@ class _SetupSkillsStepState extends State<SetupSkillsStep> {
             subtitle: 'Pick at least 1 skill to unlock live Match % scores.',
             trailing: AnimatedContainer(
               duration: const Duration(milliseconds: 220),
-              padding: const EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: 5,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
               decoration: BoxDecoration(
-                color: widget.selectedSkills.isNotEmpty
-                    ? AppColors.secondaryLight
-                    : AppColors.surface,
-                borderRadius: BorderRadius.circular(16),
+                color: hasSelected
+                    ? const Color(0xFF10B981)
+                          .withValues(alpha: isDark ? 0.22 : 0.12)
+                    : surface,
+                borderRadius: BorderRadius.circular(20),
                 border: Border.all(
-                  color: widget.selectedSkills.isNotEmpty
-                      ? AppColors.secondary.withValues(alpha: 0.4)
-                      : const Color(0xFFE5ECF6),
+                  color: hasSelected
+                      ? const Color(0xFF10B981).withValues(alpha: 0.45)
+                      : border,
                 ),
               ),
               child: Text(
@@ -193,9 +211,11 @@ class _SetupSkillsStepState extends State<SetupSkillsStep> {
                 style: AppTextStyles.caption.copyWith(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w700,
-                  color: widget.selectedSkills.isNotEmpty
-                      ? AppColors.secondaryDark
-                      : AppColors.textMuted,
+                  color: hasSelected
+                      ? (isDark
+                            ? const Color(0xFF34D399)
+                            : AppColors.secondaryDark)
+                      : textSecondary,
                 ),
               ),
             ),
@@ -204,20 +224,27 @@ class _SetupSkillsStepState extends State<SetupSkillsStep> {
           TextField(
             controller: _searchController,
             onChanged: (v) => setState(() => _query = v),
-            style: AppTextStyles.body.copyWith(fontSize: 14.5),
+            style: AppTextStyles.body.copyWith(
+              fontSize: 14.5,
+              color: textPrimary,
+            ),
             decoration: InputDecoration(
               hintText: 'Search skills (e.g. Flutter, Excel)...',
-              prefixIcon: const Icon(
+              hintStyle: AppTextStyles.body.copyWith(
+                fontSize: 14,
+                color: hintColor,
+              ),
+              prefixIcon: Icon(
                 Icons.search_rounded,
-                color: AppColors.textMuted,
+                color: hintColor,
                 size: 20,
               ),
               suffixIcon: _query.isNotEmpty
                   ? IconButton(
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.clear_rounded,
                         size: 18,
-                        color: AppColors.textMuted,
+                        color: textSecondary,
                       ),
                       onPressed: () {
                         _searchController.clear();
@@ -226,23 +253,22 @@ class _SetupSkillsStepState extends State<SetupSkillsStep> {
                     )
                   : null,
               filled: true,
-              fillColor: AppColors.surface,
+              fillColor: surface,
               contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 14,
+                horizontal: 14,
+                vertical: 13.5,
               ),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(color: Color(0xFFE5ECF6)),
+                borderSide: BorderSide(color: border),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(color: Color(0xFFE5ECF6)),
+                borderSide: BorderSide(color: border),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
-                borderSide:
-                    const BorderSide(color: AppColors.primary, width: 1.6),
+                borderSide: BorderSide(color: accent, width: 1.6),
               ),
             ),
           ),
@@ -250,48 +276,64 @@ class _SetupSkillsStepState extends State<SetupSkillsStep> {
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOutCubic,
             alignment: Alignment.topLeft,
-            child: widget.selectedSkills.isNotEmpty
+            child: hasSelected
                 ? Container(
                     width: double.infinity,
-                    margin: const EdgeInsets.only(top: 14),
+                    margin: const EdgeInsets.only(top: 12),
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: AppColors.secondaryLight.withValues(alpha: 0.55),
+                      color: const Color(0xFF10B981)
+                          .withValues(alpha: isDark ? 0.14 : 0.08),
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
-                        color: AppColors.secondary.withValues(alpha: 0.30),
+                        color: const Color(0xFF10B981)
+                            .withValues(alpha: isDark ? 0.34 : 0.28),
                       ),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'Selected Skills',
-                          style: AppTextStyles.caption.copyWith(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.secondaryDark,
-                          ),
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.verified_rounded,
+                              size: 15,
+                              color: isDark
+                                  ? const Color(0xFF34D399)
+                                  : AppColors.secondaryDark,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Selected Skills',
+                              style: AppTextStyles.caption.copyWith(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: isDark
+                                    ? const Color(0xFF34D399)
+                                    : AppColors.secondaryDark,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 9),
                         Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
+                          spacing: 7,
+                          runSpacing: 7,
                           children: widget.selectedSkills.map((skill) {
                             return InkWell(
                               onTap: () => widget.onToggleSkill(skill),
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(11),
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 10,
                                   vertical: 6,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: AppColors.surface,
-                                  borderRadius: BorderRadius.circular(12),
+                                  color: surface,
+                                  borderRadius: BorderRadius.circular(11),
                                   border: Border.all(
-                                    color: AppColors.secondary
-                                        .withValues(alpha: 0.45),
+                                    color: const Color(0xFF10B981)
+                                        .withValues(alpha: 0.42),
                                   ),
                                 ),
                                 child: Row(
@@ -302,14 +344,18 @@ class _SetupSkillsStepState extends State<SetupSkillsStep> {
                                       style: AppTextStyles.caption.copyWith(
                                         fontSize: 12,
                                         fontWeight: FontWeight.w600,
-                                        color: AppColors.secondaryDark,
+                                        color: isDark
+                                            ? const Color(0xFF6EE7B7)
+                                            : AppColors.secondaryDark,
                                       ),
                                     ),
                                     const SizedBox(width: 5),
-                                    const Icon(
+                                    Icon(
                                       Icons.close_rounded,
                                       size: 14,
-                                      color: AppColors.secondaryDark,
+                                      color: isDark
+                                          ? const Color(0xFF6EE7B7)
+                                          : AppColors.secondaryDark,
                                     ),
                                   ],
                                 ),
@@ -323,13 +369,13 @@ class _SetupSkillsStepState extends State<SetupSkillsStep> {
                 : const SizedBox.shrink(),
           ),
           if (lowerQuery.isEmpty) ...[
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             SizedBox(
               height: 36,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: _categories.length,
-                separatorBuilder: (context, index) => const SizedBox(width: 8),
+                separatorBuilder: (context, index) => const SizedBox(width: 7),
                 itemBuilder: (context, idx) {
                   final cat = _categories[idx];
                   final isActive = _activeCategory == cat;
@@ -346,12 +392,10 @@ class _SetupSkillsStepState extends State<SetupSkillsStep> {
                         vertical: 7,
                       ),
                       decoration: BoxDecoration(
-                        color: isActive ? AppColors.textPrimary : AppColors.surface,
+                        color: isActive ? textPrimary : surface,
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
-                          color: isActive
-                              ? AppColors.textPrimary
-                              : const Color(0xFFE5ECF6),
+                          color: isActive ? textPrimary : border,
                         ),
                       ),
                       child: Text(
@@ -359,8 +403,11 @@ class _SetupSkillsStepState extends State<SetupSkillsStep> {
                         style: AppTextStyles.caption.copyWith(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
-                          color:
-                              isActive ? Colors.white : AppColors.textSecondary,
+                          color: isActive
+                              ? (isDark
+                                    ? const Color(0xFF0A111E)
+                                    : Colors.white)
+                              : textSecondary,
                         ),
                       ),
                     ),
@@ -370,85 +417,44 @@ class _SetupSkillsStepState extends State<SetupSkillsStep> {
             ),
           ],
           const SizedBox(height: 14),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: const Color(0xFFE5ECF6)),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF0F172A).withValues(alpha: 0.025),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+          SetupSectionCard(
+            title: lowerQuery.isNotEmpty
+                ? 'Search Results'
+                : '$_activeCategory Skills',
+            badgeText: '${displayedSkills.length} options',
+            badgeHighlighted: false,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 200),
+              child: Align(
+                key: ValueKey('$_activeCategory|$lowerQuery'),
+                alignment: Alignment.topLeft,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
-                    Text(
-                      lowerQuery.isNotEmpty
-                          ? 'Search Results'
-                          : '$_activeCategory Skills',
-                      style: AppTextStyles.bodySmall.copyWith(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
+                    ...displayedSkills.map((skill) {
+                      final isSelected = widget.selectedSkills.contains(skill);
+                      return SetupSelectableChip(
+                        label: skill,
+                        icon: isSelected ? Icons.check_rounded : null,
+                        selected: isSelected,
+                        compact: true,
+                        onTap: () => widget.onToggleSkill(skill),
+                      );
+                    }),
+                    if (trimmed.isNotEmpty && !exactMatchExists)
+                      SetupAddChip(
+                        label: "Add '$trimmed'",
+                        onTap: () {
+                          widget.onAddCustomSkill(trimmed);
+                          _searchController.clear();
+                          setState(() => _query = '');
+                        },
                       ),
-                    ),
-                    const Spacer(),
-                    Text(
-                      '${displayedSkills.length} options',
-                      style: AppTextStyles.caption.copyWith(
-                        fontSize: 11.5,
-                        color: AppColors.textMuted,
-                      ),
-                    ),
+                    SetupAddChip(label: 'Add Skill', onTap: _openAddSkillCard),
                   ],
                 ),
-                const SizedBox(height: 12),
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 200),
-                  child: Align(
-                    key: ValueKey('$_activeCategory|$lowerQuery'),
-                    alignment: Alignment.topLeft,
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        ...displayedSkills.map((skill) {
-                          final isSelected =
-                              widget.selectedSkills.contains(skill);
-                          return SetupSelectableChip(
-                            label: skill,
-                            icon: isSelected ? Icons.check_rounded : null,
-                            selected: isSelected,
-                            compact: true,
-                            onTap: () => widget.onToggleSkill(skill),
-                          );
-                        }),
-                        if (trimmed.isNotEmpty && !exactMatchExists)
-                          SetupAddChip(
-                            label: "Add '$trimmed'",
-                            onTap: () {
-                              widget.onAddCustomSkill(trimmed);
-                              _searchController.clear();
-                              setState(() => _query = '');
-                            },
-                          ),
-                        SetupAddChip(
-                          label: 'Add Skill',
-                          onTap: _openAddSkillCard,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ],

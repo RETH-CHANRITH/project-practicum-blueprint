@@ -78,6 +78,7 @@ class SeasonAtmospherePainter extends CustomPainter {
   final double elapsedSeconds;
   final double intensity;
   final bool isDark;
+  final bool hasCulturalTheme;
 
   static final List<_RainDrop> _rainDrops = _buildRainDrops();
   static final List<_DryMote> _dryMotes = _buildDryMotes();
@@ -88,6 +89,7 @@ class SeasonAtmospherePainter extends CustomPainter {
     required this.elapsedSeconds,
     required this.intensity,
     required this.isDark,
+    this.hasCulturalTheme = false,
   });
 
   static List<_RainDrop> _buildRainDrops() {
@@ -583,10 +585,15 @@ class SeasonAtmospherePainter extends CustomPainter {
     //    - Dark Mode: barely-there frosty veil at the top so deep dark cards pop
     //    - Light Mode: airy cool winter-sky gradient wash so bright pure-white
     //      falling snow & card snow caps pop crisply with natural daylight contrast
-    if (isDark) {
-      final frostRect = Rect.fromLTWH(0, 0, size.width, size.height * 0.14);
-      final frostColor =
-          const Color(0xFFFFFFFF).withValues(alpha: 0.03 * intensity);
+    if (isDark || hasCulturalTheme) {
+      // Dark Mode OR when layered over a Cambodian Cultural Theme:
+      // keep only a whisper-soft frosty shimmer at the top so the underlying
+      // cultural wallpaper stays 100% visible while snowflakes drift over it.
+      final frostRect = Rect.fromLTWH(0, 0, size.width, size.height * 0.18);
+      final frostColor = (isDark
+              ? const Color(0xFFFFFFFF)
+              : const Color(0xFFCEE1F5))
+          .withValues(alpha: (isDark ? 0.03 : 0.24) * intensity);
       canvas.drawRect(
         frostRect,
         Paint()

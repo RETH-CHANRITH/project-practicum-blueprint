@@ -81,7 +81,7 @@ class JobMetaCard extends StatelessWidget {
                 highlightBorder: hasSalary,
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 9),
             Expanded(
               child: _BentoMetaTile(
                 label: l10n.jobType,
@@ -93,7 +93,7 @@ class JobMetaCard extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 9),
         Row(
           children: [
             Expanded(
@@ -105,7 +105,7 @@ class JobMetaCard extends StatelessWidget {
                 accentBg: const Color(0xFFF3F0FF),
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 9),
             Expanded(
               child: _BentoMetaTile(
                 label: workArrangement != null ? l10n.workMode : l10n.source,
@@ -123,7 +123,7 @@ class JobMetaCard extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 9),
         Row(
           children: [
             Expanded(
@@ -135,7 +135,7 @@ class JobMetaCard extends StatelessWidget {
                 accentBg: const Color(0xFFFFFBEB),
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 9),
             Expanded(
               child: _BentoMetaTile(
                 label: dateLabel,
@@ -173,7 +173,7 @@ class _BentoMetaTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 15),
+      padding: const EdgeInsets.fromLTRB(12, 11, 12, 12),
       decoration: BoxDecoration(
         color: p.surface,
         borderRadius: BorderRadius.circular(18),
@@ -197,24 +197,24 @@ class _BentoMetaTile extends StatelessWidget {
           Row(
             children: [
               Container(
-                width: 34,
-                height: 34,
+                width: 30,
+                height: 30,
                 decoration: BoxDecoration(
                   color: p.isDark
                       ? accentColor.withValues(alpha: 0.18)
                       : accentBg,
-                  borderRadius: BorderRadius.circular(11),
+                  borderRadius: BorderRadius.circular(9),
                 ),
-                child: Icon(icon, size: 17, color: accentColor),
+                child: Icon(icon, size: 15.5, color: accentColor),
               ),
-              const SizedBox(width: 9),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.caption.copyWith(
-                    fontSize: 10.5,
+                    fontSize: 10.2,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 0.6,
                     color: p.textSecondary,
@@ -223,7 +223,7 @@ class _BentoMetaTile extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 11),
+          const SizedBox(height: 8),
           Text(
             value,
             maxLines: 1,

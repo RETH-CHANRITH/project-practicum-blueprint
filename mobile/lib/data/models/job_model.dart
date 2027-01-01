@@ -102,7 +102,8 @@ class JobModel {
       sourceUrl: json['source_url'] as String? ?? '',
       postedAt: json['posted_at']?.toString(),
       deadline: json['deadline']?.toString(),
-      skills: (json['skills'] as List<dynamic>?)
+      skills:
+          (json['skills'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
           [],
@@ -112,25 +113,40 @@ class JobModel {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'company': company,
-        'location': location,
-        'experience_level': experienceLevel,
-        'job_type': jobType,
-        'salary_min': salaryMin,
-        'salary_max': salaryMax,
-        'salary_currency': salaryCurrency,
-        'salary_period': salaryPeriod,
-        'is_negotiable': isNegotiable,
-        'work_arrangement': workArrangement,
-        'job_category': jobCategory,
-        'application_url': applicationUrl,
-        'source': source,
-        'source_url': sourceUrl,
-        'skills': skills,
-        'description': description,
-      };
+    'id': id,
+    'source_id': sourceId,
+    'company_id': companyId,
+    'title': title,
+    'company': company,
+    'location': location,
+    'normalized_location': normalizedLocation,
+    'experience_level': experienceLevel,
+    'job_type': jobType,
+    'openings': openings,
+    'salary_min': salaryMin,
+    'salary_max': salaryMax,
+    'salary_currency': salaryCurrency,
+    'salary_period': salaryPeriod,
+    'is_negotiable': isNegotiable,
+    'work_arrangement': workArrangement,
+    'job_category': jobCategory,
+    'job_subcategory': jobSubcategory,
+    'job_level': jobLevel,
+    'status': status,
+    'application_url': applicationUrl,
+    'company_url': companyUrl,
+    'company_logo_url': companyLogoUrl,
+    'apply_email': applyEmail,
+    'apply_phone': applyPhone,
+    'apply_telegram': applyTelegram,
+    'source': source,
+    'source_url': sourceUrl,
+    'posted_at': postedAt,
+    'deadline': deadline,
+    'skills': skills,
+    'description': description,
+    'created_at': createdAt,
+  };
 
   /// User-friendly formatted salary text.
   String get formattedSalary {

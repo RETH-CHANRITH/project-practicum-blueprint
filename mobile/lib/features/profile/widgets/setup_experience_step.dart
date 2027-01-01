@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
-import 'setup_step_title.dart';
-import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/app_text_styles.dart';
+
 import '../models/profile_setup_options.dart';
 import 'setup_add_custom_sheet.dart';
+import 'setup_section_card.dart';
 import 'setup_selectable_chip.dart';
+import 'setup_step_title.dart';
 
-/// Step 2 of 4: Sleek experience level row tiles (`+ Add`) and education chips.
+/// Step 2 of 4: Executive grouped experience level card and education card.
 class SetupExperienceStep extends StatelessWidget {
   final String selectedExperience;
   final String? selectedEducation;
@@ -73,9 +73,10 @@ class SetupExperienceStep extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final expLabel = ProfileSetupOptions.labelForExperience(selectedExperience);
+    final eduLabel = selectedEducation ?? "Bachelor's Degree";
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(22, 12, 22, 100),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 114),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -84,126 +85,82 @@ class SetupExperienceStep extends StatelessWidget {
             eyebrow: 'Background',
             title: 'Your experience',
             accent: '& education',
-            subtitle: 'Helps match seniority levels accurately across listings.',
+            subtitle:
+                'Helps match seniority levels accurately across listings.',
           ),
-          const SizedBox(height: 22),
-          Row(
-            children: [
-              Text(
-                'Experience Level',
-                style: AppTextStyles.bodyMedium.copyWith(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 14.5,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Selected: $expLabel',
-                  textAlign: TextAlign.end,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.caption.copyWith(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Column(
-            children: [
-              ...ProfileSetupOptions.experienceLevels.map((option) {
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: SetupOptionTile(
-                    label: option.label,
-                    subtitle: option.subtitle,
-                    icon: _iconForExperience(option.value),
-                    selected: selectedExperience == option.value,
-                    onTap: () => onExperienceChanged(option.value),
-                  ),
-                );
-              }),
-              ...customExperiences.map((custom) {
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: SetupOptionTile(
-                    label: custom,
-                    subtitle: 'Custom experience',
-                    icon: Icons.work_outline_rounded,
-                    selected: selectedExperience.toLowerCase() ==
-                        custom.toLowerCase(),
-                    onTap: () => onExperienceChanged(custom),
-                  ),
-                );
-              }),
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Align(
-                  alignment: Alignment.centerLeft,
+          const SizedBox(height: 18),
+          SetupSectionCard(
+            title: 'Experience Level',
+            badgeText: 'Selected: $expLabel',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ...ProfileSetupOptions.experienceLevels.map((option) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 9),
+                    child: SetupOptionTile(
+                      label: option.label,
+                      subtitle: option.subtitle,
+                      icon: _iconForExperience(option.value),
+                      selected: selectedExperience == option.value,
+                      onTap: () => onExperienceChanged(option.value),
+                    ),
+                  );
+                }),
+                ...customExperiences.map((custom) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 9),
+                    child: SetupOptionTile(
+                      label: custom,
+                      subtitle: 'Custom experience',
+                      icon: Icons.work_outline_rounded,
+                      selected:
+                          selectedExperience.toLowerCase() ==
+                          custom.toLowerCase(),
+                      onTap: () => onExperienceChanged(custom),
+                    ),
+                  );
+                }),
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
                   child: SetupAddChip(
                     label: 'Add',
                     onTap: () => _openAddExperience(context),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-          const SizedBox(height: 18),
-          Row(
-            children: [
-              Text(
-                'Education Level',
-                style: AppTextStyles.bodyMedium.copyWith(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 14.5,
+          const SizedBox(height: 14),
+          SetupSectionCard(
+            title: 'Education Level',
+            badgeText: 'Selected: $eduLabel',
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ...ProfileSetupOptions.educationLevels.map((edu) {
+                  return SetupSelectableChip(
+                    label: edu,
+                    selected: selectedEducation == edu,
+                    compact: true,
+                    onTap: () => onEducationChanged(edu),
+                  );
+                }),
+                ...customEducations.map((edu) {
+                  return SetupSelectableChip(
+                    label: edu,
+                    selected: selectedEducation == edu,
+                    compact: true,
+                    onTap: () => onEducationChanged(edu),
+                  );
+                }),
+                SetupAddChip(
+                  label: 'Add',
+                  onTap: () => _openAddEducation(context),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Selected: ${selectedEducation ?? "Bachelor's Degree"}',
-                  textAlign: TextAlign.end,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.caption.copyWith(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              ...ProfileSetupOptions.educationLevels.map((edu) {
-                return SetupSelectableChip(
-                  label: edu,
-                  selected: selectedEducation == edu,
-                  compact: true,
-                  onTap: () => onEducationChanged(edu),
-                );
-              }),
-              ...customEducations.map((edu) {
-                return SetupSelectableChip(
-                  label: edu,
-                  selected: selectedEducation == edu,
-                  compact: true,
-                  onTap: () => onEducationChanged(edu),
-                );
-              }),
-              SetupAddChip(
-                label: 'Add',
-                onTap: () => _openAddEducation(context),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),

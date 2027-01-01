@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 /// Animated floating Profile header icon matching the smooth floating physics,
@@ -9,11 +10,7 @@ class ProfileHeaderIcon extends StatefulWidget {
   final String? gender; // 'male' | 'female' | null
   final double size;
 
-  const ProfileHeaderIcon({
-    super.key,
-    this.gender,
-    this.size = 24,
-  });
+  const ProfileHeaderIcon({super.key, this.gender, this.size = 24});
 
   @override
   State<ProfileHeaderIcon> createState() => _ProfileHeaderIconState();
@@ -126,10 +123,7 @@ class _ProfileGenderGlyphPainter extends CustomPainter {
   final String? gender;
   final double wave;
 
-  _ProfileGenderGlyphPainter({
-    required this.gender,
-    required this.wave,
-  });
+  _ProfileGenderGlyphPainter({required this.gender, required this.wave});
 
   @override
   void paint(Canvas canvas, Size size) {

@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
-import 'setup_step_title.dart';
 import 'package:flutter/services.dart';
-import '../../../core/theme/app_colors.dart';
+
 import '../../../core/theme/app_text_styles.dart';
 import '../models/profile_setup_options.dart';
 import 'setup_add_custom_sheet.dart';
+import 'setup_section_card.dart';
 import 'setup_selectable_chip.dart';
+import 'setup_step_title.dart';
 
-/// Step 3 of 4: Preferred location pills (`+ Add`) and symmetrical 3x2 salary grid.
+/// Step 3 of 4: Preferred location card (`+ Add`) and symmetrical 3x2 salary grid card.
 class SetupPreferencesStep extends StatelessWidget {
   final String selectedLocation;
   final double? selectedSalary;
@@ -68,7 +69,7 @@ class SetupPreferencesStep extends StatelessWidget {
         : ProfileSetupOptions.labelForSalary(selectedSalary);
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(22, 12, 22, 100),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 114),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -79,113 +80,71 @@ class SetupPreferencesStep extends StatelessWidget {
             accent: 'expectations',
             subtitle: 'Prioritize jobs in your city and salary bracket.',
           ),
-          const SizedBox(height: 24),
-          Row(
-            children: [
-              Text(
-                'Preferred Location',
-                style: AppTextStyles.bodyMedium.copyWith(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 14.5,
+          const SizedBox(height: 18),
+          SetupSectionCard(
+            title: 'Preferred Location',
+            badgeText: 'Selected: $selectedLocation',
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ...ProfileSetupOptions.locations.map((loc) {
+                  return SetupSelectableChip(
+                    label: loc,
+                    icon: loc == 'Remote'
+                        ? Icons.wifi_rounded
+                        : Icons.location_on_outlined,
+                    selected: selectedLocation == loc,
+                    compact: true,
+                    onTap: () => onLocationChanged(loc),
+                  );
+                }),
+                ...customLocations.map((loc) {
+                  return SetupSelectableChip(
+                    label: loc,
+                    icon: Icons.location_on_outlined,
+                    selected: selectedLocation == loc,
+                    compact: true,
+                    onTap: () => onLocationChanged(loc),
+                  );
+                }),
+                SetupAddChip(
+                  label: 'Add',
+                  onTap: () => _openAddLocation(context),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Selected: $selectedLocation',
-                  textAlign: TextAlign.end,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.caption.copyWith(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              ...ProfileSetupOptions.locations.map((loc) {
-                return SetupSelectableChip(
-                  label: loc,
-                  icon: loc == 'Remote'
-                      ? Icons.wifi_rounded
-                      : Icons.location_on_outlined,
-                  selected: selectedLocation == loc,
-                  compact: true,
-                  onTap: () => onLocationChanged(loc),
-                );
-              }),
-              ...customLocations.map((loc) {
-                return SetupSelectableChip(
-                  label: loc,
-                  icon: Icons.location_on_outlined,
-                  selected: selectedLocation == loc,
-                  compact: true,
-                  onTap: () => onLocationChanged(loc),
-                );
-              }),
-              SetupAddChip(
-                label: 'Add',
-                onTap: () => _openAddLocation(context),
+          const SizedBox(height: 14),
+          SetupSectionCard(
+            title: 'Expected Monthly Salary',
+            badgeText: 'Selected: $salaryLabel',
+            child: GridView(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                mainAxisSpacing: 9,
+                crossAxisSpacing: 9,
+                mainAxisExtent: 62,
               ),
-            ],
-          ),
-          const SizedBox(height: 26),
-          Row(
-            children: [
-              Text(
-                'Expected Monthly Salary',
-                style: AppTextStyles.bodyMedium.copyWith(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 14.5,
+              children: [
+                ...ProfileSetupOptions.salaryRanges.map((opt) {
+                  return SetupSelectableChip(
+                    label: opt.label,
+                    subtitle: opt.subtitle,
+                    selected: !hasCustomSelected && selectedSalary == opt.value,
+                    expand: true,
+                    onTap: () => onSalaryChanged(opt.value),
+                  );
+                }),
+                _CustomSalaryGridTile(
+                  customRange: customSalaryRange,
+                  selected: hasCustomSelected,
+                  onTap: () => _openAddSalary(context),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Selected: $salaryLabel',
-                  textAlign: TextAlign.end,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.caption.copyWith(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          GridView.count(
-            crossAxisCount: 3,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: 1.85,
-            children: [
-              ...ProfileSetupOptions.salaryRanges.map((opt) {
-                return SetupSelectableChip(
-                  label: opt.label,
-                  subtitle: opt.subtitle,
-                  selected: !hasCustomSelected && selectedSalary == opt.value,
-                  expand: true,
-                  onTap: () => onSalaryChanged(opt.value),
-                );
-              }),
-              _CustomSalaryGridTile(
-                customRange: customSalaryRange,
-                selected: hasCustomSelected,
-                onTap: () => _openAddSalary(context),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -213,6 +172,18 @@ class _CustomSalaryGridTileState extends State<_CustomSalaryGridTile> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final accent = theme.colorScheme.primary;
+    final accentInk = isDark
+        ? (Color.lerp(accent, Colors.white, 0.38) ?? accent)
+        : accent;
+    final accentDeep =
+        Color.lerp(accent, const Color(0xFF0A2463), 0.22) ?? accent;
+    final textSecondary = isDark
+        ? const Color(0xFF94A3B8)
+        : const Color(0xFF64748B);
+
     final hasCustomValue = widget.customRange != null;
     final isSelected = widget.selected && hasCustomValue;
     final label = hasCustomValue
@@ -235,36 +206,33 @@ class _CustomSalaryGridTileState extends State<_CustomSalaryGridTile> {
           widget.onTap();
         },
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
+          duration: const Duration(milliseconds: 200),
           curve: Curves.easeOutCubic,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(13),
             gradient: isSelected
-                ? const LinearGradient(
+                ? LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [
-                      Color(0xFF0066E6),
-                      AppColors.primary,
-                    ],
+                    colors: [accent, accentDeep],
                   )
                 : null,
             color: isSelected
                 ? null
-                : AppColors.primaryLight.withValues(alpha: 0.65),
+                : accent.withValues(alpha: isDark ? 0.16 : 0.08),
             border: Border.all(
               color: isSelected
                   ? Colors.transparent
-                  : AppColors.primary.withValues(alpha: 0.35),
-              width: 1.15,
+                  : accentInk.withValues(alpha: isDark ? 0.42 : 0.28),
+              width: 1.1,
             ),
             boxShadow: isSelected
                 ? [
                     BoxShadow(
-                      color: AppColors.primary.withValues(alpha: 0.24),
-                      blurRadius: 12,
-                      offset: const Offset(0, 5),
+                      color: accent.withValues(alpha: 0.24),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
                     ),
                   ]
                 : null,
@@ -277,11 +245,7 @@ class _CustomSalaryGridTileState extends State<_CustomSalaryGridTile> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (!hasCustomValue) ...[
-                    const Icon(
-                      Icons.add_rounded,
-                      size: 15,
-                      color: AppColors.primary,
-                    ),
+                    Icon(Icons.add_rounded, size: 14.5, color: accentInk),
                     const SizedBox(width: 2),
                   ],
                   Flexible(
@@ -292,7 +256,7 @@ class _CustomSalaryGridTileState extends State<_CustomSalaryGridTile> {
                       style: AppTextStyles.bodyMedium.copyWith(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
-                        color: isSelected ? Colors.white : AppColors.primary,
+                        color: isSelected ? Colors.white : accentInk,
                       ),
                     ),
                   ),
@@ -304,10 +268,10 @@ class _CustomSalaryGridTileState extends State<_CustomSalaryGridTile> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppTextStyles.caption.copyWith(
-                  fontSize: 11,
+                  fontSize: 10.8,
                   color: isSelected
                       ? Colors.white.withValues(alpha: 0.85)
-                      : AppColors.textSecondary,
+                      : textSecondary,
                 ),
               ),
             ],

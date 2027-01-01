@@ -547,11 +547,22 @@ class AppliedJobContext(BaseModel):
     applied_at: Optional[str] = Field(None, max_length=64)
 
 
+class PastChatSessionContext(BaseModel):
+    title: str = Field(..., min_length=1, max_length=160)
+    updated_at: Optional[str] = Field(None, max_length=64)
+    summary: str = Field(..., min_length=1, max_length=800)
+
+
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=2000, description="Candidate question in Khmer or English")
     job_id: Optional[int] = Field(None, description="Optional job ID for job-specific advice")
     model: Optional[str] = Field(None, max_length=80, description="Optional preferred AI model tier: gemini | qwen3 | local-fallback")
     history: List[ChatMessageTurn] = Field(default_factory=list, max_length=12)
+    past_sessions: List[PastChatSessionContext] = Field(
+        default_factory=list,
+        max_length=8,
+        description="Optional recent saved Chat History summaries for cross-session continuity (strictly per user)",
+    )
     applied_jobs: List[AppliedJobContext] = Field(
         default_factory=list,
         max_length=15,

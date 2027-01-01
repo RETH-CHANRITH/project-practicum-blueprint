@@ -579,11 +579,18 @@ Request body:
   "history": [
     {"role": "user", "content": "Hi"},
     {"role": "assistant", "content": "Hello! Ask me about your matched jobs or skills."}
+  ],
+  "past_sessions": [
+    {
+      "title": "Flutter internship advice",
+      "updated_at": "2027-01-01T10:30:00",
+      "summary": "User: I want a Flutter internship in Phnom Penh. | AI: Focus on Dart, REST API, and Git."
+    }
   ]
 }
 ```
 
-Optional `model` selects the preferred AI tier (`"gemini"`, `"qwen3"`, or `"local-fallback"`); when omitted, the backend auto-selects the best configured tier and degrades smoothly to `"local-fallback"`.
+Optional `model` selects the preferred AI tier (`"gemini"`, `"qwen3"`, or `"local-fallback"`); when omitted, the backend auto-selects the best configured tier and degrades smoothly to `"local-fallback"`. Optional `past_sessions` (up to 8 recent saved sessions, strictly per-user) allows the AI Career Agent to read and recall earlier conversations from Chat History across new chats.
 
 Response body (200 OK):
 
@@ -1010,6 +1017,15 @@ Admin-only endpoint to reset multiple `RawScrapedJob` rows (selected by explicit
 
 ---
 
+### EP-46 — GET /api/v1/themes
+
+Returns the catalog of built-in and on-demand downloadable Cambodian cultural & lifestyle Theme Packs (with wallpaper URLs served under `/static/themes/*`, color tokens, dark-mode preference, and asset size in KB) for the mobile Appearance Studio.
+
+- **Auth:** Public (no token required so previews render seamlessly)
+- **Response `200 OK`:** `{ "themes": [ { "id": "khmer_heritage", "name": "Khmer Heritage", "name_kh": "មរតកខ្មែរ", "category": "cultural", "built_in": false, "is_dark_theme": false, "accent_hex": "#B45309", "accent_deep_hex": "#78350F", "accent_light_hex": "#D97706", "surface_tint_hex": "#FDF8F0", "gradient_hexes": ["#3E2723", "#B45309", "#F5E6C8"], "wallpaper_url": "/static/themes/khmer_heritage.jpg", "size_kb": 180 } ] }`
+
+---
+
 ## 4. Test Collection
 
 The API test collection is exported as a standard Postman/Bruno collection located at:
@@ -1053,6 +1069,7 @@ The API test collection is exported as a standard Postman/Bruno collection locat
 | EP-37 | EP-37 Delete Normalized Skill | status 200 for admin with `deleted: true`; status 404 on missing skill; status 403 for candidate |
 | EP-38 | EP-38 Edit Job Listing | status 200 for admin updating title/company/salary; status 404 on missing job; status 403 for candidate |
 | EP-39 | EP-39 Update User Role | status 200 for admin toggling `user`/`admin`; status 400 on self-demotion; status 403 for candidate |
+| EP-46 | EP-46 List Downloadable Themes | status 200; `themes` array length >= 7; each downloadable pack has valid `/static/themes/` wallpaper URL |
 | EP-40 | EP-40 Delete User Account | status 200 for admin with `deleted: true`; status 400 on self-delete; status 403 for candidate |
 | EP-41 | EP-41 Retry Failed Raw Job | status 200 for admin re-running Stage 2–4 ETL; status 404 on missing raw row; status 403 for candidate |
 | EP-42 | EP-42 Remove Custom Schedule Source | status 200 for admin removing custom URL/channel; status 404 on unknown custom key; status 403 for candidate |

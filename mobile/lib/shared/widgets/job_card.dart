@@ -56,22 +56,22 @@ class JobCard extends StatelessWidget {
         .toList();
 
     const double notchWidth = 148.0;
-    const double notchHeight = 28.0;
+    const double notchHeight = 30.0;
     const double notchRightMargin = 32.0; // Matches cardRadius (22) + outerFillet (10)
     const double buttonWidth = 136.0;
-    const double buttonHeight = 40.0;
+    const double buttonHeight = 38.0;
     const double buttonRight = notchRightMargin + (notchWidth - buttonWidth) / 2; // 38.0 -> exact 6px gap on both sides
 
     return PressScale(
       onTap: onTap,
       pressedScale: 0.985,
       child: Padding(
-        padding: const EdgeInsets.only(bottom: 16),
+        padding: const EdgeInsets.only(bottom: 6),
         child: Stack(
           clipBehavior: Clip.none,
           children: [
             Padding(
-              padding: const EdgeInsets.only(bottom: 18),
+              padding: const EdgeInsets.only(bottom: 13),
               child: SnowCapOverlay(
                 borderRadius: 22,
                 thickness: 4.8,
@@ -85,7 +85,7 @@ class JobCard extends StatelessWidget {
                 notchHeight: notchHeight,
                 notchRightMargin: notchRightMargin,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -142,7 +142,7 @@ class JobCard extends StatelessWidget {
                             ),
                         ],
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
                       Row(
                         children: [
                           Expanded(
@@ -192,7 +192,7 @@ class JobCard extends StatelessWidget {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
@@ -242,7 +242,7 @@ class JobCard extends StatelessWidget {
                           ],
                         ),
                       ],
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 12),
                       Padding(
                         padding: const EdgeInsets.only(right: 162),
                         child: Row(

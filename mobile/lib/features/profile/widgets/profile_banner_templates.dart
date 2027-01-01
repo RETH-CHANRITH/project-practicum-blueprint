@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 /// Curated Profile Hero background template definition.
@@ -39,120 +40,73 @@ class ProfileBannerTemplates {
       labelEn: 'Angkor Sunrise',
       labelKm: 'អង្គរថ្ងៃរះ',
       assetPath: 'assets/images/banner_angkor_sunrise.jpg',
-      fixedColors: [
-        Color(0xFF423C6E),
-        Color(0xFF9C4D65),
-        Color(0xFFE07A5F),
-      ],
+      fixedColors: [Color(0xFF423C6E), Color(0xFF9C4D65), Color(0xFFE07A5F)],
     ),
     ProfileBannerTemplate(
       key: 'angkor_twilight',
       labelEn: 'Angkor Twilight',
       labelKm: 'អង្គរព្រលប់',
       assetPath: 'assets/images/banner_angkor_twilight.jpg',
-      fixedColors: [
-        Color(0xFF101D3D),
-        Color(0xFF23345C),
-        Color(0xFF475569),
-      ],
+      fixedColors: [Color(0xFF101D3D), Color(0xFF23345C), Color(0xFF475569)],
     ),
     ProfileBannerTemplate(
       key: 'ai_neural',
       labelEn: 'AI Match',
       labelKm: 'AI ផ្គូផ្គង',
-      fixedColors: [
-        Color(0xFF0B1340),
-        Color(0xFF1D4ED8),
-        Color(0xFF6D28D9),
-      ],
+      fixedColors: [Color(0xFF0B1340), Color(0xFF1D4ED8), Color(0xFF6D28D9)],
     ),
     ProfileBannerTemplate(
       key: 'career_tech',
       labelEn: 'Career Tech',
       labelKm: 'បច្ចេកវិទ្យា',
-      fixedColors: [
-        Color(0xFF0A192F),
-        Color(0xFF0D47A1),
-        Color(0xFF0284C7),
-      ],
+      fixedColors: [Color(0xFF0A192F), Color(0xFF0D47A1), Color(0xFF0284C7)],
     ),
     ProfileBannerTemplate(
       key: 'cambodia_skyline',
       labelEn: 'Phnom Penh',
       labelKm: 'ភ្នំពេញ',
-      fixedColors: [
-        Color(0xFF0F172A),
-        Color(0xFF1E3A8A),
-        Color(0xFFD97706),
-      ],
+      fixedColors: [Color(0xFF0F172A), Color(0xFF1E3A8A), Color(0xFFD97706)],
     ),
     ProfileBannerTemplate(
       key: 'executive_gold',
       labelEn: 'Executive',
       labelKm: 'ប្រណីត',
-      fixedColors: [
-        Color(0xFF111827),
-        Color(0xFF1F2937),
-        Color(0xFF78350F),
-      ],
+      fixedColors: [Color(0xFF111827), Color(0xFF1F2937), Color(0xFF78350F)],
     ),
     ProfileBannerTemplate(
       key: 'midnight_stars',
       labelEn: 'Midnight',
       labelKm: 'រាត្រីផ្កាយ',
-      fixedColors: [
-        Color(0xFF07112B),
-        Color(0xFF12285C),
-        Color(0xFF1D4ED8),
-      ],
+      fixedColors: [Color(0xFF07112B), Color(0xFF12285C), Color(0xFF1D4ED8)],
     ),
     ProfileBannerTemplate(
       key: 'ocean_waves',
       labelEn: 'Ocean Wave',
       labelKm: 'រលកសមុទ្រ',
-      fixedColors: [
-        Color(0xFF042F4B),
-        Color(0xFF0369A1),
-        Color(0xFF0D9488),
-      ],
+      fixedColors: [Color(0xFF042F4B), Color(0xFF0369A1), Color(0xFF0D9488)],
     ),
     ProfileBannerTemplate(
       key: 'sunset_glow',
       labelEn: 'Twilight',
       labelKm: 'ថ្ងៃលិច',
-      fixedColors: [
-        Color(0xFF1E1B4B),
-        Color(0xFF6D28D9),
-        Color(0xFFEA580C),
-      ],
+      fixedColors: [Color(0xFF1E1B4B), Color(0xFF6D28D9), Color(0xFFEA580C)],
     ),
     ProfileBannerTemplate(
       key: 'emerald_silk',
       labelEn: 'Emerald',
       labelKm: 'មរកត',
-      fixedColors: [
-        Color(0xFF064E3B),
-        Color(0xFF047857),
-        Color(0xFF10B981),
-      ],
+      fixedColors: [Color(0xFF064E3B), Color(0xFF047857), Color(0xFF10B981)],
     ),
     ProfileBannerTemplate(
       key: 'obsidian_grid',
       labelEn: 'Obsidian',
       labelKm: 'ខ្មៅប្រណីត',
-      fixedColors: [
-        Color(0xFF090E1A),
-        Color(0xFF141E33),
-        Color(0xFF1E293B),
-      ],
+      fixedColors: [Color(0xFF090E1A), Color(0xFF141E33), Color(0xFF1E293B)],
     ),
   ];
 
   static ProfileBannerTemplate byKey(String key) {
-    return all.firstWhere(
-      (t) => t.key == key,
-      orElse: () => all.first,
-    );
+    return all.firstWhere((t) => t.key == key, orElse: () => all.first);
   }
 }
 
@@ -316,7 +270,8 @@ class ProfileBannerPatternPainter extends CustomPainter {
       canvas.drawCircle(
         nodes[i],
         6.0,
-        Paint()..color = const Color(0xFF93C5FD).withValues(alpha: pulse * 0.25),
+        Paint()
+          ..color = const Color(0xFF93C5FD).withValues(alpha: pulse * 0.25),
       );
     }
   }
@@ -431,7 +386,8 @@ class ProfileBannerPatternPainter extends CustomPainter {
     ];
     for (var i = 0; i < stars.length; i++) {
       final (fx, fy, r) = stars[i];
-      final twinkle = 0.35 + 0.55 * ((math.sin(wave * math.pi * 2 + i) + 1) / 2);
+      final twinkle =
+          0.35 + 0.55 * ((math.sin(wave * math.pi * 2 + i) + 1) / 2);
       final paint = Paint()..color = Colors.white.withValues(alpha: twinkle);
       canvas.drawCircle(Offset(size.width * fx, size.height * fy), r, paint);
     }
@@ -446,8 +402,8 @@ class ProfileBannerPatternPainter extends CustomPainter {
       path.moveTo(0, size.height);
       path.lineTo(0, baseY);
       for (double x = 0; x <= size.width; x += 12) {
-        final y = baseY +
-            math.sin((x / size.width) * math.pi * 2.2 + phase) * amp;
+        final y =
+            baseY + math.sin((x / size.width) * math.pi * 2.2 + phase) * amp;
         path.lineTo(x, y);
       }
       path.lineTo(size.width, size.height);

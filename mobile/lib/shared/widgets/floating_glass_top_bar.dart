@@ -5,6 +5,7 @@ import '../../core/theme/app_theme_colors.dart';
 import '../../features/profile/providers/preferences_provider.dart';
 import '../models/season_atmosphere_mode.dart';
 import 'press_scale.dart';
+import 'season_atmosphere_overlay.dart';
 import 'snow_cap_overlay.dart';
 
 /// Clean solid floating top navigation bar (no glass blur) driven directly by
@@ -51,14 +52,24 @@ class FloatingGlassTopBar extends StatelessWidget {
   }
 
   Color _resolveVeilBaseColor(BuildContext context, AppThemePalette p) {
-    if (!p.isDark) {
-      try {
-        final mode = context.watch<PreferencesProvider>().effectiveSeasonMode;
-        if (mode == SeasonAtmosphereMode.snow) {
-          return const Color(0xFFCEE1F5);
+    try {
+      final prefs = context.watch<PreferencesProvider>();
+      if (prefs.hasActiveCulturalTheme) {
+        if (p.isDark) {
+          return Color.lerp(
+            p.background,
+            prefs.activeThemePack.accentDeepColor,
+            0.18,
+          )!;
         }
-      } catch (_) {}
-    }
+        return prefs.activeThemePack.isDarkTheme
+            ? const Color(0xFFF6F3EC)
+            : prefs.activeThemePack.surfaceTintColor;
+      }
+      if (!p.isDark && prefs.effectiveSeasonMode == SeasonAtmosphereMode.snow) {
+        return const Color(0xFFCEE1F5);
+      }
+    } catch (_) {}
     return p.background;
   }
 
@@ -219,6 +230,29 @@ class FloatingGlassTopBar extends StatelessWidget {
                                           fontWeight: FontWeight.w800,
                                           letterSpacing: -0.35,
                                           color: p.textPrimary,
+                                          shadows: SeasonAtmosphereOverlay
+                                                      .hasCulturalTheme(
+                                                          context) &&
+                                                  progress < 0.45
+                                              ? [
+                                                  Shadow(
+                                                    color: p.isDark
+                                                        ? Colors.black
+                                                            .withValues(
+                                                              alpha: 0.55 *
+                                                                  (1.0 -
+                                                                      progress),
+                                                            )
+                                                        : Colors.white
+                                                            .withValues(
+                                                              alpha: 0.85 *
+                                                                  (1.0 -
+                                                                      progress),
+                                                            ),
+                                                    blurRadius: 8,
+                                                  ),
+                                                ]
+                                              : null,
                                         ),
                                       ),
                                     ),

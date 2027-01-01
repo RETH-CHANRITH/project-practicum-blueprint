@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../shared/widgets/press_scale.dart';
@@ -40,19 +41,21 @@ class _ProfileThemeSheetState extends State<ProfileThemeSheet> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final sheetBg = isDark ? const Color(0xFF0E1626) : const Color(0xFFF3F5F9);
     final cardBg = isDark ? const Color(0xFF172236) : Colors.white;
-    final primaryText =
-        isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
-    final secondaryText =
-        isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    final primaryText = isDark
+        ? const Color(0xFFF1F5F9)
+        : const Color(0xFF0F172A);
+    final secondaryText = isDark
+        ? const Color(0xFF94A3B8)
+        : const Color(0xFF64748B);
     final accent = prefs.accentColor;
     final bottomInset = MediaQuery.of(context).padding.bottom;
 
     final applyLabel = switch (_draftMode) {
       ThemeMode.dark => context.l10n.applyDarkMode,
       ThemeMode.system => context.l10n.t(
-          'Use Auto (Cambodia Time)',
-          'ប្រើស្វ័យប្រវត្តិ (ម៉ោងកម្ពុជា)',
-        ),
+        'Use Auto (Cambodia Time)',
+        'ប្រើស្វ័យប្រវត្តិ (ម៉ោងកម្ពុជា)',
+      ),
       ThemeMode.light => context.l10n.applyLightMode,
     };
 
@@ -177,30 +180,69 @@ class _ProfileThemeSheetState extends State<ProfileThemeSheet> {
             ],
           ),
 
-          // Subtle dynamic helper caption when Auto (Cambodia time) is selected
-          AnimatedSize(
+          // Subtle dynamic live status pill explaining the selected mode
+          const SizedBox(height: 12),
+          AnimatedSwitcher(
             duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            child: _draftMode == ThemeMode.system
-                ? Padding(
-                    padding: const EdgeInsets.only(top: 12),
+            switchInCurve: Curves.easeOutCubic,
+            child: Container(
+              key: ValueKey('${_draftMode.name}_${context.l10n.isKhmer}'),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: isDark ? 0.14 : 0.08),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    switch (_draftMode) {
+                      ThemeMode.dark => Icons.dark_mode_rounded,
+                      ThemeMode.system => Icons.schedule_rounded,
+                      ThemeMode.light => Icons.light_mode_rounded,
+                    },
+                    size: 13.5,
+                    color: accent,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
                     child: Text(
-                      context.l10n.t(
-                        'Follows Cambodia time (Light 6 AM – 6 PM, Dark 6 PM – 6 AM)',
-                        'ប្តូរតាមម៉ោងកម្ពុជា (ភ្លឺ 6AM–6PM, ងងឹត 6PM–6AM)',
-                      ),
-                      textAlign: TextAlign.center,
+                      switch (_draftMode) {
+                        ThemeMode.dark => context.l10n.t(
+                          'Deep obsidian dark mode for night comfort',
+                          'ផ្ទៃងងឹតជួយការពារភ្នែកពេលយប់',
+                        ),
+                        ThemeMode.system =>
+                          PreferencesProvider.isCambodiaNight()
+                              ? context.l10n.t(
+                                  'Cambodia ICT • Currently Dark (6 PM – 6 AM)',
+                                  'ម៉ោងកម្ពុជា • ផ្ទៃងងឹត (6ល្ងាច – 6ព្រឹក)',
+                                )
+                              : context.l10n.t(
+                                  'Cambodia ICT • Currently Light (6 AM – 6 PM)',
+                                  'ម៉ោងកម្ពុជា • ផ្ទៃភ្លឺ (6ព្រឹក – 6ល្ងាច)',
+                                ),
+                        ThemeMode.light => context.l10n.t(
+                          'Crisp bright daylight appearance',
+                          'ផ្ទៃភ្លឺច្បាស់ល្អសម្រាប់ពេលថ្ងៃ',
+                        ),
+                      },
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: AppTextStyles.caption.copyWith(
-                        fontSize: 12,
-                        color: secondaryText,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: accent,
                       ),
                     ),
-                  )
-                : const SizedBox.shrink(),
+                  ),
+                ],
+              ),
+            ),
           ),
           const SizedBox(height: 16),
 
-          // Apply CTA — closes sheet then sweeps new theme smoothly across screen
+          // Apply CTA — closes card cleanly, then sweeps new theme smoothly across screen
           PressScale(
             onTap: () {
               HapticFeedback.lightImpact();
@@ -209,15 +251,13 @@ class _ProfileThemeSheetState extends State<ProfileThemeSheet> {
               final changed = targetMode != prefs.themeMode;
               Navigator.pop(context);
               if (!changed) return;
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (reveal != null) {
-                  reveal.animateThemeChange(
-                    () => prefs.setThemeMode(targetMode),
-                  );
-                } else {
-                  prefs.setThemeMode(targetMode);
-                }
-              });
+              if (reveal != null) {
+                reveal.animateAfterModalDismiss(
+                  () => prefs.setThemeMode(targetMode),
+                );
+              } else {
+                prefs.setThemeMode(targetMode);
+              }
             },
             pressedScale: 0.98,
             child: Container(
@@ -445,89 +485,94 @@ class _ThemeMockupOption extends StatelessWidget {
     return PressScale(
       onTap: onTap,
       pressedScale: 0.95,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 240),
-        curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.fromLTRB(9, 9, 9, 11),
-        decoration: BoxDecoration(
-          color: cardBg,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: selected
-                ? accent
-                : (sheetIsDark
-                    ? Colors.white.withValues(alpha: 0.08)
-                    : Colors.black.withValues(alpha: 0.06)),
-            width: selected ? 2 : 1,
+      child: AnimatedScale(
+        scale: selected ? 1.03 : 0.985,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutBack,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.fromLTRB(9, 9, 9, 11),
+          decoration: BoxDecoration(
+            color: cardBg,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: selected
+                  ? accent
+                  : (sheetIsDark
+                        ? Colors.white.withValues(alpha: 0.08)
+                        : Colors.black.withValues(alpha: 0.06)),
+              width: selected ? 2 : 1,
+            ),
+            boxShadow: selected
+                ? [
+                    BoxShadow(
+                      color: accent.withValues(alpha: 0.22),
+                      blurRadius: 14,
+                      offset: const Offset(0, 6),
+                    ),
+                  ]
+                : null,
           ),
-          boxShadow: selected
-              ? [
-                  BoxShadow(
-                    color: accent.withValues(alpha: 0.22),
-                    blurRadius: 14,
-                    offset: const Offset(0, 6),
+          child: Column(
+            children: [
+              _buildPreview(),
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    icon,
+                    size: 14,
+                    color: selected ? accent : secondaryText,
                   ),
-                ]
-              : null,
-        ),
-        child: Column(
-          children: [
-            _buildPreview(),
-            const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  icon,
-                  size: 14,
-                  color: selected ? accent : secondaryText,
-                ),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.bodyMedium.copyWith(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: selected ? primaryText : secondaryText,
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.bodyMedium.copyWith(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: selected ? primaryText : secondaryText,
+                      ),
                     ),
                   ),
+                ],
+              ),
+              const SizedBox(height: 7),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                width: 18,
+                height: 18,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: selected ? accent : Colors.transparent,
+                  border: Border.all(
+                    color: selected
+                        ? accent
+                        : (sheetIsDark
+                              ? const Color(0xFF475569)
+                              : const Color(0xFFCBD5E1)),
+                    width: 1.6,
+                  ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 7),
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              curve: Curves.easeOutCubic,
-              width: 18,
-              height: 18,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: selected ? accent : Colors.transparent,
-                border: Border.all(
-                  color: selected
-                      ? accent
-                      : (sheetIsDark
-                          ? const Color(0xFF475569)
-                          : const Color(0xFFCBD5E1)),
-                  width: 1.6,
+                child: AnimatedScale(
+                  scale: selected ? 1.0 : 0.0,
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOutBack,
+                  child: const Icon(
+                    Icons.check_rounded,
+                    size: 12,
+                    color: Colors.white,
+                  ),
                 ),
               ),
-              child: AnimatedScale(
-                scale: selected ? 1.0 : 0.0,
-                duration: const Duration(milliseconds: 180),
-                curve: Curves.easeOutBack,
-                child: const Icon(
-                  Icons.check_rounded,
-                  size: 12,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

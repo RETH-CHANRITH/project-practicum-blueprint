@@ -66,7 +66,10 @@ class LogoutConfirmDialog extends StatelessWidget {
   String _initials(String name, String fallback) {
     final source = name.trim().isNotEmpty ? name.trim() : fallback.trim();
     if (source.isEmpty) return 'J';
-    final parts = source.split(RegExp(r'\s+')).where((s) => s.isNotEmpty).toList();
+    final parts = source
+        .split(RegExp(r'\s+'))
+        .where((s) => s.isNotEmpty)
+        .toList();
     if (parts.length >= 2) {
       return '${parts.first[0]}${parts[1][0]}'.toUpperCase();
     }
@@ -83,7 +86,8 @@ class LogoutConfirmDialog extends StatelessWidget {
         ? displayName.trim()
         : accountSubtitle.trim();
     final showSubtitle =
-        accountSubtitle.trim().isNotEmpty && accountSubtitle.trim() != cleanName;
+        accountSubtitle.trim().isNotEmpty &&
+        accountSubtitle.trim() != cleanName;
 
     return MediaQuery.withClampedTextScaling(
       minScaleFactor: 0.9,
@@ -138,10 +142,7 @@ class LogoutConfirmDialog extends StatelessWidget {
                             gradient: const LinearGradient(
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
-                              colors: [
-                                Color(0xFFEF4444),
-                                Color(0xFFDC2626),
-                              ],
+                              colors: [Color(0xFFEF4444), Color(0xFFDC2626)],
                             ),
                             boxShadow: [
                               BoxShadow(

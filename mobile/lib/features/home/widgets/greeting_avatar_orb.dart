@@ -3,7 +3,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 
+import '../../profile/providers/preferences_provider.dart';
 import 'orb_expressions.dart';
 
 /// Cambodia (ICT, UTC+7) time-of-day periods used for adaptive greeting & orb mood.
@@ -157,24 +159,42 @@ class _GreetingAvatarOrbState extends State<GreetingAvatarOrb>
     super.dispose();
   }
 
-  ({Color top, Color bottom, Color glow}) _paletteFor(
+  ({Color highlight, Color mid, Color deep, Color glow}) _paletteFor(
+    BuildContext context,
     CambodiaDayPeriod period,
   ) {
+    Color accent;
+    Color light;
+    Color deep;
+    try {
+      final opt = context.watch<PreferencesProvider>().accentOption;
+      accent = opt.color;
+      light = opt.lightColor;
+      deep = opt.deepColor;
+    } catch (_) {
+      accent = Theme.of(context).colorScheme.primary;
+      light = Color.lerp(accent, Colors.white, 0.24)!;
+      deep = Color.lerp(accent, Colors.black, 0.28)!;
+    }
+
     return switch (period) {
       CambodiaDayPeriod.morning || CambodiaDayPeriod.afternoon => (
-          top: const Color(0xFF43D4A0),
-          bottom: const Color(0xFF24B88B),
-          glow: const Color(0xFF34C998),
+          highlight: Color.lerp(light, Colors.white, 0.18)!,
+          mid: accent,
+          deep: Color.lerp(accent, deep, 0.35)!,
+          glow: light,
         ),
       CambodiaDayPeriod.evening => (
-          top: const Color(0xFF2EC4A6),
-          bottom: const Color(0xFF169E85),
-          glow: const Color(0xFF23B197),
+          highlight: light,
+          mid: accent,
+          deep: Color.lerp(accent, deep, 0.65)!,
+          glow: accent,
         ),
       CambodiaDayPeriod.night => (
-          top: const Color(0xFF2AB59E),
-          bottom: const Color(0xFF147D88),
-          glow: const Color(0xFF1E9B95),
+          highlight: Color.lerp(light, accent, 0.35)!,
+          mid: Color.lerp(accent, deep, 0.30)!,
+          deep: deep,
+          glow: accent,
         ),
     };
   }
@@ -193,7 +213,7 @@ class _GreetingAvatarOrbState extends State<GreetingAvatarOrb>
 
   @override
   Widget build(BuildContext context) {
-    final palette = _paletteFor(widget.period);
+    final palette = _paletteFor(context, widget.period);
     final size = widget.size;
 
     return GestureDetector(
@@ -272,33 +292,38 @@ class _GreetingAvatarOrbState extends State<GreetingAvatarOrb>
                       child: Transform.scale(
                         scale: orbScale * (1.0 + 0.04 * trackActive),
                         child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 500),
-                          curve: Curves.easeInOut,
+                          duration: const Duration(milliseconds: 420),
+                          curve: Curves.easeOutCubic,
                           width: size,
                           height: size,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [palette.top, palette.bottom],
+                            gradient: RadialGradient(
+                              center: const Alignment(-0.35, -0.40),
+                              radius: 0.95,
+                              colors: [
+                                palette.highlight,
+                                palette.mid,
+                                palette.deep,
+                              ],
+                              stops: const [0.0, 0.56, 1.0],
                             ),
                             border: Border.all(
                               color: Colors.white.withValues(
-                                alpha: 0.45 + 0.22 * trackActive,
+                                alpha: 0.42 + 0.24 * trackActive,
                               ),
-                              width: 1.2 + 0.3 * trackActive,
+                              width: 1.25 + 0.3 * trackActive,
                             ),
                             boxShadow: [
                               BoxShadow(
                                 color: palette.glow.withValues(
-                                  alpha: 0.28 +
-                                      0.14 * breath +
-                                      0.16 * trackActive,
+                                  alpha: 0.30 +
+                                      0.16 * breath +
+                                      0.18 * trackActive,
                                 ),
-                                blurRadius: 12 + 4 * breath + 6 * trackActive,
+                                blurRadius: 13 + 5 * breath + 6 * trackActive,
                                 spreadRadius:
-                                    0.5 + 1.0 * breath + 0.8 * trackActive,
+                                    0.4 + 1.1 * breath + 0.8 * trackActive,
                                 offset: const Offset(0, 4),
                               ),
                             ],

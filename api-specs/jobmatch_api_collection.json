@@ -982,6 +982,18 @@
           "path": ["api", "v1", "admin", "jobs", "{{jobId}}"]
         }
       }
+    },
+    {
+      "name": "EP-46 List Downloadable Themes",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/themes",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "themes"]
+        }
+      }
     }
   ]
 }

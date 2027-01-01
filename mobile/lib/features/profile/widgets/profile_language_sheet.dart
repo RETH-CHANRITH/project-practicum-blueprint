@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/theme/app_text_styles.dart';
 import '../../../shared/widgets/press_scale.dart';
 import '../../../shared/widgets/theme_reveal_overlay.dart';
@@ -41,10 +42,12 @@ class _ProfileLanguageSheetState extends State<ProfileLanguageSheet> {
     final sheetBg = isDark ? const Color(0xFF0E1626) : const Color(0xFFF3F5F9);
     final cardBg = isDark ? const Color(0xFF172236) : Colors.white;
     final subtleBg = isDark ? const Color(0xFF1E2B42) : const Color(0xFFF4F7FB);
-    final primaryText =
-        isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
-    final secondaryText =
-        isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    final primaryText = isDark
+        ? const Color(0xFFF1F5F9)
+        : const Color(0xFF0F172A);
+    final secondaryText = isDark
+        ? const Color(0xFF94A3B8)
+        : const Color(0xFF64748B);
     final accent = prefs.accentColor;
     final bottomInset = MediaQuery.of(context).padding.bottom;
     final isKhmer = _draftCode == 'km';
@@ -131,9 +134,7 @@ class _ProfileLanguageSheetState extends State<ProfileLanguageSheet> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          isKhmer
-                              ? 'ការងារណែនាំដោយ AI'
-                              : 'AI Recommendations',
+                          isKhmer ? 'ការងារណែនាំដោយ AI' : 'AI Recommendations',
                           style: AppTextStyles.bodyMedium.copyWith(
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
@@ -245,7 +246,7 @@ class _ProfileLanguageSheetState extends State<ProfileLanguageSheet> {
               Navigator.pop(context);
               if (!changed) return;
               if (reveal != null) {
-                await reveal.animateThemeChange(
+                reveal.animateAfterModalDismiss(
                   () => prefs.setLanguage(_draftCode),
                 );
               } else {
@@ -326,8 +327,8 @@ class _FlagLanguageRow extends StatelessWidget {
             color: selected
                 ? accent
                 : (isDark
-                    ? Colors.white.withValues(alpha: 0.07)
-                    : Colors.black.withValues(alpha: 0.05)),
+                      ? Colors.white.withValues(alpha: 0.07)
+                      : Colors.black.withValues(alpha: 0.05)),
             width: selected ? 1.6 : 1,
           ),
         ),
@@ -369,8 +370,8 @@ class _FlagLanguageRow extends StatelessWidget {
                   color: selected
                       ? accent
                       : (isDark
-                          ? const Color(0xFF475569)
-                          : const Color(0xFFCBD5E1)),
+                            ? const Color(0xFF475569)
+                            : const Color(0xFFCBD5E1)),
                   width: 1.8,
                 ),
               ),

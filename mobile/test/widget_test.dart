@@ -473,6 +473,47 @@ void main() {
     expect(find.text('2 selected'), findsOneWidget);
   });
 
+  testWidgets(
+      'ProfileSetupScreen renders all 4 steps cleanly in compact dark mode without overflow',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider(
+        create: (_) => AuthProvider(),
+        child: MaterialApp(
+          theme: ThemeData.dark(useMaterial3: true),
+          home: const ProfileSetupScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Step 1 of 4'), findsOneWidget);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Full Name (e.g. Dara Sok)'),
+      'Ricke',
+    );
+    await tester.tap(find.text('Mobile Developer'));
+    await tester.pump();
+    await tester.tap(find.text('Next Step'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Step 2 of 4'), findsOneWidget);
+    await tester.tap(find.text('Next Step'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Step 3 of 4'), findsOneWidget);
+    expect(find.text('\$150 - \$250'), findsOneWidget);
+    await tester.tap(find.text('Next Step'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Step 4 of 4'), findsOneWidget);
+    expect(find.text('Finish & Match Jobs'), findsOneWidget);
+  });
+
   testWidgets('MainNavigationScreen switches Home <-> Profile without getting stuck',
       (WidgetTester tester) async {
     await tester.pumpWidget(

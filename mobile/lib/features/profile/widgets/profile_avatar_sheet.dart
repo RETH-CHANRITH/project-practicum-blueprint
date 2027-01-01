@@ -1,8 +1,10 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
@@ -16,10 +18,7 @@ import 'profile_floating_card.dart';
 class ProfileAvatarSheet extends StatefulWidget {
   final bool hasCustomAvatar;
 
-  const ProfileAvatarSheet({
-    super.key,
-    required this.hasCustomAvatar,
-  });
+  const ProfileAvatarSheet({super.key, required this.hasCustomAvatar});
 
   static Future<bool?> show(
     BuildContext context, {
@@ -199,13 +198,13 @@ class _ProfileAvatarSheetState extends State<ProfileAvatarSheet> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  CircularProgressIndicator(
-                    strokeWidth: 2.6,
-                    color: p.accent,
-                  ),
+                  CircularProgressIndicator(strokeWidth: 2.6, color: p.accent),
                   const SizedBox(height: 12),
                   Text(
-                    l10n.t('Updating photo...', 'កំពុងធ្វើបច្ចុប្បន្នភាពរូបភាព...'),
+                    l10n.t(
+                      'Updating photo...',
+                      'កំពុងធ្វើបច្ចុប្បន្នភាពរូបភាព...',
+                    ),
                     style: AppTextStyles.bodySmall.copyWith(
                       color: p.textSecondary,
                       fontWeight: FontWeight.w600,
@@ -351,11 +350,7 @@ class _PhotoActionRow extends StatelessWidget {
                 ],
               ),
             ),
-            Icon(
-              Icons.chevron_right_rounded,
-              size: 20,
-              color: p.textMuted,
-            ),
+            Icon(Icons.chevron_right_rounded, size: 20, color: p.textMuted),
           ],
         ),
       ),

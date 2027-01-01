@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_theme_colors.dart';
+import '../../../shared/widgets/season_atmosphere_overlay.dart';
 import '../../notifications/widgets/notification_bell_button.dart';
 import 'greeting_avatar_orb.dart';
 import 'live_location_pill.dart';
@@ -89,6 +90,17 @@ class _HomeHeaderState extends State<HomeHeader> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final l10n = context.l10n;
+    final hasTheme = SeasonAtmosphereOverlay.hasCulturalTheme(context);
+    final textShadow = hasTheme
+        ? [
+            Shadow(
+              color: p.isDark
+                  ? Colors.black.withValues(alpha: 0.65)
+                  : Colors.white.withValues(alpha: 0.85),
+              blurRadius: 8,
+            ),
+          ]
+        : null;
     final firstName = widget.name.trim().split(' ').first;
     final localizedGreeting = switch (_period) {
       CambodiaDayPeriod.morning => l10n.greetingMorning,
@@ -124,8 +136,14 @@ class _HomeHeaderState extends State<HomeHeader> {
                   localizedGreeting,
                   key: ValueKey(localizedGreeting),
                   style: AppTextStyles.caption.copyWith(
-                    color: p.textSecondary,
+                    color: hasTheme
+                        ? (p.isDark
+                            ? Colors.white.withValues(alpha: 0.84)
+                            : const Color(0xFF334155))
+                        : p.textSecondary,
                     fontSize: 12.5,
+                    fontWeight: hasTheme ? FontWeight.w600 : FontWeight.w500,
+                    shadows: textShadow,
                   ),
                 ),
               ),
@@ -139,6 +157,7 @@ class _HomeHeaderState extends State<HomeHeader> {
                   fontWeight: FontWeight.w800,
                   letterSpacing: -0.3,
                   color: p.textPrimary,
+                  shadows: textShadow,
                 ),
               ),
             ],

@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../../../core/theme/app_theme_colors.dart';
 
 /// Presents any Profile modal sheet as a centered floating rounded card
@@ -19,13 +21,15 @@ Future<T?> showProfileFloatingCard<T>({
     barrierDismissible: true,
     barrierLabel: barrierLabel,
     barrierColor: Colors.transparent,
-    transitionDuration: const Duration(milliseconds: 380),
+    transitionDuration: const Duration(milliseconds: 280),
     pageBuilder: (dialogContext, _, _) {
       final size = MediaQuery.of(dialogContext).size;
       final keyboardInset = MediaQuery.of(dialogContext).viewInsets.bottom;
       final cardWidth = math.min(size.width - 28, 404.0);
-      final maxCardHeight =
-          math.max(260.0, (size.height - keyboardInset) * maxHeightFactor);
+      final maxCardHeight = math.max(
+        260.0,
+        (size.height - keyboardInset) * maxHeightFactor,
+      );
 
       return AnimatedPadding(
         duration: const Duration(milliseconds: 220),
@@ -41,9 +45,7 @@ Future<T?> showProfileFloatingCard<T>({
                   maxWidth: cardWidth,
                   maxHeight: maxCardHeight,
                 ),
-                child: _SwipeableLeftToRightCard(
-                  child: builder(dialogContext),
-                ),
+                child: _SwipeableLeftToRightCard(child: builder(dialogContext)),
               ),
             ),
           ),
@@ -131,14 +133,15 @@ class _SwipeableLeftToRightCardState extends State<_SwipeableLeftToRightCard>
   @override
   void initState() {
     super.initState();
-    _snapController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 240),
-    )..addListener(() {
-        if (_snapAnim != null && mounted) {
-          setState(() => _dragOffsetX = _snapAnim!.value);
-        }
-      });
+    _snapController =
+        AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 240),
+        )..addListener(() {
+          if (_snapAnim != null && mounted) {
+            setState(() => _dragOffsetX = _snapAnim!.value);
+          }
+        });
   }
 
   @override

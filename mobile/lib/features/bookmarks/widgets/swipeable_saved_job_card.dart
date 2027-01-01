@@ -37,7 +37,7 @@ class SwipeableSavedJobCard extends StatelessWidget {
           onRemove();
         },
         background: Container(
-          margin: const EdgeInsets.only(bottom: 14),
+          margin: const EdgeInsets.only(bottom: 19),
           padding: const EdgeInsets.symmetric(horizontal: 24),
           decoration: BoxDecoration(
             color: const Color(0xFFEF4444),

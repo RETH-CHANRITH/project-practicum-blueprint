@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../shared/models/season_atmosphere_mode.dart';
@@ -57,7 +58,7 @@ class _ProfileSeasonSheetState extends State<ProfileSeasonSheet> {
     Navigator.pop(context);
     if (!changed) return;
     if (reveal != null) {
-      await reveal.animateThemeChange(() => prefs.setSeasonMode(target));
+      reveal.animateAfterModalDismiss(() => prefs.setSeasonMode(target));
     } else {
       await prefs.setSeasonMode(target);
     }
@@ -70,10 +71,12 @@ class _ProfileSeasonSheetState extends State<ProfileSeasonSheet> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final sheetBg = isDark ? const Color(0xFF0E1626) : const Color(0xFFF3F5F9);
     final cardBg = isDark ? const Color(0xFF172236) : Colors.white;
-    final primaryText =
-        isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
-    final secondaryText =
-        isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    final primaryText = isDark
+        ? const Color(0xFFF1F5F9)
+        : const Color(0xFF0F172A);
+    final secondaryText = isDark
+        ? const Color(0xFF94A3B8)
+        : const Color(0xFF64748B);
     final accent = prefs.accentColor;
     final bottomInset = MediaQuery.of(context).padding.bottom;
 
@@ -85,37 +88,45 @@ class _ProfileSeasonSheetState extends State<ProfileSeasonSheet> {
 
     final helperText = switch (_draftMode) {
       SeasonAtmosphereMode.auto => l10n.t(
-          'Follows Cambodia season (Rainy May–Oct, Dry Nov–Apr) • Now: $cambodiaNowLabel',
-          'ប្តូរតាមរដូវកម្ពុជា (វស្សា ឧសភា–តុលា, ប្រាំង វិច្ឆិកា–មេសា) • ឥឡូវ៖ $cambodiaNowLabel',
-        ),
+        'Follows Cambodia season (Rainy May–Oct, Dry Nov–Apr) • Now: $cambodiaNowLabel',
+        'ប្តូរតាមរដូវកម្ពុជា (វស្សា ឧសភា–តុលា, ប្រាំង វិច្ឆិកា–មេសា) • ឥឡូវ៖ $cambodiaNowLabel',
+      ),
       SeasonAtmosphereMode.rainy => l10n.t(
-          'Realistic rain with water beads on cards & occasional lightning flash (no sound)',
-          'ភ្លៀងធ្លាក់ដូចពិត តំណក់ទឹកលើកាត និងពន្លឺផ្លេកបន្ទោរ (គ្មានសំឡេង)',
-        ),
+        'Realistic rain with water beads on cards & occasional lightning flash (no sound)',
+        'ភ្លៀងធ្លាក់ដូចពិត តំណក់ទឹកលើកាត និងពន្លឺផ្លេកបន្ទោរ (គ្មានសំឡេង)',
+      ),
       SeasonAtmosphereMode.dry => l10n.t(
-          'Hot Cambodia dry-season sunbeams, golden shimmer & warm sunlit rim',
-          'ពន្លឺថ្ងៃក្តៅបែបរដូវប្រាំងកម្ពុជា កាំរស្មីមាស និងគែមពន្លឺថ្ងៃ',
-        ),
+        'Hot Cambodia dry-season sunbeams, golden shimmer & warm sunlit rim',
+        'ពន្លឺថ្ងៃក្តៅបែបរដូវប្រាំងកម្ពុជា កាំរស្មីមាស និងគែមពន្លឺថ្ងៃ',
+      ),
       SeasonAtmosphereMode.snow => l10n.t(
-          'Minimalist drifting snow specks & crisp white snow caps resting cleanly on every card',
-          'គ្រាប់ព្រិលតូចៗរសាត់យឺតៗ និងព្រិលសស្អាតលើគែមខាងលើគ្រប់កាតទាំងអស់',
-        ),
+        'Minimalist drifting snow specks & crisp white snow caps resting cleanly on every card',
+        'គ្រាប់ព្រិលតូចៗរសាត់យឺតៗ និងព្រិលសស្អាតលើគែមខាងលើគ្រប់កាតទាំងអស់',
+      ),
       SeasonAtmosphereMode.off => l10n.t(
-          'Clean app background with no live weather atmosphere',
-          'ផ្ទៃខាងក្រោយស្អាត ដោយគ្មានបែបផែនអាកាសធាតុ',
-        ),
+        'Clean app background with no live weather atmosphere',
+        'ផ្ទៃខាងក្រោយស្អាត ដោយគ្មានបែបផែនអាកាសធាតុ',
+      ),
     };
 
     final applyLabel = switch (_draftMode) {
-      SeasonAtmosphereMode.auto =>
-        l10n.t('Use Auto (Cambodia Season)', 'ប្រើស្វ័យប្រវត្តិ (រដូវកម្ពុជា)'),
-      SeasonAtmosphereMode.rainy =>
-        l10n.t('Apply Rainy Season', 'អនុវត្តរដូវវស្សា'),
-      SeasonAtmosphereMode.dry =>
-        l10n.t('Apply Dry Season', 'អនុវត្តរដូវប្រាំង'),
+      SeasonAtmosphereMode.auto => l10n.t(
+        'Use Auto (Cambodia Season)',
+        'ប្រើស្វ័យប្រវត្តិ (រដូវកម្ពុជា)',
+      ),
+      SeasonAtmosphereMode.rainy => l10n.t(
+        'Apply Rainy Season',
+        'អនុវត្តរដូវវស្សា',
+      ),
+      SeasonAtmosphereMode.dry => l10n.t(
+        'Apply Dry Season',
+        'អនុវត្តរដូវប្រាំង',
+      ),
       SeasonAtmosphereMode.snow => l10n.t('Apply Snow', 'អនុវត្តព្រិល'),
-      SeasonAtmosphereMode.off =>
-        l10n.t('Turn Off Weather Effect', 'បិទបែបផែនអាកាសធាតុ'),
+      SeasonAtmosphereMode.off => l10n.t(
+        'Turn Off Weather Effect',
+        'បិទបែបផែនអាកាសធាតុ',
+      ),
     };
 
     return Container(
@@ -409,29 +420,37 @@ class _LiveSeasonPreviewBannerState extends State<_LiveSeasonPreviewBanner>
     final l10n = context.l10n;
     final bgColors = switch (widget.mode) {
       SeasonAtmosphereMode.rainy => const [
-          Color(0xFF0A1426),
-          Color(0xFF162844),
-        ],
-      SeasonAtmosphereMode.dry => widget.isDark
-          ? const [Color(0xFF1F160E), Color(0xFF3A2312)]
-          : const [Color(0xFFFEF3C7), Color(0xFFFDE68A)],
-      SeasonAtmosphereMode.snow => const [
-          Color(0xFF0A192F),
-          Color(0xFF142C4A),
-        ],
-      SeasonAtmosphereMode.auto || SeasonAtmosphereMode.off => widget.isDark
-          ? const [Color(0xFF111C2F), Color(0xFF18263E)]
-          : const [Color(0xFFEFF4FB), Color(0xFFE2ECF8)],
+        Color(0xFF0A1426),
+        Color(0xFF162844),
+      ],
+      SeasonAtmosphereMode.dry =>
+        widget.isDark
+            ? const [Color(0xFF1F160E), Color(0xFF3A2312)]
+            : const [Color(0xFFFEF3C7), Color(0xFFFDE68A)],
+      SeasonAtmosphereMode.snow => const [Color(0xFF0A192F), Color(0xFF142C4A)],
+      SeasonAtmosphereMode.auto || SeasonAtmosphereMode.off =>
+        widget.isDark
+            ? const [Color(0xFF111C2F), Color(0xFF18263E)]
+            : const [Color(0xFFEFF4FB), Color(0xFFE2ECF8)],
     };
 
-    final previewIsDark =
-        widget.mode == SeasonAtmosphereMode.dry ? widget.isDark : true;
+    final previewIsDark = widget.mode == SeasonAtmosphereMode.dry
+        ? widget.isDark
+        : true;
     final modeTitle = switch (widget.mode) {
-      SeasonAtmosphereMode.rainy => l10n.t('Rainy Preview', 'មើលជាមុន • រដូវវស្សា'),
-      SeasonAtmosphereMode.dry => l10n.t('Dry Preview', 'មើលជាមុន • រដូវប្រាំង'),
+      SeasonAtmosphereMode.rainy => l10n.t(
+        'Rainy Preview',
+        'មើលជាមុន • រដូវវស្សា',
+      ),
+      SeasonAtmosphereMode.dry => l10n.t(
+        'Dry Preview',
+        'មើលជាមុន • រដូវប្រាំង',
+      ),
       SeasonAtmosphereMode.snow => l10n.t('Snow Preview', 'មើលជាមុន • ព្រិល'),
-      SeasonAtmosphereMode.auto || SeasonAtmosphereMode.off =>
-        l10n.t('Clean Background', 'ផ្ទៃខាងក្រោយធម្មតា'),
+      SeasonAtmosphereMode.auto || SeasonAtmosphereMode.off => l10n.t(
+        'Clean Background',
+        'ផ្ទៃខាងក្រោយធម្មតា',
+      ),
     };
 
     return ClipRRect(
@@ -475,7 +494,10 @@ class _LiveSeasonPreviewBannerState extends State<_LiveSeasonPreviewBanner>
               top: 10,
               left: 12,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 3.5,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.black.withValues(alpha: 0.34),
                   borderRadius: BorderRadius.circular(999),
@@ -545,10 +567,15 @@ class _LiveSeasonPreviewBannerState extends State<_LiveSeasonPreviewBanner>
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        l10n.t('Search jobs, companies...', 'ស្វែងរកការងារ ក្រុមហ៊ុន...'),
+                        l10n.t(
+                          'Search jobs, companies...',
+                          'ស្វែងរកការងារ ក្រុមហ៊ុន...',
+                        ),
                         style: AppTextStyles.caption.copyWith(
                           fontSize: 12,
-                          color: previewIsDark ? Colors.white60 : Colors.black45,
+                          color: previewIsDark
+                              ? Colors.white60
+                              : Colors.black45,
                         ),
                       ),
                     ],
@@ -608,8 +635,8 @@ class _SeasonOptionCard extends StatelessWidget {
             color: selected
                 ? accent
                 : (isDark
-                    ? Colors.white.withValues(alpha: 0.08)
-                    : Colors.black.withValues(alpha: 0.07)),
+                      ? Colors.white.withValues(alpha: 0.08)
+                      : Colors.black.withValues(alpha: 0.07)),
             width: selected ? 2.0 : 1.0,
           ),
         ),

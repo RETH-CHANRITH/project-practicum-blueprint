@@ -72,6 +72,7 @@ from app.api.admin import router as admin_router
 from app.api.companies import router as companies_router
 from app.api.chat import router as chat_router
 from app.api.events import router as events_router
+from app.api.themes import router as themes_router
 
 app.include_router(auth_router, prefix=settings.API_V1_STR)
 app.include_router(profile_router, prefix=settings.API_V1_STR)
@@ -84,11 +85,16 @@ app.include_router(recommendations_router, prefix=settings.API_V1_STR)
 app.include_router(admin_router, prefix=settings.API_V1_STR)
 app.include_router(chat_router, prefix=settings.API_V1_STR)
 app.include_router(events_router, prefix=settings.API_V1_STR)
+app.include_router(themes_router, prefix=settings.API_V1_STR)
 
 _UPLOADS_DIR = Path(__file__).resolve().parent / "uploads"
 (_UPLOADS_DIR / "avatars").mkdir(parents=True, exist_ok=True)
 (_UPLOADS_DIR / "banners").mkdir(parents=True, exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=str(_UPLOADS_DIR)), name="uploads")
+
+_THEMES_STATIC_DIR = Path(__file__).resolve().parent / "static" / "themes"
+_THEMES_STATIC_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/static/themes", StaticFiles(directory=str(_THEMES_STATIC_DIR)), name="themes_static")
 
 _ADMIN_UI_DIR = Path(__file__).resolve().parent / "admin_ui"
 if _ADMIN_UI_DIR.is_dir():

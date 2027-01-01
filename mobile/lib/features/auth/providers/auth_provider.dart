@@ -83,6 +83,7 @@ class AuthProvider extends ChangeNotifier {
 
   Future<void> _hydrateSession(UserModel user) async {
     _currentUser = user;
+    _currentProfile = null;
     try {
       _currentProfile = await _authRepository.getProfile();
       await fetchAvailableSkills();

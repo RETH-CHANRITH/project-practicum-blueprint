@@ -1,14 +1,19 @@
 import 'dart:async';
+
 import '../widgets/setup_page_transition.dart';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+
 import '../../../app/app_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../data/models/user_model.dart';
+import '../../../data/services/secure_storage_service.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../matching/providers/matching_provider.dart';
 import '../models/profile_setup_options.dart';
-import '../widgets/setup_action_button.dart';
+import '../widgets/setup_floating_dock.dart';
 import '../widgets/setup_experience_step.dart';
 import '../widgets/setup_preferences_step.dart';
 import '../widgets/setup_role_step.dart';
@@ -29,6 +34,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
 
   final PageController _pageController = PageController();
   final _nameController = TextEditingController();
+  final _storage = SecureStorageService();
 
   int _currentStep = 0;
   String _selectedRole = '';
@@ -68,11 +74,16 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
         if (!presetMatch) _customRoles.add(_selectedRole);
       }
 
-      _experienceLevel = profile.experienceLevel;
-      final isPresetExp = ProfileSetupOptions.experienceLevels
-          .any((e) => e.value == _experienceLevel);
+      _experienceLevel = profile.experienceLevel.trim().isNotEmpty
+          ? profile.experienceLevel.trim().toLowerCase()
+          : 'entry';
+      final isPresetExp = ProfileSetupOptions.experienceLevels.any(
+        (e) => e.value == _experienceLevel,
+      );
       if (!isPresetExp && _experienceLevel.trim().isNotEmpty) {
-        _customExperiences.add(_experienceLevel);
+        _customExperiences.add(
+          ProfileSetupOptions.labelForExperience(_experienceLevel),
+        );
       }
 
       if (profile.education != null && profile.education!.isNotEmpty) {
@@ -91,8 +102,9 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
 
       _expectedSalary = profile.expectedSalary;
       if (_expectedSalary != null &&
-          !ProfileSetupOptions.salaryRanges
-              .any((s) => s.value == _expectedSalary)) {
+          !ProfileSetupOptions.salaryRanges.any(
+            (s) => s.value == _expectedSalary,
+          )) {
         _customSalaryRange = (min: _expectedSalary!, max: null);
         _isCustomSalarySelected = true;
       }
@@ -106,7 +118,49 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       if (provider.availableSkills.isEmpty) {
         unawaited(provider.fetchAvailableSkills());
       }
+      final uid =
+          provider.currentProfile?.userId ?? provider.currentUser?.id ?? 0;
+      if (uid > 0 && _expectedSalary != null) {
+        unawaited(_restoreSavedSalaryMax(uid, _expectedSalary!));
+      }
     });
+  }
+
+  Future<void> _restoreSavedSalaryMax(int userId, double minSalary) async {
+    try {
+      final savedMax = await _storage.getExpectedSalaryMax(userId);
+      if (!mounted || savedMax == null || savedMax < minSalary) return;
+      final matchingPreset = ProfileSetupOptions.salaryRanges
+          .where(
+            (s) =>
+                s.value == minSalary &&
+                s.maxValue != null &&
+                s.maxValue!.round() == savedMax,
+          )
+          .firstOrNull;
+      if (matchingPreset != null) {
+        setState(() {
+          _isCustomSalarySelected = false;
+          _customSalaryRange = null;
+        });
+      } else {
+        setState(() {
+          _customSalaryRange = (min: minSalary, max: savedMax.toDouble());
+          _isCustomSalarySelected = true;
+        });
+      }
+    } catch (_) {}
+  }
+
+  int? _resolveSelectedSalaryMax() {
+    if (_expectedSalary == null) return null;
+    if (_isCustomSalarySelected && _customSalaryRange != null) {
+      final max = _customSalaryRange!.max;
+      return (max != null && max >= _customSalaryRange!.min)
+          ? max.round()
+          : null;
+    }
+    return ProfileSetupOptions.presetMaxForSalary(_expectedSalary)?.round();
   }
 
   @override
@@ -219,6 +273,18 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       return;
     }
 
+    final savedUserId =
+        auth.currentProfile?.userId ?? auth.currentUser?.id ?? 0;
+    if (savedUserId > 0) {
+      try {
+        await _storage.saveExpectedSalaryMax(
+          savedUserId,
+          _resolveSelectedSalaryMax(),
+        );
+      } catch (_) {}
+    }
+    if (!mounted) return;
+
     try {
       unawaited(
         context.read<MatchingProvider>().fetchRecommendations(force: true),
@@ -262,10 +328,12 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     final clean = edu.trim();
     if (clean.isEmpty) return;
     setState(() {
-      if (!ProfileSetupOptions.educationLevels
-              .any((e) => e.toLowerCase() == clean.toLowerCase()) &&
-          !_customEducations
-              .any((e) => e.toLowerCase() == clean.toLowerCase())) {
+      if (!ProfileSetupOptions.educationLevels.any(
+            (e) => e.toLowerCase() == clean.toLowerCase(),
+          ) &&
+          !_customEducations.any(
+            (e) => e.toLowerCase() == clean.toLowerCase(),
+          )) {
         _customEducations.add(clean);
       }
       _education = clean;
@@ -276,10 +344,12 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     final clean = loc.trim();
     if (clean.isEmpty) return;
     setState(() {
-      if (!ProfileSetupOptions.locations
-              .any((l) => l.toLowerCase() == clean.toLowerCase()) &&
-          !_customLocations
-              .any((l) => l.toLowerCase() == clean.toLowerCase())) {
+      if (!ProfileSetupOptions.locations.any(
+            (l) => l.toLowerCase() == clean.toLowerCase(),
+          ) &&
+          !_customLocations.any(
+            (l) => l.toLowerCase() == clean.toLowerCase(),
+          )) {
         _customLocations.add(clean);
       }
       _location = clean;
@@ -291,9 +361,11 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     if (clean.isEmpty) return;
     setState(() {
       final presetMatch = ProfileSetupOptions.experienceLevels
-          .where((e) =>
-              e.value.toLowerCase() == clean.toLowerCase() ||
-              e.label.toLowerCase() == clean.toLowerCase())
+          .where(
+            (e) =>
+                e.value.toLowerCase() == clean.toLowerCase() ||
+                e.label.toLowerCase() == clean.toLowerCase(),
+          )
           .firstOrNull;
       if (presetMatch != null) {
         _experienceLevel = presetMatch.value;
@@ -345,109 +417,108 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     final catalog = auth.availableSkills.isNotEmpty
         ? auth.availableSkills
         : ProfileSetupOptions.fallbackSkills;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final scaffoldBg = isDark
+        ? const Color(0xFF0A111E)
+        : const Color(0xFFF4F7FB);
+    final isLastStep = _currentStep == _totalSteps - 1;
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: Stack(
-          children: [
-            Column(
-              children: [
-                SetupStepHeader(
-                  currentStep: _currentStep,
-                  totalSteps: _totalSteps,
-                  onBack: _currentStep > 0 ? _handleBack : null,
-                  onSkip: _handleSkip,
-                ),
-                Expanded(
-                  child: PageView(
-                    controller: _pageController,
-                    physics: const NeverScrollableScrollPhysics(),
-                    children: [
-                      SetupRoleStep(
-                        nameController: _nameController,
-                        selectedRole: _selectedRole,
-                        customRoles: _customRoles,
-                        onRoleSelected: (val) =>
-                            setState(() => _selectedRole = val),
-                        onAddCustomRole: _addCustomRole,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+          .copyWith(statusBarColor: Colors.transparent),
+      child: Scaffold(
+        backgroundColor: scaffoldBg,
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              SetupStepHeader(
+                currentStep: _currentStep,
+                totalSteps: _totalSteps,
+                onBack: _currentStep > 0 ? _handleBack : null,
+                onSkip: _handleSkip,
+              ),
+              Expanded(
+                child: Stack(
+                  children: [
+                    PageView(
+                      controller: _pageController,
+                      physics: const NeverScrollableScrollPhysics(),
+                      children:
+                          [
+                                SetupRoleStep(
+                                  nameController: _nameController,
+                                  selectedRole: _selectedRole,
+                                  customRoles: _customRoles,
+                                  onRoleSelected: (val) =>
+                                      setState(() => _selectedRole = val),
+                                  onAddCustomRole: _addCustomRole,
+                                ),
+                                SetupExperienceStep(
+                                  selectedExperience: _experienceLevel,
+                                  selectedEducation: _education,
+                                  customExperiences: _customExperiences,
+                                  customEducations: _customEducations,
+                                  onExperienceChanged: (val) =>
+                                      setState(() => _experienceLevel = val),
+                                  onEducationChanged: (val) =>
+                                      setState(() => _education = val),
+                                  onAddCustomExperience: _addCustomExperience,
+                                  onAddCustomEducation: _addCustomEducation,
+                                ),
+                                SetupPreferencesStep(
+                                  selectedLocation: _location,
+                                  selectedSalary: _expectedSalary,
+                                  customSalaryRange: _customSalaryRange,
+                                  isCustomSalarySelected:
+                                      _isCustomSalarySelected,
+                                  customLocations: _customLocations,
+                                  onLocationChanged: (val) =>
+                                      setState(() => _location = val),
+                                  onSalaryChanged: (val) => setState(() {
+                                    _isCustomSalarySelected = false;
+                                    _expectedSalary = val;
+                                  }),
+                                  onAddCustomLocation: _addCustomLocation,
+                                  onAddCustomSalaryRange: _addCustomSalaryRange,
+                                ),
+                                SetupSkillsStep(
+                                  availableSkills: catalog,
+                                  selectedSkills: _selectedSkills,
+                                  onToggleSkill: _toggleSkill,
+                                  onAddCustomSkill: _addCustomSkill,
+                                ),
+                              ]
+                              .asMap()
+                              .entries
+                              .map(
+                                (e) => SetupPageTransition(
+                                  controller: _pageController,
+                                  index: e.key,
+                                  child: e.value,
+                                ),
+                              )
+                              .toList(),
+                    ),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: SetupFloatingDock(
+                        label: isLastStep ? 'Finish & Match Jobs' : 'Next Step',
+                        trailingIcon: isLastStep
+                            ? Icons.auto_awesome_rounded
+                            : Icons.arrow_forward_rounded,
+                        isLoading: auth.isLoading,
+                        onPressed: _handleNext,
                       ),
-                      SetupExperienceStep(
-                        selectedExperience: _experienceLevel,
-                        selectedEducation: _education,
-                        customExperiences: _customExperiences,
-                        customEducations: _customEducations,
-                        onExperienceChanged: (val) =>
-                            setState(() => _experienceLevel = val),
-                        onEducationChanged: (val) =>
-                            setState(() => _education = val),
-                        onAddCustomExperience: _addCustomExperience,
-                        onAddCustomEducation: _addCustomEducation,
-                      ),
-                      SetupPreferencesStep(
-                        selectedLocation: _location,
-                        selectedSalary: _expectedSalary,
-                        customSalaryRange: _customSalaryRange,
-                        isCustomSalarySelected: _isCustomSalarySelected,
-                        customLocations: _customLocations,
-                        onLocationChanged: (val) =>
-                            setState(() => _location = val),
-                        onSalaryChanged: (val) => setState(() {
-                          _isCustomSalarySelected = false;
-                          _expectedSalary = val;
-                        }),
-                        onAddCustomLocation: _addCustomLocation,
-                        onAddCustomSalaryRange: _addCustomSalaryRange,
-                      ),
-                      SetupSkillsStep(
-                        availableSkills: catalog,
-                        selectedSkills: _selectedSkills,
-                        onToggleSkill: _toggleSkill,
-                        onAddCustomSkill: _addCustomSkill,
-                      ),
-                    ]
-                        .asMap()
-                        .entries
-                        .map(
-                          (e) => SetupPageTransition(
-                            controller: _pageController,
-                            index: e.key,
-                            child: e.value,
-                          ),
-                        )
-                        .toList(),
-                  ),
-                ),
-              ],
-            ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(22, 18, 22, 18),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      AppColors.background.withValues(alpha: 0.0),
-                      AppColors.background.withValues(alpha: 0.92),
-                      AppColors.background,
-                    ],
-                    stops: const [0.0, 0.35, 1.0],
-                  ),
-                ),
-                child: SetupActionButton(
-                  label: _currentStep == _totalSteps - 1
-                      ? 'Finish & Match Jobs'
-                      : 'Next Step',
-                  isLoading: auth.isLoading,
-                  onPressed: _handleNext,
+                    ),
+                  ],
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

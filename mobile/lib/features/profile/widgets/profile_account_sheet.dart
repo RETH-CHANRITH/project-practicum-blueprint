@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
@@ -12,6 +13,7 @@ import '../../../shared/widgets/press_scale.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../matching/providers/matching_provider.dart';
 import 'profile_floating_card.dart';
+import 'profile_sheet_header.dart';
 import 'setup_add_custom_sheet.dart';
 
 /// Premium modal bottom sheet for editing candidate account details &
@@ -63,7 +65,7 @@ class _ProfileAccountSheetState extends State<ProfileAccountSheet> {
 
   static const List<String> _educationPresets = [
     'High School',
-    'Associate Degree',
+    'Associate',
     "Bachelor's Degree",
     "Master's Degree",
     'PhD / Doctorate',
@@ -73,21 +75,24 @@ class _ProfileAccountSheetState extends State<ProfileAccountSheet> {
   static const List<String> _defaultLocations = [
     'Phnom Penh',
     'Siem Reap',
-    'Battambang',
     'Sihanoukville',
+    'Battambang',
     'Kandal',
+    'Kampong Cham',
     'Kampot',
     'Remote',
   ];
 
   late List<String> _locations;
-  static const List<({int min, int? max, String label})> _salaryRangePresets = [
-    (min: 250, max: 300, label: '\$250 - \$300'),
-    (min: 300, max: 500, label: '\$300 - \$500'),
-    (min: 500, max: 800, label: '\$500 - \$800'),
-    (min: 800, max: 1200, label: '\$800 - \$1200'),
-    (min: 1200, max: null, label: '\$1200+'),
-  ];
+  static const List<({int? min, int? max, String label})> _salaryRangePresets =
+      [
+        (min: null, max: null, label: 'Any'),
+        (min: 150, max: 250, label: '\$150 - \$250'),
+        (min: 250, max: 450, label: '\$250 - \$450'),
+        (min: 450, max: 800, label: '\$450 - \$800'),
+        (min: 800, max: 1200, label: '\$800 - \$1.2k'),
+        (min: 1200, max: null, label: '\$1.2k+'),
+      ];
 
   final _storage = SecureStorageService();
 
@@ -95,8 +100,9 @@ class _ProfileAccountSheetState extends State<ProfileAccountSheet> {
   void initState() {
     super.initState();
     _nameController = TextEditingController(text: widget.profile.fullName);
-    _educationController =
-        TextEditingController(text: widget.profile.education ?? '');
+    _educationController = TextEditingController(
+      text: widget.profile.education ?? '',
+    );
     _educationController.addListener(_onFieldTextChanged);
     if (widget.profile.bio != null && widget.profile.bio!.trim().isNotEmpty) {
       _bioController.text = widget.profile.bio!.trim();
@@ -148,7 +154,7 @@ class _ProfileAccountSheetState extends State<ProfileAccountSheet> {
 
       if (savedMax != null && _maxSalaryController.text.isEmpty) {
         final currentMin = int.tryParse(_minSalaryController.text.trim());
-        if (currentMin == null || savedMax >= currentMin) {
+        if (currentMin != null && savedMax >= currentMin) {
           _maxSalaryController.text = '$savedMax';
         }
       }
@@ -326,8 +332,9 @@ class _ProfileAccountSheetState extends State<ProfileAccountSheet> {
     if (added == null || added.trim().isEmpty || !mounted) return;
     final clean = added.trim();
     setState(() {
-      final existingIndex =
-          _locations.indexWhere((l) => l.toLowerCase() == clean.toLowerCase());
+      final existingIndex = _locations.indexWhere(
+        (l) => l.toLowerCase() == clean.toLowerCase(),
+      );
       if (existingIndex == -1) {
         _locations.add(clean);
         _location = clean;
@@ -378,7 +385,8 @@ class _ProfileAccountSheetState extends State<ProfileAccountSheet> {
     }
     if (parsedMin != null && parsedMax != null && parsedMax < parsedMin) {
       setState(
-        () => _error = 'Max salary must be greater than or equal to Min salary.',
+        () =>
+            _error = 'Max salary must be greater than or equal to Min salary.',
       );
       return;
     }
@@ -415,24 +423,15 @@ class _ProfileAccountSheetState extends State<ProfileAccountSheet> {
     final ok = await auth.updateProfile(updated);
     if (!mounted) return;
     if (ok) {
+      final savedUserId = (auth.currentProfile?.userId ?? 0) > 0
+          ? auth.currentProfile!.userId
+          : (auth.currentUser?.id ?? widget.profile.userId);
       try {
         await Future.wait([
-          _storage.saveExpectedSalaryMax(
-            widget.profile.userId,
-            parsedMax?.round(),
-          ),
-          _storage.saveBirthday(
-            widget.profile.userId,
-            _birthday,
-          ),
-          _storage.saveBio(
-            widget.profile.userId,
-            _bioController.text,
-          ),
-          _storage.saveGender(
-            widget.profile.userId,
-            _gender,
-          ),
+          _storage.saveExpectedSalaryMax(savedUserId, parsedMax?.round()),
+          _storage.saveBirthday(savedUserId, _birthday),
+          _storage.saveBio(savedUserId, _bioController.text),
+          _storage.saveGender(savedUserId, _gender),
         ]);
       } catch (_) {}
       if (!mounted) return;
@@ -493,9 +492,7 @@ class _ProfileAccountSheetState extends State<ProfileAccountSheet> {
           ),
           decoration: InputDecoration(
             hintText: hint,
-            hintStyle: AppTextStyles.body.copyWith(
-              color: p.textMuted,
-            ),
+            hintStyle: AppTextStyles.body.copyWith(color: p.textMuted),
             prefixIcon: Icon(icon, size: 20, color: p.accent),
             suffixText: suffixText,
             suffixStyle: AppTextStyles.caption.copyWith(
@@ -522,10 +519,7 @@ class _ProfileAccountSheetState extends State<ProfileAccountSheet> {
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
-              borderSide: BorderSide(
-                color: p.accent,
-                width: 1.5,
-              ),
+              borderSide: BorderSide(color: p.accent, width: 1.5),
             ),
           ),
         ),
@@ -554,7 +548,9 @@ class _ProfileAccountSheetState extends State<ProfileAccountSheet> {
           spacing: 8,
           runSpacing: 8,
           children: _educationPresets.map((preset) {
-            final selected = currentEdu == preset.toLowerCase();
+            final selected =
+                currentEdu == preset.toLowerCase() ||
+                (preset == 'Associate' && currentEdu == 'associate degree');
             return PressScale(
               onTap: () {
                 HapticFeedback.selectionClick();
@@ -652,9 +648,7 @@ class _ProfileAccountSheetState extends State<ProfileAccountSheet> {
             final selected = _gender == opt.value;
             return Expanded(
               child: Padding(
-                padding: EdgeInsets.only(
-                  right: opt.value == 'male' ? 10 : 0,
-                ),
+                padding: EdgeInsets.only(right: opt.value == 'male' ? 10 : 0),
                 child: PressScale(
                   onTap: () {
                     HapticFeedback.selectionClick();
@@ -768,9 +762,7 @@ class _ProfileAccountSheetState extends State<ProfileAccountSheet> {
                             fontWeight: FontWeight.w600,
                             color: p.textPrimary,
                           )
-                        : AppTextStyles.body.copyWith(
-                            color: p.textMuted,
-                          ),
+                        : AppTextStyles.body.copyWith(color: p.textMuted),
                   ),
                 ),
                 if (age != null) ...[
@@ -810,18 +802,21 @@ class _ProfileAccountSheetState extends State<ProfileAccountSheet> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom +
+    final bottomInset =
+        MediaQuery.of(context).viewInsets.bottom +
         MediaQuery.of(context).padding.bottom;
     final maxHeight = MediaQuery.of(context).size.height * 0.88;
     final currentMin = int.tryParse(_minSalaryController.text.trim());
     final currentMax = int.tryParse(_maxSalaryController.text.trim());
     final salaryPreview = currentMin != null && currentMax != null
-        ? '\$$currentMin - \$$currentMax / mo'
+        ? (currentMin == currentMax
+              ? '\$$currentMin / mo'
+              : '\$$currentMin - \$$currentMax / mo')
         : currentMin != null
-            ? '\$$currentMin+ / mo'
-            : currentMax != null
-                ? 'Up to \$$currentMax / mo'
-                : '';
+        ? '\$$currentMin+ / mo'
+        : currentMax != null
+        ? 'Up to \$$currentMax / mo'
+        : '';
 
     return Container(
       constraints: BoxConstraints(maxHeight: maxHeight),
@@ -841,74 +836,16 @@ class _ProfileAccountSheetState extends State<ProfileAccountSheet> {
               borderRadius: BorderRadius.circular(999),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 16, 14),
-            child: Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: p.accentSoft,
-                  ),
-                  child: Icon(
-                    widget.focusPreferences
-                        ? Icons.tune_rounded
-                        : Icons.person_outline_rounded,
-                    color: p.accent,
-                    size: 22,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        widget.focusPreferences
-                            ? context.l10n.t(
-                                'Career Preferences',
-                                'ចំណង់ចំណូលចិត្តការងារ',
-                              )
-                            : context.l10n.myAccount,
-                        style: AppTextStyles.h3.copyWith(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w800,
-                          color: p.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        context.l10n.t(
-                          'Updates your profile and AI job matching',
-                          'ធ្វើបច្ចុប្បន្នភាពប្រវត្តិរូប និងការណែនាំ AI',
-                        ),
-                        style: AppTextStyles.caption.copyWith(
-                          color: p.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                PressScale(
-                  onTap: () => Navigator.pop(context),
-                  pressedScale: 0.90,
-                  child: Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: p.surfaceSubtle,
-                    ),
-                    child: Icon(
-                      Icons.close_rounded,
-                      size: 19,
-                      color: p.textSecondary,
-                    ),
-                  ),
-                ),
-              ],
+          ProfileSheetHeader(
+            icon: widget.focusPreferences
+                ? Icons.tune_rounded
+                : Icons.person_outline_rounded,
+            title: widget.focusPreferences
+                ? context.l10n.t('Career Preferences', 'ចំណង់ចំណូលចិត្តការងារ')
+                : context.l10n.myAccount,
+            subtitle: context.l10n.t(
+              'Updates your profile and AI job matching',
+              'ធ្វើបច្ចុប្បន្នភាពប្រវត្តិរូប និងការណែនាំ AI',
             ),
           ),
           Divider(height: 1, color: p.divider),
@@ -964,7 +901,10 @@ class _ProfileAccountSheetState extends State<ProfileAccountSheet> {
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        context.l10n.t('Preferred Location', 'ទីតាំងដែលចង់ធ្វើការ'),
+                        context.l10n.t(
+                          'Preferred Location',
+                          'ទីតាំងដែលចង់ធ្វើការ',
+                        ),
                         style: AppTextStyles.caption.copyWith(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
@@ -1031,8 +971,9 @@ class _ProfileAccountSheetState extends State<ProfileAccountSheet> {
                                     fontWeight: selected
                                         ? FontWeight.w700
                                         : FontWeight.w600,
-                                    color:
-                                        selected ? Colors.white : p.textPrimary,
+                                    color: selected
+                                        ? Colors.white
+                                        : p.textPrimary,
                                   ),
                                 ),
                               ],
@@ -1225,15 +1166,18 @@ class _ProfileAccountSheetState extends State<ProfileAccountSheet> {
                     spacing: 8,
                     runSpacing: 8,
                     children: _salaryRangePresets.map((preset) {
-                      final selected = currentMin == preset.min &&
-                          currentMax == preset.max;
+                      final selected =
+                          currentMin == preset.min && currentMax == preset.max;
                       return PressScale(
                         onTap: () {
                           HapticFeedback.selectionClick();
                           setState(() {
-                            _minSalaryController.text = '${preset.min}';
-                            _maxSalaryController.text =
-                                preset.max != null ? '${preset.max}' : '';
+                            _minSalaryController.text = preset.min != null
+                                ? '${preset.min}'
+                                : '';
+                            _maxSalaryController.text = preset.max != null
+                                ? '${preset.max}'
+                                : '';
                           });
                         },
                         pressedScale: 0.94,

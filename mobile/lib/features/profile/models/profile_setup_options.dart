@@ -24,11 +24,13 @@ class ExperienceOption {
 /// Option item for expected monthly salary presets.
 class SalaryOption {
   final double? value;
+  final double? maxValue;
   final String label;
   final String subtitle;
 
   const SalaryOption({
     required this.value,
+    this.maxValue,
     required this.label,
     required this.subtitle,
   });
@@ -59,16 +61,8 @@ class ProfileSetupOptions {
       label: 'Entry / Intern',
       subtitle: '0–1 year',
     ),
-    ExperienceOption(
-      value: 'junior',
-      label: 'Junior',
-      subtitle: '1–2 years',
-    ),
-    ExperienceOption(
-      value: 'mid',
-      label: 'Mid-Level',
-      subtitle: '2–5 years',
-    ),
+    ExperienceOption(value: 'junior', label: 'Junior', subtitle: '1–2 years'),
+    ExperienceOption(value: 'mid', label: 'Mid-Level', subtitle: '2–5 years'),
     ExperienceOption(
       value: 'senior',
       label: 'Senior / Lead',
@@ -94,11 +88,36 @@ class ProfileSetupOptions {
   ];
 
   static const List<SalaryOption> salaryRanges = [
-    SalaryOption(value: null, label: 'Any', subtitle: 'Negotiable'),
-    SalaryOption(value: 150, label: '\$150 - \$250', subtitle: 'Entry / Intern'),
-    SalaryOption(value: 250, label: '\$250 - \$450', subtitle: 'Junior'),
-    SalaryOption(value: 450, label: '\$450 - \$800', subtitle: 'Mid-Level'),
-    SalaryOption(value: 800, label: '\$800 - \$1.2k', subtitle: 'Senior'),
+    SalaryOption(
+      value: null,
+      maxValue: null,
+      label: 'Any',
+      subtitle: 'Negotiable',
+    ),
+    SalaryOption(
+      value: 150,
+      maxValue: 250,
+      label: '\$150 - \$250',
+      subtitle: 'Entry / Intern',
+    ),
+    SalaryOption(
+      value: 250,
+      maxValue: 450,
+      label: '\$250 - \$450',
+      subtitle: 'Junior',
+    ),
+    SalaryOption(
+      value: 450,
+      maxValue: 800,
+      label: '\$450 - \$800',
+      subtitle: 'Mid-Level',
+    ),
+    SalaryOption(
+      value: 800,
+      maxValue: 1200,
+      label: '\$800 - \$1.2k',
+      subtitle: 'Senior',
+    ),
   ];
 
   /// Fallback taxonomy if the network skills fetch has not completed yet.
@@ -126,17 +145,42 @@ class ProfileSetupOptions {
   ];
 
   static String labelForExperience(String value) {
+    final normalized = value.trim().toLowerCase();
+    if (normalized.isEmpty) return 'Entry / Intern';
     for (final option in experienceLevels) {
-      if (option.value == value) return option.label;
+      if (option.value == normalized ||
+          option.label.toLowerCase() == normalized) {
+        return option.label;
+      }
     }
-    return value.trim().isNotEmpty ? value.trim() : 'Entry / Intern';
+    return normalized
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .map((w) => '${w[0].toUpperCase()}${w.substring(1)}')
+        .join(' ');
   }
 
-  static String labelForSalary(double? value) {
+  /// Returns the matching preset's upper bound (USD/mo) if [minValue] matches a
+  /// known salary preset, or `null` for `Any` / custom values.
+  static double? presetMaxForSalary(double? minValue) {
+    if (minValue == null) return null;
     for (final option in salaryRanges) {
-      if (option.value == value) return option.label;
+      if (option.value == minValue) return option.maxValue;
     }
+    return null;
+  }
+
+  static String labelForSalary(double? value, {double? maxValue}) {
     if (value == null) return 'Any';
+    if (maxValue != null && maxValue > value) {
+      return formatSalaryRange(value, maxValue);
+    }
+    for (final option in salaryRanges) {
+      if (option.value == value &&
+          (maxValue == null || option.maxValue == maxValue)) {
+        return option.label;
+      }
+    }
     return '\$${value.toInt()}+';
   }
 

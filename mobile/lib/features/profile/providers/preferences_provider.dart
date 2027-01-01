@@ -1,8 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+import '../../../data/models/app_theme_pack.dart';
+import '../../../data/services/theme_pack_cache_service.dart';
 import '../../../shared/models/season_atmosphere_mode.dart';
 
 /// Preset accent color option for JobMatch appearance customization.
@@ -37,6 +41,7 @@ class PreferencesProvider extends ChangeNotifier {
   static const _bannerCustomKey = 'pref_profile_banner_custom_b64';
   static const _scaleKey = 'pref_text_scale';
   static const _seasonKey = 'pref_season_atmosphere';
+  static const _themePackKey = 'pref_theme_pack_id';
 
   static const List<AccentColorOption> accentOptions = [
     AccentColorOption(
@@ -119,11 +124,20 @@ class PreferencesProvider extends ChangeNotifier {
   ];
 
   final FlutterSecureStorage _storage;
+  final ThemePackCacheService _themePackService;
 
   bool _jobNotificationsEnabled = true;
   String _languageCode = 'en';
   ThemeMode _themeMode = ThemeMode.light;
   String _accentColorKey = 'blue';
+  String _activeThemePackId = 'classic';
+  List<AppThemePack> _themePacks = List<AppThemePack>.from(
+    AppThemePack.defaultCatalog,
+  );
+  final Set<String> _downloadedThemeIds = {'classic', 'dots'};
+  final Map<String, Uint8List> _cachedThemeWallpapers = {};
+  final Map<String, double> _themeDownloadProgress = {};
+  bool _themeCatalogLoaded = false;
   String _profileBannerKey = 'aurora';
   Uint8List? _customBannerBytes;
   int? _activeBannerUserId;
@@ -136,12 +150,17 @@ class PreferencesProvider extends ChangeNotifier {
 
   /// Returns true during Cambodia nighttime (6:00 PM – 5:59 AM ICT, UTC+7).
   static bool isCambodiaNight({DateTime? utcNow}) {
-    final ict = (utcNow ?? DateTime.now().toUtc()).add(const Duration(hours: 7));
+    final ict = (utcNow ?? DateTime.now().toUtc()).add(
+      const Duration(hours: 7),
+    );
     return ict.hour < 6 || ict.hour >= 18;
   }
 
-  PreferencesProvider({FlutterSecureStorage? storage})
-      : _storage = storage ?? const FlutterSecureStorage();
+  PreferencesProvider({
+    FlutterSecureStorage? storage,
+    ThemePackCacheService? themePackService,
+  }) : _storage = storage ?? const FlutterSecureStorage(),
+       _themePackService = themePackService ?? ThemePackCacheService();
 
   bool get jobNotificationsEnabled => _jobNotificationsEnabled;
   String get languageCode => _languageCode;
@@ -181,11 +200,31 @@ class PreferencesProvider extends ChangeNotifier {
     super.dispose();
   }
 
-  AccentColorOption get accentOption => accentOptions.firstWhere(
-        (o) => o.key == _accentColorKey,
-        orElse: () => accentOptions.first,
-      );
+  AccentColorOption get accentOption {
+    return accentOptions.firstWhere(
+      (o) => o.key == _accentColorKey,
+      orElse: () => accentOptions.first,
+    );
+  }
+
   Color get accentColor => accentOption.color;
+  String get activeThemePackId => _activeThemePackId;
+  AppThemePack get activeThemePack =>
+      AppThemePack.byId(_activeThemePackId, _themePacks);
+  List<AppThemePack> get themePacks => List.unmodifiable(_themePacks);
+  bool isThemePackDownloaded(String id) {
+    final pack = AppThemePack.byId(id, _themePacks);
+    return pack.builtIn ||
+        pack.hasLocalAsset ||
+        _downloadedThemeIds.contains(id);
+  }
+
+  double? themeDownloadProgress(String id) => _themeDownloadProgress[id];
+  Uint8List? cachedWallpaperFor(String id) => _cachedThemeWallpapers[id];
+  Uint8List? get activeThemeWallpaperBytes => _activeThemePackId == 'classic'
+      ? null
+      : _cachedThemeWallpapers[_activeThemePackId];
+  bool get hasActiveCulturalTheme => _activeThemePackId != 'classic';
   String get profileBannerKey => _profileBannerKey;
   Uint8List? get customBannerBytes =>
       _profileBannerKey == 'custom' ? _customBannerBytes : null;
@@ -197,12 +236,12 @@ class PreferencesProvider extends ChangeNotifier {
       (_previewSeasonMode ?? _seasonMode).resolveEffective();
 
   String get seasonModeLabel => switch (_seasonMode) {
-        SeasonAtmosphereMode.auto => 'Auto',
-        SeasonAtmosphereMode.rainy => 'Rainy',
-        SeasonAtmosphereMode.dry => 'Dry',
-        SeasonAtmosphereMode.snow => 'Snow',
-        SeasonAtmosphereMode.off => 'Off',
-      };
+    SeasonAtmosphereMode.auto => 'Auto',
+    SeasonAtmosphereMode.rainy => 'Rainy',
+    SeasonAtmosphereMode.dry => 'Dry',
+    SeasonAtmosphereMode.snow => 'Snow',
+    SeasonAtmosphereMode.off => 'Off',
+  };
 
   String get fontSizeLabel {
     for (final opt in fontSizeOptions) {
@@ -212,10 +251,10 @@ class PreferencesProvider extends ChangeNotifier {
   }
 
   String get themeModeLabel => switch (_themeMode) {
-        ThemeMode.dark => 'Dark',
-        ThemeMode.system => 'Auto',
-        ThemeMode.light => 'Light',
-      };
+    ThemeMode.dark => 'Dark',
+    ThemeMode.system => 'Auto',
+    ThemeMode.light => 'Light',
+  };
 
   String get appearanceSummary =>
       '$themeModeLabel • ${accentOption.label} • $fontSizeLabel';
@@ -242,12 +281,14 @@ class PreferencesProvider extends ChangeNotifier {
     _jobNotificationsEnabled = enabled;
     notifyListeners();
     if (_activeBannerUserId == null || _activeBannerUserId! <= 0) return;
-    try {
-      await _storage.write(
-        key: _notifKeyFor(_activeBannerUserId),
-        value: enabled.toString(),
-      );
-    } catch (_) {}
+    unawaited(
+      _storage
+          .write(
+            key: _notifKeyFor(_activeBannerUserId),
+            value: enabled.toString(),
+          )
+          .catchError((_) {}),
+    );
   }
 
   Future<void> setLanguage(String code) async {
@@ -256,12 +297,11 @@ class PreferencesProvider extends ChangeNotifier {
     _languageCode = code;
     notifyListeners();
     if (_activeBannerUserId == null || _activeBannerUserId! <= 0) return;
-    try {
-      await _storage.write(
-        key: _langKeyFor(_activeBannerUserId),
-        value: code,
-      );
-    } catch (_) {}
+    unawaited(
+      _storage
+          .write(key: _langKeyFor(_activeBannerUserId), value: code)
+          .catchError((_) {}),
+    );
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
@@ -275,12 +315,11 @@ class PreferencesProvider extends ChangeNotifier {
       ThemeMode.system => 'system',
       ThemeMode.light => 'light',
     };
-    try {
-      await _storage.write(
-        key: _themeKeyFor(_activeBannerUserId),
-        value: value,
-      );
-    } catch (_) {}
+    unawaited(
+      _storage
+          .write(key: _themeKeyFor(_activeBannerUserId), value: value)
+          .catchError((_) {}),
+    );
   }
 
   Future<void> setDarkMode(bool enabled) =>
@@ -292,12 +331,98 @@ class PreferencesProvider extends ChangeNotifier {
     _accentColorKey = key;
     notifyListeners();
     if (_activeBannerUserId == null || _activeBannerUserId! <= 0) return;
-    try {
-      await _storage.write(
-        key: _accentKeyFor(_activeBannerUserId),
-        value: key,
+    unawaited(
+      _storage
+          .write(key: _accentKeyFor(_activeBannerUserId), value: key)
+          .catchError((_) {}),
+    );
+  }
+
+  String _themePackKeyFor(int? userId) => userId != null && userId > 0
+      ? '${_themePackKey}_user_$userId'
+      : _themePackKey;
+
+  /// Fetches remote theme pack metadata from FastAPI `GET /api/v1/themes` and
+  /// scans local disk cache so already-downloaded themes show instant Ready state.
+  Future<void> fetchThemeCatalog({bool force = false}) async {
+    if (_themeCatalogLoaded && !force) return;
+    _themeCatalogLoaded = true;
+    final catalog = await _themePackService.fetchCatalog();
+    _themePacks = catalog;
+    for (final pack in catalog) {
+      if (pack.builtIn) {
+        _downloadedThemeIds.add(pack.id);
+      } else {
+        final bytes = await _themePackService.readCachedWallpaper(pack.id);
+        if (bytes != null) {
+          _downloadedThemeIds.add(pack.id);
+          _cachedThemeWallpapers[pack.id] = bytes;
+        }
+      }
+    }
+    notifyListeners();
+  }
+
+  /// Downloads [pack]'s wallpaper from FastAPI with live progress updates, caches
+  /// it locally for offline reuse, and applies the theme strictly for the current user.
+  Future<bool> downloadAndApplyThemePack(
+    AppThemePack pack, {
+    bool applyImmediately = true,
+  }) async {
+    if (_themeDownloadProgress.containsKey(pack.id)) return false;
+
+    if (!pack.builtIn && !_downloadedThemeIds.contains(pack.id)) {
+      _themeDownloadProgress[pack.id] = 0.08;
+      notifyListeners();
+
+      final bytes = await _themePackService.downloadWallpaper(
+        pack,
+        onProgress: (p) {
+          _themeDownloadProgress[pack.id] = p;
+          notifyListeners();
+        },
       );
-    } catch (_) {}
+      _themeDownloadProgress.remove(pack.id);
+
+      if (bytes == null) {
+        notifyListeners();
+        return false;
+      }
+      _cachedThemeWallpapers[pack.id] = bytes;
+      _downloadedThemeIds.add(pack.id);
+      if (!applyImmediately) {
+        notifyListeners();
+        return true;
+      }
+    }
+
+    if (applyImmediately) {
+      await selectThemePack(pack);
+    }
+    return true;
+  }
+
+  /// Applies a built-in or already-downloaded [pack] immediately for the active
+  /// user, keeping Light/Dark/Auto mode and Accent Color strictly independent.
+  Future<void> selectThemePack(AppThemePack pack) async {
+    _activeThemePackId = pack.id;
+
+    if (!pack.builtIn && _cachedThemeWallpapers[pack.id] == null) {
+      final cached = await _themePackService.readCachedWallpaper(pack.id);
+      if (cached != null) {
+        _cachedThemeWallpapers[pack.id] = cached;
+        _downloadedThemeIds.add(pack.id);
+      }
+    }
+
+    notifyListeners();
+
+    if (_activeBannerUserId == null || _activeBannerUserId! <= 0) return;
+    unawaited(
+      _storage
+          .write(key: _themePackKeyFor(_activeBannerUserId), value: pack.id)
+          .catchError((_) {}),
+    );
   }
 
   String _themeKeyFor(int? userId) =>
@@ -345,6 +470,7 @@ class PreferencesProvider extends ChangeNotifier {
     _languageCode = 'en';
     _themeMode = ThemeMode.light;
     _accentColorKey = 'blue';
+    _activeThemePackId = 'classic';
     _textScale = 1.00;
     _seasonMode = SeasonAtmosphereMode.off;
     _previewSeasonMode = null;
@@ -363,6 +489,7 @@ class PreferencesProvider extends ChangeNotifier {
         _storage.read(key: _seasonKeyFor(userId)),
         _storage.read(key: _bannerKeyFor(userId)),
         _storage.read(key: _customBannerKeyFor(userId)),
+        _storage.read(key: _themePackKeyFor(userId)),
       ]);
       if (_activeBannerUserId != userId) return;
 
@@ -383,7 +510,8 @@ class PreferencesProvider extends ChangeNotifier {
       _syncAutoThemeTimer();
 
       final userAccentRaw = results[3];
-      _accentColorKey = (userAccentRaw != null &&
+      _accentColorKey =
+          (userAccentRaw != null &&
               accentOptions.any((o) => o.key == userAccentRaw))
           ? userAccentRaw
           : 'blue';
@@ -392,8 +520,8 @@ class PreferencesProvider extends ChangeNotifier {
       final parsedScale = double.tryParse(scaleRaw ?? '');
       _textScale =
           (parsedScale != null && parsedScale >= 0.85 && parsedScale <= 1.30)
-              ? parsedScale
-              : 1.00;
+          ? parsedScale
+          : 1.00;
 
       final userSeasonRaw = results[5];
       _seasonMode = (userSeasonRaw != null && userSeasonRaw.isNotEmpty)
@@ -401,8 +529,9 @@ class PreferencesProvider extends ChangeNotifier {
           : SeasonAtmosphereMode.off;
 
       final bannerRaw = results[6];
-      _profileBannerKey =
-          (bannerRaw != null && bannerRaw.isNotEmpty) ? bannerRaw : 'aurora';
+      _profileBannerKey = (bannerRaw != null && bannerRaw.isNotEmpty)
+          ? bannerRaw
+          : 'aurora';
 
       final customB64 = results[7];
       if (customB64 != null && customB64.isNotEmpty) {
@@ -413,6 +542,34 @@ class PreferencesProvider extends ChangeNotifier {
         }
       } else {
         _customBannerBytes = null;
+      }
+
+      final savedPackId = results[8];
+      if (savedPackId != null && savedPackId.isNotEmpty) {
+        _activeThemePackId = savedPackId;
+        final pack = AppThemePack.byId(savedPackId, _themePacks);
+        if (savedPackId != 'classic' &&
+            !pack.hasLocalAsset &&
+            _cachedThemeWallpapers[savedPackId] == null) {
+          final cached = await _themePackService.readCachedWallpaper(
+            savedPackId,
+          );
+          if (_activeBannerUserId != userId) return;
+          if (cached != null) {
+            _cachedThemeWallpapers[savedPackId] = cached;
+            _downloadedThemeIds.add(savedPackId);
+          } else if (!pack.builtIn) {
+            unawaited(
+              _themePackService.downloadWallpaper(pack).then((bytes) {
+                if (bytes != null && _activeBannerUserId == userId) {
+                  _cachedThemeWallpapers[savedPackId] = bytes;
+                  _downloadedThemeIds.add(savedPackId);
+                  notifyListeners();
+                }
+              }),
+            );
+          }
+        }
       }
       notifyListeners();
     } catch (_) {}
@@ -427,6 +584,7 @@ class PreferencesProvider extends ChangeNotifier {
     _languageCode = 'en';
     _themeMode = ThemeMode.light;
     _accentColorKey = 'blue';
+    _activeThemePackId = 'classic';
     _textScale = 1.00;
     _seasonMode = SeasonAtmosphereMode.off;
     _previewSeasonMode = null;
@@ -441,10 +599,7 @@ class PreferencesProvider extends ChangeNotifier {
     _profileBannerKey = key;
     notifyListeners();
     try {
-      await _storage.write(
-        key: _bannerKeyFor(_activeBannerUserId),
-        value: key,
-      );
+      await _storage.write(key: _bannerKeyFor(_activeBannerUserId), value: key);
     } catch (_) {}
   }
 
@@ -498,12 +653,14 @@ class PreferencesProvider extends ChangeNotifier {
     _textScale = clamped;
     if (changed) notifyListeners();
     if (_activeBannerUserId == null || _activeBannerUserId! <= 0) return;
-    try {
-      await _storage.write(
-        key: _scaleKeyFor(_activeBannerUserId),
-        value: clamped.toStringAsFixed(2),
-      );
-    } catch (_) {}
+    unawaited(
+      _storage
+          .write(
+            key: _scaleKeyFor(_activeBannerUserId),
+            value: clamped.toStringAsFixed(2),
+          )
+          .catchError((_) {}),
+    );
   }
 
   /// Temporarily previews a season live across the app while the Season picker
@@ -523,11 +680,10 @@ class PreferencesProvider extends ChangeNotifier {
     _seasonMode = mode;
     notifyListeners();
     if (_activeBannerUserId == null || _activeBannerUserId! <= 0) return;
-    try {
-      await _storage.write(
-        key: _seasonKeyFor(_activeBannerUserId),
-        value: mode.key,
-      );
-    } catch (_) {}
+    unawaited(
+      _storage
+          .write(key: _seasonKeyFor(_activeBannerUserId), value: mode.key)
+          .catchError((_) {}),
+    );
   }
 }

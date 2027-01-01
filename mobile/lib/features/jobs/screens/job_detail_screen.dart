@@ -23,6 +23,7 @@ import '../../profile/providers/apply_history_provider.dart';
 import '../../profile/providers/preferences_provider.dart';
 import '../../home/providers/jobs_provider.dart';
 import '../utils/job_description_parser.dart';
+import '../widgets/apply_confirmation_dialog.dart';
 import '../widgets/floating_apply_bar.dart';
 import '../widgets/source_credit_label.dart';
 import '../widgets/job_company_card.dart';
@@ -49,35 +50,68 @@ class JobDetailArgs {
 class JobDetailScreen extends StatefulWidget {
   final JobModel job;
   final List<String> missingSkills;
+  final Future<bool> Function(Uri uri)? externalUrlLauncher;
 
   const JobDetailScreen({
     super.key,
     required this.job,
     this.missingSkills = const [],
+    this.externalUrlLauncher,
   });
 
   @override
   State<JobDetailScreen> createState() => _JobDetailScreenState();
 }
 
-class _JobDetailScreenState extends State<JobDetailScreen> {
+class _JobDetailScreenState extends State<JobDetailScreen>
+    with WidgetsBindingObserver {
   final _companiesRepository = CompaniesRepository();
   final _scrollController = ScrollController();
   JobModel? _fullJob;
   CompanyModel? _company;
   bool _isLoading = false;
+  JobModel? _pendingApplyJob;
+  int? _pendingApplyUserId;
+  bool _didLeaveAppForApply = false;
+  bool _isConfirmDialogOpen = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _fullJob = widget.job;
     _fetchFullDetails();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _scrollController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_pendingApplyJob == null) return;
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _didLeaveAppForApply = true;
+      return;
+    }
+    if (state == AppLifecycleState.resumed &&
+        _didLeaveAppForApply &&
+        !_isConfirmDialogOpen) {
+      final jobToConfirm = _pendingApplyJob!;
+      final expectedUserId = _pendingApplyUserId;
+      _pendingApplyJob = null;
+      _pendingApplyUserId = null;
+      _didLeaveAppForApply = false;
+      Future<void>.delayed(const Duration(milliseconds: 220), () {
+        if (!mounted || _isConfirmDialogOpen) return;
+        _promptApplyConfirmation(jobToConfirm, expectedUserId: expectedUserId);
+      });
+    }
   }
 
   Future<void> _fetchFullDetails() async {
@@ -113,10 +147,67 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
         widget.job.sourceUrl;
     if (urlString.isEmpty) return;
 
-    // Record application with exact date, year, and time in Apply History,
-    // and fire a real-time confirmation notification with company & role.
+    // Only prompt "Did you apply?" upon returning to the app if the user has
+    // not already confirmed applying to this job — avoids false alerts when
+    // someone merely opens the external posting to view details.
+    var alreadyApplied = false;
+    int? activeUserId;
+    try {
+      activeUserId = context.read<AuthProvider>().currentUser?.id;
+      alreadyApplied = context.read<ApplyHistoryProvider>().hasApplied(job.id);
+    } catch (_) {}
+
+    if (!alreadyApplied) {
+      _pendingApplyJob = job;
+      _pendingApplyUserId = activeUserId;
+      _didLeaveAppForApply = false;
+    }
+
+    final uri = Uri.parse(urlString);
+    bool launched = false;
+    if (widget.externalUrlLauncher != null) {
+      launched = await widget.externalUrlLauncher!(uri);
+    } else if (await canLaunchUrl(uri)) {
+      launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+
+    if (!launched) {
+      _pendingApplyJob = null;
+      _pendingApplyUserId = null;
+      _didLeaveAppForApply = false;
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open external job link.')),
+        );
+      }
+    }
+  }
+
+  Future<void> _promptApplyConfirmation(
+    JobModel job, {
+    int? expectedUserId,
+  }) async {
+    // Abort if the signed-in account changed while the external browser was open.
+    try {
+      final currentUid = context.read<AuthProvider>().currentUser?.id;
+      if (expectedUserId != null && currentUid != expectedUserId) return;
+    } catch (_) {}
+
+    _isConfirmDialogOpen = true;
+    bool? confirmed;
+    try {
+      confirmed = await ApplyConfirmationDialog.show(context, job: job);
+    } finally {
+      _isConfirmDialogOpen = false;
+    }
+
+    if (confirmed != true || !mounted) return;
+
+    // Record confirmed application with exact date, year & time strictly under
+    // the active userId, and send the real-time confirmation notification.
     try {
       final userId = context.read<AuthProvider>().currentUser?.id;
+      if (expectedUserId != null && userId != expectedUserId) return;
       context.read<ApplyHistoryProvider>().recordApplication(
             job,
             userId: userId,
@@ -131,15 +222,6 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     } catch (_) {
       // Safe no-op in isolated widget tests without providers.
     }
-
-    final uri = Uri.parse(urlString);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } else if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open external job link.')),
-      );
-    }
   }
 
   @override
@@ -147,6 +229,10 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     final job = _fullJob ?? widget.job;
     final bookmarks = context.watch<BookmarksProvider>();
     final isSaved = bookmarks.isBookmarked(job.id);
+    var hasApplied = false;
+    try {
+      hasApplied = context.watch<ApplyHistoryProvider>().hasApplied(job.id);
+    } catch (_) {}
     final category = cleanJobCategory(job.jobCategory);
     final parsed = JobDescriptionParser.parse(
       rawDescription: job.description,
@@ -165,7 +251,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
           SingleChildScrollView(
             controller: _scrollController,
             physics: const BouncingScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(20, topContentPadding, 20, 130),
+            padding: EdgeInsets.fromLTRB(16, topContentPadding, 16, 124),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -177,7 +263,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                     category: category,
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 10),
 
                 // Card 2: Salary, Job Type, Experience & Work Mode
                 StaggeredEntrance(
@@ -187,7 +273,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
 
                 // Card 3: Required Skills (when available)
                 if (job.skills.isNotEmpty) ...[
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 10),
                   StaggeredEntrance(
                     index: 2,
                     child: _SkillsCard(skills: job.skills),
@@ -196,7 +282,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
 
                 // Card 3b: Missing Skills (only shown when opened from AI Recommendations)
                 if (widget.missingSkills.isNotEmpty) ...[
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 10),
                   StaggeredEntrance(
                     index: 3,
                     child: JobMissingSkillsCard(
@@ -206,7 +292,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                 ],
 
                 // Card 4: Clean Job Description
-                const SizedBox(height: 16),
+                const SizedBox(height: 10),
                 StaggeredEntrance(
                   index: 3,
                   child: JobDescriptionCard(
@@ -216,7 +302,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                 ),
 
                 // Card 5: Location & Interactive Google Maps Card
-                const SizedBox(height: 16),
+                const SizedBox(height: 10),
                 StaggeredEntrance(
                   index: 4,
                   child: JobLocationMapCard(
@@ -226,7 +312,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                 ),
 
                 // Card 6: Application & Contact Info (uses DB columns first, then parsed fallback)
-                const SizedBox(height: 16),
+                const SizedBox(height: 10),
                 StaggeredEntrance(
                   index: 5,
                   child: JobContactCard(
@@ -243,7 +329,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                 ),
 
                 // Card 7: About Company Card (live from `companies` table, right inside this screen)
-                const SizedBox(height: 16),
+                const SizedBox(height: 10),
                 StaggeredEntrance(
                   index: 6,
                   child: JobCompanyCard(
@@ -299,7 +385,10 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
             left: 0,
             right: 0,
             bottom: 0,
-            child: FloatingApplyBar(onApply: _launchApplyUrl),
+            child: FloatingApplyBar(
+              onApply: _launchApplyUrl,
+              isApplied: hasApplied,
+            ),
           ),
         ],
       ),
@@ -326,7 +415,7 @@ class _JobHeaderBlock extends StatelessWidget {
       seed: job.id + 151,
       child: Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
         color: p.surface,
         borderRadius: BorderRadius.circular(22),
@@ -482,7 +571,7 @@ class _SkillsCard extends StatelessWidget {
     final p = context.palette;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
         color: p.surface,
         borderRadius: BorderRadius.circular(20),
