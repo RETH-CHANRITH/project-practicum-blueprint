@@ -32,6 +32,7 @@ _NAMED = {
     "camhr",
     "jobify",
     "reliefweb",
+    "aseanworks",
 }
 # Hosts already handled by dedicated plug-ins or disallowed for generic web fetch
 _EXCLUDED_WEB_HOSTS = ("bongthom.com", "jobnet.com.kh", "linkedin.com", "t.me")
@@ -48,6 +49,8 @@ def resolve_target(source: str) -> Tuple[str, List[str], Dict[str, Any], Optiona
 
     if low in ("", "all"):
         return "All Active Sources", [], {}, None
+    if low in ("asean-works", "asean_works", "aseanworks"):
+        return "Asean-Works", ["aseanworks"], {}, "aseanworks"
     if low in _NAMED:
         return raw.title(), [low], {}, low
     if low.startswith("linkedin:"):

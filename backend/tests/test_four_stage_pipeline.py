@@ -107,7 +107,7 @@ JOBNET_NO_DATE_NO_LOCATION_HTML = """
 
 
 def test_sources_registry_contains_three_core_plugins():
-    from app.pipeline.sources import cambojob, camhr, jobify, khmer24, linkedin, reliefweb, web
+    from app.pipeline.sources import aseanworks, cambojob, camhr, jobify, khmer24, linkedin, reliefweb, web
 
     assert SOURCES == [
         telegram,
@@ -120,6 +120,7 @@ def test_sources_registry_contains_three_core_plugins():
         camhr,
         jobify,
         reliefweb,
+        aseanworks,
     ]
 
 

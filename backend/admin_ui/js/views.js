@@ -968,10 +968,10 @@ const CANONICAL_SOURCE_META = {
   jobify: { label: "Jobify", scrapeKey: "jobify", mode: "auto" },
   linkedin: { label: "LinkedIn", scrapeKey: "linkedin", mode: "auto" },
   reliefweb: { label: "ReliefWeb", scrapeKey: "reliefweb", mode: "auto" },
-  cambojob: { label: "CamboJob", scrapeKey: "cambojob", mode: "import" },
+  cambojob: { label: "CamboJob", scrapeKey: "cambojob", mode: "auto" },
+  aseanworks: { label: "Asean-Works", scrapeKey: "aseanworks", mode: "auto" },
   khmer24: { label: "Khmer24", scrapeKey: "khmer24", mode: "import" },
   workingna: { label: "Workingna", scrapeKey: "workingna", mode: "import" },
-  aseanworks: { label: "Asean-Works", scrapeKey: "aseanworks", mode: "import" },
 };
 
 export function renderSourcesView(container, stats, sources, onScrapeSource, statusFilter = "all", onFilterChange = null) {
@@ -1025,7 +1025,7 @@ export function renderSourcesView(container, stats, sources, onScrapeSource, sta
   }
 
   // 4. Ensure core web/API plug-ins are always visible
-  ["bongthom", "camhr", "jobnet", "jobify", "linkedin", "reliefweb"].forEach((k) => {
+  ["bongthom", "camhr", "jobnet", "jobify", "cambojob", "aseanworks", "linkedin", "reliefweb"].forEach((k) => {
     ensureEntry(k, CANONICAL_SOURCE_META[k].label);
   });
 

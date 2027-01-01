@@ -1703,6 +1703,111 @@ def test_process_pending_scopes_by_source_name():
         db.close()
 
 
+def test_khmer_zwsp_in_company_name_and_standalone_position_header():
+    """Zero-width spaces inside Khmer company headers and standalone 'Position:' lines parse cleanly."""
+    # 1. Live @camhrjobs #26087 pattern: invisible \u200b inside company name
+    raw_cbvh = _make_raw(
+        "📣\n"
+        "CBVH \u200b\u200b( CHEANG BAK VAN HONG ) ត្រូវការជ្រើសរើសបុគ្គលិកបន្ទាន់ ៖\n"
+        "1. អ្នកលក់\n"
+        "2. អ្នកដឹកជញ្ជូន\n"
+        "☎️ Phone: 012 345 678\n"
+        "📍 Phnom Penh",
+        source_name="@camhrjobs",
+        ext_id="26087",
+    )
+    with patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=False):
+        parsed_cbvh = tg_parse(raw_cbvh)
+    assert parsed_cbvh.company == "CBVH ( CHEANG BAK VAN HONG )"
+    assert "អ្នកលក់" in parsed_cbvh.title
+
+    # 2. Live @camhrjobs #26097 pattern: standalone "Position:" line followed by role on next line
+    raw_pos = _make_raw(
+        "📣\n"
+        "STRONGHOLD TRUSTEE CO., LTD is urgently hiring!\n"
+        "Position:\n"
+        "Sales & Client Relations Officer\n"
+        "Email: hr@stronghold.com.kh\n"
+        "Location: Phnom Penh",
+        source_name="@camhrjobs",
+        ext_id="26097",
+    )
+    with patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=False):
+        parsed_pos = tg_parse(raw_pos)
+    assert parsed_pos.company == "STRONGHOLD TRUSTEE CO., LTD"
+    assert parsed_pos.title == "Sales & Client Relations Officer"
+
+
+def test_live_stress_test_edge_cases_locations_studytour_training_roundup():
+    """Verify 5 live edge cases caught in 80-post multi-channel stress test."""
+    # 1. Plural "Work Locations:" header must NOT become location (falls back to real province)
+    raw_loc = _make_raw(
+        "📌\nPosition: Youth Apprentice\n"
+        "📍\nWork Locations:\n• Siem Reap: 2 positions\n• Battambang: 8 positions\n"
+        "Apply: careers@cpsa-growasia.org",
+        source_name="@internshipscambodia",
+        ext_id="695",
+    )
+    with patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=False):
+        p_loc = tg_parse(raw_loc)
+    assert p_loc.title == "Youth Apprentice"
+    assert (p_loc.location or "").lower() != "work locations"
+
+    # 2. Format: Training symposium rejected cleanly
+    raw_tr = _make_raw(
+        "[Singapore Symposium 2027 at NTU Singapore: Call for RUPP Students — Opportunity for Cambodia]\n"
+        "📍\nLocation: Singapore\n💼\nFormat: Training\n⏰\nDeadline: 11 January 2027",
+        source_name="@opportunityforcambodia",
+        ext_id="301",
+    )
+    with patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=False):
+        with pytest.raises(NotAJob) as exc_tr:
+            tg_parse(raw_tr)
+        assert exc_tr.value.reason == "non_job_opportunity"
+
+    # 3. Multi-org roundup digest rejected cleanly
+    raw_dig = _make_raw(
+        "ស្ថាប័ន អន្តរជាតិ\n"
+        "១. National Internship at GIZ Cambodia\n👉\nព័ត៌មានលម្អិត និងរបៀបដាក់ពាក្យ\n"
+        "២. Communication Interns at the ECCC\n👉\nព័ត៌មានលម្អិត និងរបៀបដាក់ពាក្យ",
+        source_name="@opportunityforcambodia",
+        ext_id="297",
+    )
+    with patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=False):
+        with pytest.raises(NotAJob) as exc_dig:
+            tg_parse(raw_dig)
+        assert exc_dig.value.reason == "non_job_opportunity"
+
+    # 4. ABA #StudyTour event reminder rejected cleanly
+    raw_tour = _make_raw(
+        "ជួបគ្នាថ្ងៃស្អែក!\n"
+        "នេះជាឱកាសល្អក្នុងការស្វែងយល់ពីតួនាទី\nSmall Business Loan\n"
+        "📍\nទីតាំង: ABA Mittapheap Branch\n#ababankcareer #StudyTour",
+        source_name="@ababankcareer",
+        ext_id="769",
+    )
+    with patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=False):
+        with pytest.raises(NotAJob) as exc_tour:
+            tg_parse(raw_tour)
+        assert exc_tour.value.reason == "non_job_announcement"
+
+    # 5. Adjective student description does NOT become fake job title
+    raw_stu = _make_raw(
+        "[Internship Opportunity]\n"
+        "Scholar Book Center is currently seeking active, motivated, and book-loving students or recent graduates.\n"
+        "Email: scholarbookkh@gmail.com",
+        source_name="@internshipscambodia",
+        ext_id="692",
+        image_url="https://cdn.example.com/692.jpg",
+    )
+    with patch.object(tg_parse_mod, "is_telegram_vision_available", return_value=False):
+        with pytest.raises(NotAJob) as exc_stu:
+            tg_parse(raw_stu)
+        assert exc_stu.value.reason == "missing_job_title"
+
+
+
+
 
 
 

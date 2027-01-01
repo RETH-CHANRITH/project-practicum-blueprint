@@ -39,13 +39,15 @@ AVAILABLE_SOURCE_CATALOG: List[Dict[str, Any]] = [
     {"key": "camhr", "label": "CamHR", "category": "Job Portal", "supports_auto": True},
     {"key": "jobnet", "label": "JobNet Cambodia", "category": "Job Portal", "supports_auto": True},
     {"key": "jobify", "label": "Jobify", "category": "Tech Board", "supports_auto": True},
+    {"key": "cambojob", "label": "CamboJob", "category": "Job Portal", "supports_auto": True},
+    {"key": "aseanworks", "label": "Asean-Works", "category": "Job Portal", "supports_auto": True},
     {"key": "reliefweb", "label": "ReliefWeb", "category": "NGO / Dev", "supports_auto": True},
     {"key": "linkedin", "label": "LinkedIn Feed", "category": "Professional", "supports_auto": True},
     {"key": "web", "label": "Custom Web URLs", "category": "Public Web", "supports_auto": True},
 ]
 
 _VALID_SOURCE_KEYS = {item["key"] for item in AVAILABLE_SOURCE_CATALOG}
-_DEFAULT_SELECTED_SOURCES = ["telegram", "bongthom", "camhr", "jobnet", "jobify", "reliefweb", "linkedin"]
+_DEFAULT_SELECTED_SOURCES = ["telegram", "bongthom", "camhr", "jobnet", "jobify", "cambojob", "aseanworks", "reliefweb", "linkedin"]
 
 
 def cron_from_interval(interval_minutes: int) -> str:
@@ -99,6 +101,10 @@ def _canonical_source_key(source_name: str) -> str:
         return "jobnet"
     if "jobify" in low:
         return "jobify"
+    if "cambojob" in low:
+        return "cambojob"
+    if "asean" in low:
+        return "aseanworks"
     if "reliefweb" in low:
         return "reliefweb"
     if "linkedin" in low:

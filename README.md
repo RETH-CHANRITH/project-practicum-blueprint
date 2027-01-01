@@ -17,9 +17,9 @@ Update this section whenever you work on a phase. Your advisor reads it to follo
 
 | | |
 |---|---|
-| Now working on | Phase 6–7 — Backend, ETL Pipeline, Mobile App & Admin Dashboard live on `https://jobmatchcambodia.app`: **Monid LinkedIn Cambodia** (`crawl4ai /linkedin/jobs` with village/AI-gig spam filters & 4h cooldown); **10 official Cambodian Telegram channels** with **Upgraded Multi-Format Hybrid Poster Vision & Document Extraction** (Groq `qwen/qwen3.8-27b` primary + **Gemini Flash 5-model auto-failover** defaulting to `gemini-3.5-flash-lite` with 4s pacing & `sha256` poster cache, multi-slide carousel fallback, stdlib `.docx` paragraphs+tables / Google Docs / scanned PDF extraction with blank-form skip, **stdlib SSRF URL/redirect guard**, Khmer inline, `@camhrjobs` English numbered multi-position & O4C bracket parsing, strict scholarship/ceremony/incubation-cohort/promo filtering) + **Local Bilingual Rules** & **MiniLM/BGE-M3** Matching Engine; **Intent-Aware Precision Job Search**, **Real-Time Candidate SSE (`EP-46`) + Native Background Alerts (iOS `BGAppRefreshTask` + Android `JobScheduler`)** & **All-Page Minimalist Seasonal Atmosphere & Outer-Rim Snow Caps** (GPU-cached 60/120fps Dark & Light mode) on Flutter Mobile; **Raw Queue One-by-One & Batch Retry (`EP-45`)**; chronological **Scrape Feed**; and **Full Responsive Admin UI** with **60fps dynamic rolling pill counters & Light ↔ Dark transition** (`5,435` backend pytest & `52/52` Flutter widget tests passing; `0` Critical/Major bugs). |
+| Now working on | Phase 6–7 — Backend, ETL Pipeline, Mobile App & Admin Dashboard live on `https://jobmatchcambodia.app`: **Monid LinkedIn Cambodia** (`crawl4ai /linkedin/jobs` with village/AI-gig spam filters & 4h cooldown); **10 official Cambodian Telegram channels** with **Upgraded Multi-Format Hybrid Poster Vision & Document Extraction** (Groq `qwen/qwen3.8-27b` primary + **Gemini Flash 5-model auto-failover** defaulting to `gemini-3.5-flash-lite` with 4s pacing & `sha256` poster cache, multi-slide carousel fallback, stdlib `.docx` paragraphs+tables / Google Docs / scanned PDF extraction with blank-form skip, **stdlib SSRF URL/redirect guard**, Khmer inline, `@camhrjobs` English numbered multi-position & O4C bracket parsing, strict scholarship/ceremony/incubation-cohort/promo filtering) + **Local Bilingual Rules** & **MiniLM/BGE-M3** Matching Engine; **Intent-Aware Precision Job Search**, **Real-Time Candidate SSE (`EP-46`) + Native Background Alerts (iOS `BGAppRefreshTask` + Android `JobScheduler`)** & **All-Page Minimalist Seasonal Atmosphere & Outer-Rim Snow Caps** (GPU-cached 60/120fps Dark & Light mode) on Flutter Mobile; **Raw Queue One-by-One & Batch Retry (`EP-45`)**; chronological **Scrape Feed**; and **Full Responsive Admin UI** with **60fps dynamic rolling pill counters & Light ↔ Dark transition** (`5,442` backend pytest & `52/52` Flutter widget tests passing; `0` Critical/Major bugs). |
 | Blockers | None |
-| Last updated | 2026-12-30 |
+| Last updated | 2027-01-01 |
 
 | Phase | Planned due | Status | Submitted on |
 |---|---|---|---|
@@ -59,7 +59,7 @@ docker compose up -d db
 cd backend && pip install -r requirements.txt
 cp .env.example .env
 
-# 3. Build / upgrade database schema via Alembic (works from empty DB -> o5j6e7f8g9h0)
+# 3. Build / upgrade database schema via Alembic (works from empty DB -> q7l8g9h0i1j2)
 alembic upgrade head
 
 # 4. Start the FastAPI API server (port 8000 — serves app only, never scrapes)

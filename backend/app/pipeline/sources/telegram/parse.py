@@ -82,6 +82,19 @@ _POSITION_LINE_RE = re.compile(
     r"^(?:position|job\s*title|role|vacancy|តួនាទី|មុខតំណែង)\s*[:៖\-–]\s*(.+)$",
     re.IGNORECASE,
 )
+_POSITION_LABEL_ONLY_RE = re.compile(
+    r"^(?:positions?|job\s*titles?|roles?|vacanc(?:y|ies)|open\s+positions?|តួនាទី|មុខតំណែង)\s*[:៖\-–]?$",
+    re.IGNORECASE,
+)
+_SECTION_HEADING_RE = re.compile(
+    r"^(?:what\s+you(?:'ll|\s+will|\s+can)\s+(?:gain|get|learn|do)|what\s+we\s+offer|"
+    r"(?:key\s+)?(?:highlights?|benefits?|perks?|requirements?|qualifications?|responsibilities?|duties?)|"
+    r"how\s+to\s+apply|apply\s+now|about\s+(?:us|the\s+(?:role|company|organization|position))|"
+    r"job\s+(?:description|summary|overview|details?)|contact(?:\s+(?:us|info|information))?|"
+    r"for\s+inquiries|application\s+deadline|working\s+hours?|salary(?:\s+&\s+benefits?)?|"
+    r"\[(?:internship|apprenticeship|job|career|hiring)\s+opportunit(?:y|ies)\])\s*[:៖\-–!]*$",
+    re.IGNORECASE,
+)
 _KHMER_HIRING_ROLE_LINE_RE = re.compile(
     r"^(?:ពួកគេ)?កំពុងជ្រើសរើស(?:តួនាទី|មុខតំណែង)?\s*[:៖\-–]\s*(.+)$",
     re.IGNORECASE,
@@ -138,7 +151,7 @@ _FORMAT_LINE_RE = re.compile(
     re.IGNORECASE,
 )
 _NON_JOB_FORMAT_RE = re.compile(
-    r"\b(?:youth\s+program|volunteer|scholarship|competition|contest|exchange|fellowship|workshop|grant|event|incubation|accelerator|bootcamp)\b",
+    r"\b(?:youth\s+program|volunteer|scholarship|competition|contest|exchange|fellowship|workshop|training|symposium|conference|grant|event|incubation|accelerator|bootcamp)\b",
     re.IGNORECASE,
 )
 _LOCATION_LABEL_PREFIX_RE = re.compile(
@@ -146,7 +159,7 @@ _LOCATION_LABEL_PREFIX_RE = re.compile(
     re.IGNORECASE,
 )
 _INVALID_LOCATION_RE = re.compile(
-    r"^(?:google\s*maps?|maps?|map\s+link|link|click\s+here|see\s+(?:poster|map|below)|tba|tbd|n/?a|none|null|unknown)$",
+    r"^(?:work\s*locations?|locations?|google\s*maps?|maps?|map\s+link|link|click\s+here|see\s+(?:poster|map|below)|tba|tbd|n/?a|none|null|unknown)$",
     re.IGNORECASE,
 )
 _KHMER_GENERIC_COMPANY_HIRING_RE = re.compile(
@@ -382,7 +395,8 @@ _PROMO_BOT_HANDLES = {
 
 
 def _strip_decor(line: str) -> str:
-    cleaned = _LEADING_DECOR_RE.sub("", (line or "").strip())
+    cleaned = re.sub(r"[\u200b\u200c\u200d\ufeff]+", "", (line or ""))
+    cleaned = _LEADING_DECOR_RE.sub("", cleaned.strip())
     return _TRAILING_DECOR_RE.sub("", cleaned).strip()
 
 
@@ -683,8 +697,8 @@ def parse(raw: RawScrapedJob) -> ParsedPost:
                 and nxt
                 and len(nxt) <= 90
                 and nxt.lower() not in (
-                    "location", "place", "work location", "office", "address",
-                    "workplace", "work place", "ទីតាំង", "ទីតាំងការងារ", "អាសយដ្ឋាន",
+                    "location", "locations", "place", "work location", "work locations",
+                    "office", "address", "workplace", "work place", "ទីតាំង", "ទីតាំងការងារ", "អាសយដ្ឋាន",
                 )
             ):
                 location = _clean_location_candidate(nxt)
@@ -779,6 +793,26 @@ def parse(raw: RawScrapedJob) -> ParsedPost:
             m_pos = _POSITION_LINE_RE.match(cln)
             if m_pos:
                 title = _strip_decor(m_pos.group(1))
+            elif _POSITION_LABEL_ONLY_RE.match(cln):
+                extracted_pos = _extract_roles_after_header(lines, clean_lines, idx)
+                if extracted_pos:
+                    title = extracted_pos
+                else:
+                    nxt_pos = next((c for c in clean_lines[idx + 1 : idx + 3] if c), "")
+                    nxt_pos = _clean_role_candidate(nxt_pos)
+                    if (
+                        3 <= len(nxt_pos) <= 95
+                        and "http://" not in nxt_pos.lower()
+                        and "https://" not in nxt_pos.lower()
+                        and nxt_pos.lower() not in _STOPWORD_ROLES
+                        and not _APPLY_SECTION_STOP_RE.match(nxt_pos)
+                        and not _COMPANY_LINE_RE.match(nxt_pos)
+                        and not _LOCATION_LINE_RE.match(nxt_pos)
+                        and not _GENERIC_TEASER_TITLE_RE.match(nxt_pos)
+                        and not _KHMER_NON_TITLE_PREFIX_RE.match(nxt_pos)
+                    ):
+                        title = nxt_pos
+                continue
         if not title:
             m_kh_role = _KHMER_HIRING_ROLE_LINE_RE.match(cln)
             if m_kh_role:
@@ -884,6 +918,11 @@ def parse(raw: RawScrapedJob) -> ParsedPost:
                     and cand_role.lower() not in _STOPWORD_ROLES
                     and not _GENERIC_TEASER_TITLE_RE.match(cand_role)
                     and not _PURE_ADJECTIVE_TITLE_RE.match(cand_role)
+                    and not re.search(
+                        r"\b(?:students?\s+or\s+(?:recent|fresh)\s+graduates?|(?:recent|fresh)\s+graduates?|young\s+talents?)\s*$",
+                        cand_role,
+                        re.IGNORECASE,
+                    )
                 ):
                     title = cand_role
                 if title and company:
@@ -925,7 +964,9 @@ def parse(raw: RawScrapedJob) -> ParsedPost:
             if _COMPANY_LINE_RE.match(cln) or _LOCATION_LINE_RE.match(cln) or "http://" in cln.lower() or "https://" in cln.lower():
                 continue
             if (
-                _KHMER_GENERIC_COMPANY_HIRING_RE.match(cln)
+                _POSITION_LABEL_ONLY_RE.match(cln)
+                or _SECTION_HEADING_RE.match(cln)
+                or _KHMER_GENERIC_COMPANY_HIRING_RE.match(cln)
                 or _KHMER_INTERN_COMPANY_RE.match(cln)
                 or _EN_COMPANY_HIRING_HEADER_RE.match(cln)
                 or _SPLIT_IS_HIRING_RE.match(cln)
@@ -989,6 +1030,18 @@ def parse(raw: RawScrapedJob) -> ParsedPost:
         raise NotAJob(
             "non_job_announcement",
             detail="grand opening, thank-you ceremony, or celebration album with no hiring vacancy",
+        )
+    if re.search(r"(?:#studytour\b|\bstudy\s+tour\b)", text, re.IGNORECASE) and (
+        "ជួបគ្នាថ្ងៃស្អែក" in text or "ស្វែងយល់ពីតួនាទី" in text
+    ):
+        raise NotAJob(
+            "non_job_announcement",
+            detail="study tour / career open-house event reminder (not a direct job vacancy)",
+        )
+    if text.count("ព័ត៌មានលម្អិត និងរបៀបដាក់ពាក្យ") >= 2:
+        raise NotAJob(
+            "non_job_opportunity",
+            detail="multi-organization roundup digest (not a single job vacancy)",
         )
     # Long non-hiring articles / CV tips / sector promo roundups (saves Vision API quota)
     if (

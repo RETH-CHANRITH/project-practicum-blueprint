@@ -21,6 +21,7 @@ ALLOWED_PLATFORMS = frozenset({
     "camhr",
     "jobify",
     "reliefweb",
+    "aseanworks",
     "web",
 })
 
@@ -48,9 +49,12 @@ def normalize_source_platform(raw_platform: Optional[str]) -> str:
         "camhr",
         "jobify",
         "reliefweb",
+        "aseanworks",
     ):
         if name in val:
             return name
+    if "asean" in val:
+        return "aseanworks"
     return "web"
 
 

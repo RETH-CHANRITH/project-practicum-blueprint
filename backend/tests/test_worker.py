@@ -49,6 +49,7 @@ def test_alembic_baseline_migration_exists_and_is_linked():
 
 def test_worker_declares_plugin_sources_list():
     from app.pipeline.sources import (
+        aseanworks,
         bongthom,
         cambojob,
         camhr,
@@ -72,6 +73,7 @@ def test_worker_declares_plugin_sources_list():
         camhr,
         jobify,
         reliefweb,
+        aseanworks,
     ]
 
 

@@ -34,6 +34,7 @@ from app.core.config import settings
 from app.core.database import SessionLocal
 from app.pipeline.run import connect_all, process_pending, reset_to_pending
 from app.pipeline.sources import (
+    aseanworks,
     bongthom,
     cambojob,
     camhr,
@@ -59,6 +60,7 @@ SOURCES = [
     camhr,
     jobify,
     reliefweb,
+    aseanworks,
 ]
 
 logger = logging.getLogger("app.worker")

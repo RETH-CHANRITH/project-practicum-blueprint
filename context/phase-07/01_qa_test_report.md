@@ -2,13 +2,13 @@
 
 **Objective:** Produce the evidence that your system works, and where it does not. This report becomes the Testing & Evaluation chapter of your thesis.
 
-**Status:** Submitted · **Last updated:** 2026-12-26
+**Status:** Submitted · **Last updated:** 2027-01-01
 
 ## Done When
 
 - [x] Every Must-Have feature (F-01–F-08) and journey (UJ-01–UJ-08) has at least one functional test
 - [x] Sections 2 and 3 contain at least 10 tests combined (13 tests: 7 negative/boundary + 6 security)
-- [x] At least 3 device or screen configurations are tested (`TC-DEV-01` physical iPhone 11 Pro Max `RITH`, `TC-DEV-02` iPhone 17 Pro Max Simulator + Pixel 10 Pro XL Android Emulator, `TC-DEV-03` `47/47` Flutter widget tests)
+- [x] At least 3 device or screen configurations are tested (`TC-DEV-01` physical iPhone 11 Pro Max `RITH`, `TC-DEV-02` iPhone 17 Pro Max Simulator + Pixel 10 Pro XL Android Emulator, `TC-DEV-03` `52/52` Flutter widget tests)
 - [x] Every FAIL links to a bug ID in Phase 7.2 (`TC-NB-07` → `BUG-008`)
 - [x] The metrics add up (`25 total = 24 passed + 1 failed`; `96.0%` pass rate)
 
@@ -16,11 +16,11 @@
 
 | Item | Value |
 |---|---|
-| Commit tested | `c1de88a` (`origin/main`) + verified local Flutter UI & per-user preference updates |
-| Backend and database | Python 3.9 (local venv), FastAPI `TestClient`, SQLAlchemy 2.x, Alembic (`p6k7f8g9h0i1`), **isolated in-memory SQLite (`tests/conftest.py`)** for Sections 1–3 + live smoke verification on `https://jobmatchcambodia.app` (`968` active jobs) |
+| Commit tested | `a7671d8` (`origin/main`) + verified local pipeline (`aseanworks`, `cambojob`, `reliefweb` API v2, Telegram parser edge-case fixes) & `58/58` API spec updates |
+| Backend and database | Python 3.9 (local venv), FastAPI `TestClient`, SQLAlchemy 2.x, Alembic (`q7l8g9h0i1j2`), **isolated in-memory SQLite (`tests/conftest.py`)** for Sections 1–3 + live smoke verification on `https://jobmatchcambodia.app` (`1,157+` active jobs) |
 | Client build | Flutter 3.x (Dart), physical iPhone 11 Pro Max (`RITH`, iOS 27.0.1, `--release`), iPhone 17 Pro Max Simulator (iOS 27.0), Pixel 10 Pro XL Android Emulator, and Flutter widget test harness (`flutter test`) |
-| Automated suites | Backend `pytest`: `5,428 passed, 0 failed` (`tests/`); Mobile `flutter analyze`: `0 issues`, `flutter test`: `47 passed, 0 failed` (`mobile/test/`) |
-| Test dates | 2026-12-12 to 2026-12-26 |
+| Automated suites | Backend `pytest`: `5,442 passed, 0 failed` (`tests/`); Mobile `flutter analyze`: `0 issues`, `flutter test`: `52 passed, 0 failed` (`mobile/test/`) |
+| Test dates | 2026-12-12 to 2027-01-01 |
 
 ---
 
@@ -33,7 +33,7 @@
 | TC-FN-01 | User Registration (`F-01`, `UJ-01`) | `POST /api/v1/auth/register` with `email="dara@example.com"`, `password="Password123!"`, `full_name="Dara Sok"` | HTTP `201 Created` returning `user_id`, `email`, `role`, and JWT `token` | HTTP `201` returned `keys=['user_id', 'email', 'phone_number', 'role', 'auth_provider', 'token']` | PASS |
 | TC-FN-02 | User Login (`F-01`, `UJ-01`) | `POST /api/v1/auth/login` with `email="dara@example.com"`, `password="Password123!"` | HTTP `200 OK` returning a signed JWT `access_token` | HTTP `200` returned valid JWT (`token_len=119`) | PASS |
 | TC-FN-03 | Complete User Profile & Skills (`F-02`, `UJ-02`) | `PUT /api/v1/profile` with `preferred_role="Mobile Developer"`, `preferred_location="Phnom Penh"`, `experience_level="entry"`, `skills=["Flutter", "Dart", "Firebase"]` | HTTP `200 OK` persisting 3 skills and preferred location `"Phnom Penh"` | HTTP `200` returned `skills=3`, `preferred_location="Phnom Penh"` | PASS |
-| TC-FN-04 | Multi-Source 4-Stage Pipeline & Deduplication (`F-03`, `F-04`) | Run `Connect → Parse → Normalize & Link → Dedup & Save` across `linkedin` (Monid), `telegram` (10 channels + Hybrid Poster Vision & DOCX/PDF extraction), `cambojob`, `camhr`, `jobify`, `reliefweb`, `bongthom`, `jobnet` + `test_dedup.py` | Valid jobs normalized with preserved posted dates, empty unknowns (`None`), and cross-source duplicates merged atomically | Live fetch+parse succeeded across active sources (`968` active live jobs: `353` LinkedIn via Monid, `299` Telegram, plus Cambodian boards); `5,428/5,428` backend tests passed | PASS |
+| TC-FN-04 | Multi-Source 4-Stage Pipeline & Deduplication (`F-03`, `F-04`) | Run `Connect → Parse → Normalize & Link → Dedup & Save` across `linkedin` (Monid), `telegram` (10 channels + Hybrid Poster Vision & DOCX/PDF extraction), `cambojob`, `aseanworks`, `camhr`, `jobify`, `reliefweb` (RSS + API v2), `bongthom`, `jobnet` + `test_dedup.py` | Valid jobs normalized with preserved posted dates, empty unknowns (`None`), and cross-source duplicates merged atomically | Live fetch+parse succeeded across active sources (`1,157+` active live jobs on production + verified live `cambojob` & `aseanworks` scraping); `5,442/5,442` backend tests passed | PASS |
 | TC-FN-05 | Job Search & Location Filter (`F-05`, `UJ-03`) | `GET /api/v1/jobs?search=Flutter&location=Phnom+Penh` | HTTP `200 OK` returning matching Flutter listing in Phnom Penh | HTTP `200` returned `total=1`, first title `"Flutter Mobile Developer Intern"` | PASS |
 | TC-FN-06 | Job Detail with Original Application Link (`F-06`, `UJ-04`) | `GET /api/v1/jobs/{id}` for seeded Jobify listing | HTTP `200 OK` with full metadata and clickable `application_url` | HTTP `200` returned `application_url="https://jobify.works/jobs/1001"` | PASS |
 | TC-FN-07 | AI Match Score & Personalized Recommendations (`F-07`, `F-08`, `UJ-05`, `UJ-06`) | `GET /api/v1/recommendations` as user with skills `["Flutter", "Dart", "Firebase"]` | HTTP `200 OK` ranking Flutter role #1 with high match score above Marketing role | HTTP `200` returned `count=2`, top match `("Flutter Mobile Developer Intern", 100)` | PASS |
@@ -75,7 +75,7 @@
 |---|---|---|---|---|---|---|
 | TC-DEV-01 | Physical iPhone 11 Pro Max (`RITH`, wireless `--release` `39.1 MB`) | iOS 27.0.1 | `1242 × 2688` (`414 × 896 pt`) | Portrait | Home, Explore/Search, AI Recommendations, Saved Jobs, Profile (Light/Dark, Snow/Rainy/Dry, Angkor Sunrise & Angkor Twilight covers), Job Detail, Status Bar contrast | PASS |
 | TC-DEV-02 | iPhone 17 Pro Max Simulator & Pixel 10 Pro XL Android Emulator | iOS 27.0 / Android | `1320 × 2868` / `1344 × 2992` | Portrait | Auth & New-User Registration isolation, Home, Explore/Search, AI Recommendations, Saved Jobs, Job List, Job Detail dynamic floating top bar, Dark & Light Mode | PASS |
-| TC-DEV-03 | Flutter Widget Test Harness (`flutter test`, `47/47` tests) | macOS host test runner | Default `flutter test` surface | N/A (headless widget harness) | Splash, Onboarding, Auth Validators, Password Recovery, 4-Step Profile Setup, Main Navigation, Suggested Jobs Deck gestures, Filter Bottom Sheet `+ More`, Job Detail CTA, SnowCapOverlay & SeasonAtmospherePainter (17 tests), Angkor Profile Covers (3 tests), Per-User Preferences isolation (1 test) | PASS |
+| TC-DEV-03 | Flutter Widget Test Harness (`flutter test`, `52/52` tests) | macOS host test runner | Default `flutter test` surface | N/A (headless widget harness) | Splash, Onboarding, Auth Validators, Password Recovery, 4-Step Profile Setup, Main Navigation, Suggested Jobs Deck gestures, Filter Bottom Sheet `+ More`, Job Detail CTA, Real-Time SSE & Background Alerts, SnowCapOverlay & SeasonAtmospherePainter, Angkor Profile Covers, Per-User Preferences isolation | PASS |
 
 ---
 

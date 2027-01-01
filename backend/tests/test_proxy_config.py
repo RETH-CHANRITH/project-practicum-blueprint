@@ -130,6 +130,7 @@ def test_khmer24_plugin_preserved_in_sources_and_skips_cleanly_when_blocked(capl
         "camhr",
         "jobify",
         "reliefweb",
+        "aseanworks",
     ]
     assert linkedin in worker.SOURCES
     assert khmer24 in worker.SOURCES
@@ -415,5 +416,98 @@ def test_robots_txt_transient_timeout_retries_and_expires_deny_cache():
     assert denied_1.ok is False and denied_1.error == "disallowed_by_robots_txt"
     assert denied_cached.ok is False and denied_cached.error == "disallowed_by_robots_txt"
     assert recovered.ok is True
+
+
+def test_aseanworks_plugin_extracts_links_and_parses_structured_dom():
+    from app.pipeline.sources import aseanworks
+
+    listing_html = """
+    <html><body>
+      <a href="/job/74587">Sales Supervisor</a>
+      <a href="https://asean-works.com/job/74556">Accountant</a>
+      <a href="/contact">Contact</a>
+    </body></html>
+    """
+    detail_html = """
+    <html><body>
+      <div class="section job-detail-container">
+        <div class="info-content">
+          <h3>Emerging World Co., Ltd. (EWG)</h3>
+          <span>Position : <strong>Sales Supervisor</strong></span>
+        </div>
+        <div class="job-overview-container">
+          <div class="job-overview-item"><h4>Post Date</h4><small>31 December, 2026</small></div>
+          <div class="job-overview-item"><h4>Closing Date</h4><small>31 January, 2027</small></div>
+          <div class="job-overview-item"><h4>Salary Range</h4><small>$ 600-700 / Month</small></div>
+          <div class="job-overview-item"><h4>Jobs Location</h4><small>Banteay Meanchey</small></div>
+          <div class="job-overview-item"><h4>Jobs Term</h4><small>Full Time</small></div>
+        </div>
+        <div class="job-description-container">
+          <h3>Jobs Description</h3>
+          <div class="description"><p>Lead regional sales team and manage retail distributors across Cambodia.</p></div>
+        </div>
+        <div class="company-contact-container">
+          <div class="company-contact-item">Phone Number 069 455 333</div>
+          <div class="company-contact-item">Email Address jobs@asean-works.com</div>
+        </div>
+      </div>
+    </body></html>
+    """
+    mock_client = MagicMock()
+    mock_client.get.side_effect = [
+        MagicMock(ok=True, status_code=200, text=listing_html, final_url="https://asean-works.com/job", error=None, stopped_by_rate_limit=False),
+        MagicMock(ok=True, status_code=200, text=detail_html, final_url="https://asean-works.com/job/74587", error=None, stopped_by_rate_limit=False),
+    ]
+    rows = list(aseanworks.fetch(http_client=mock_client, max_jobs=1))
+    assert len(rows) == 1
+    assert rows[0].source_platform == "aseanworks"
+    assert rows[0].source_name == "Asean-Works"
+    parsed = aseanworks.parse(rows[0])
+    assert parsed.title == "Sales Supervisor"
+    assert parsed.company == "Emerging World Co., Ltd. (EWG)"
+    assert parsed.location == "Banteay Meanchey"
+    assert parsed.salary == "$ 600-700 / Month"
+    assert parsed.job_type == "Full Time"
+    assert "jobs@asean-works.com" in parsed.contacts
+
+
+def test_reliefweb_uses_official_api_v2_when_appname_configured():
+    import sys
+    from app.pipeline.sources import reliefweb
+
+    rw_fetch_mod = sys.modules["app.pipeline.sources.reliefweb.fetch"]
+    api_payload = {
+        "data": [
+            {
+                "id": "4243063",
+                "fields": {
+                    "title": "EOD Technical Advisor",
+                    "url": "https://reliefweb.int/job/4243063/eod-technical-advisor",
+                    "body": "Support humanitarian mine action operations in Cambodia. Bachelor degree and 5+ years experience required.",
+                    "date": {"created": "2026-12-14T12:06:18+00:00", "closing": "2027-01-31T00:00:00+00:00"},
+                    "source": [{"name": "Norwegian People's Aid"}],
+                    "city": [{"name": "Phnom Penh"}],
+                    "country": [{"name": "Cambodia"}],
+                },
+            }
+        ]
+    }
+    mock_resp = MagicMock(status_code=200)
+    mock_resp.json.return_value = api_payload
+    cfg = Settings(_env_file=None, RELIEFWEB_APPNAME="jobmatch-cambodia-capstone")
+    with (
+        patch.object(rw_fetch_mod, "settings", cfg),
+        patch.object(rw_fetch_mod.requests, "post", return_value=mock_resp) as mock_post,
+    ):
+        rows = list(reliefweb.fetch(max_jobs=5))
+
+    assert mock_post.call_count == 1
+    assert mock_post.call_args.kwargs["params"] == {"appname": "jobmatch-cambodia-capstone"}
+    assert len(rows) == 1
+    parsed = reliefweb.parse(rows[0])
+    assert parsed.title == "EOD Technical Advisor"
+    assert parsed.company == "Norwegian People's Aid"
+    assert parsed.location == "Phnom Penh"
+
 
 

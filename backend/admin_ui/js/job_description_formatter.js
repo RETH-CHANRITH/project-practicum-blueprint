@@ -41,17 +41,17 @@ const NOISE_LINES_RE = new RegExp(
 const MAJOR_HEADING_RE = new RegExp(
   "^(?:" +
     [
-      "job description",
+      "jobs? description",
       "position summary",
-      "job summary",
+      "jobs? summary",
       "role summary",
-      "job overview",
+      "jobs? overview",
       "about (?:the )?(?:role|position|company|us)",
       "duties\\s*(?:&|and)\\s*responsibilities",
       "key responsibilities",
       "main responsibilities",
       "responsibilities",
-      "job requirements?",
+      "jobs? requirements?",
       "requirements?",
       "qualifications?",
       "expected profile of candidates",

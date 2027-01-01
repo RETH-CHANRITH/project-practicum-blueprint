@@ -83,6 +83,9 @@ class Settings(BaseSettings):
     LINKEDIN_AUTHORIZED_FEED_URL: str = ""
     LINKEDIN_API_TIMEOUT_SECONDS: int = 15
 
+    # Optional Official ReliefWeb API v2 Appname (free UN OCHA registration — avoids cloud WAF on RSS)
+    RELIEFWEB_APPNAME: str = ""
+
     # Optional Monid Gateway API (crawl4ai /linkedin/jobs — public Cambodia job listings only)
     MONID_ENABLED: bool = False
     MONID_API_KEY: str = ""

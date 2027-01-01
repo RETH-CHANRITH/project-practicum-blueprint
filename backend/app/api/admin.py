@@ -106,9 +106,7 @@ import os
 
 _DATASET_FILES = {
     "khmer24": "Khmer24_com.json",
-    "cambojob": "cambojob_com.json",
     "workingna": "workingna_com.json",
-    "aseanworks": "AseanWorks_com.json",
     "forval": "forval_com.json",
     "pphr": "pphr_com.json",
 }

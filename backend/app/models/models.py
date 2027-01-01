@@ -273,7 +273,7 @@ class RawScrapedJob(Base):
             name="ck_raw_scraped_jobs_status",
         ),
         CheckConstraint(
-            "source_platform IN ('telegram', 'bongthom', 'linkedin', 'jobnet', 'khmer24', 'cambojob', 'camhr', 'jobify', 'reliefweb', 'web')",
+            "source_platform IN ('telegram', 'bongthom', 'linkedin', 'jobnet', 'khmer24', 'cambojob', 'camhr', 'jobify', 'reliefweb', 'aseanworks', 'web')",
             name="ck_raw_scraped_jobs_platform",
         ),
         CheckConstraint(
