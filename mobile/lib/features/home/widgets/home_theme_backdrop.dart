@@ -29,6 +29,7 @@ class HomeThemeBackdrop extends StatelessWidget {
       return Image.asset(
         pack.assetPath!,
         fit: BoxFit.cover,
+        cacheWidth: 720,
         gaplessPlayback: true,
       );
     }
@@ -36,6 +37,7 @@ class HomeThemeBackdrop extends StatelessWidget {
       return Image.memory(
         wallpaperBytes!,
         fit: BoxFit.cover,
+        cacheWidth: 720,
         gaplessPlayback: true,
       );
     }

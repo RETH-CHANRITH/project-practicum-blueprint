@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -45,17 +43,11 @@ class LogoutConfirmDialog extends StatelessWidget {
           curve: Curves.easeOutCubic,
           reverseCurve: Curves.easeInCubic,
         );
-        return BackdropFilter(
-          filter: ImageFilter.blur(
-            sigmaX: 5 * anim.value,
-            sigmaY: 5 * anim.value,
-          ),
-          child: FadeTransition(
-            opacity: curved,
-            child: ScaleTransition(
-              scale: Tween<double>(begin: 0.93, end: 1.0).animate(curved),
-              child: child,
-            ),
+        return FadeTransition(
+          opacity: curved,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.93, end: 1.0).animate(curved),
+            child: child,
           ),
         );
       },

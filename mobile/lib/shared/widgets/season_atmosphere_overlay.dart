@@ -99,10 +99,12 @@ class SeasonAtmosphereOverlay extends StatefulWidget {
 }
 
 class _SeasonAtmosphereOverlayState extends State<SeasonAtmosphereOverlay>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final Ticker _ticker;
   final _SeasonFrameController _frame = _SeasonFrameController();
   Duration _lastElapsed = Duration.zero;
+  double _lastDropletClockEmit = 0.0;
+  bool _isAppPaused = false;
 
   SeasonAtmosphereMode _targetMode = SeasonAtmosphereMode.off;
   bool _keyboardOpen = false;
@@ -110,11 +112,30 @@ class _SeasonAtmosphereOverlayState extends State<SeasonAtmosphereOverlay>
 
   static const double _fadeInSpeed = 2.1; // ~0.48s smooth ease-in
   static const double _fadeOutSpeed = 2.4; // ~0.42s smooth ease-out
+  // Throttle card-edge rain droplet repaints to ~30fps so ProMotion 120Hz
+  // displays stay cool & battery-friendly while droplets glide smoothly.
+  static const double _dropletEmitIntervalSec = 1.0 / 30.0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _ticker = createTicker(_onTick);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _isAppPaused = true;
+      _stopTicker();
+    } else if (state == AppLifecycleState.resumed) {
+      _isAppPaused = false;
+      if (_targetMode != SeasonAtmosphereMode.off || _frame.hasVisibleLayer) {
+        _ensureTickerRunning();
+      }
+    }
   }
 
   void _onTick(Duration elapsed) {
@@ -127,7 +148,11 @@ class _SeasonAtmosphereOverlayState extends State<SeasonAtmosphereOverlay>
     _frame.elapsedSeconds += dt;
     if (_frame.activeMode == SeasonAtmosphereMode.rainy ||
         _frame.prevMode == SeasonAtmosphereMode.rainy) {
-      SeasonAtmosphereClock.elapsed.value = _frame.elapsedSeconds;
+      if (_frame.elapsedSeconds - _lastDropletClockEmit >=
+          _dropletEmitIntervalSec) {
+        _lastDropletClockEmit = _frame.elapsedSeconds;
+        SeasonAtmosphereClock.elapsed.value = _frame.elapsedSeconds;
+      }
     }
 
     // Simultaneous cross-fade: previous season fades out while new season fades in
@@ -172,6 +197,7 @@ class _SeasonAtmosphereOverlayState extends State<SeasonAtmosphereOverlay>
   }
 
   void _ensureTickerRunning() {
+    if (_isAppPaused) return;
     if (!_ticker.isActive) {
       _lastElapsed = Duration.zero;
       _ticker.start();
@@ -187,6 +213,7 @@ class _SeasonAtmosphereOverlayState extends State<SeasonAtmosphereOverlay>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _ticker.dispose();
     _frame.dispose();
     super.dispose();

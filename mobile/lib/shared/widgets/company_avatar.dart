@@ -68,6 +68,7 @@ class _CompanyAvatarState extends State<CompanyAvatar> {
           child: Image.network(
             url,
             fit: BoxFit.contain,
+            cacheWidth: (widget.size * 3).round(),
             errorBuilder: (context, error, stack) {
               _markError();
               return const SizedBox.shrink();

@@ -46,6 +46,7 @@ class _GreetingAvatarOrbState extends State<GreetingAvatarOrb>
 
   Timer? _blinkTimer;
   Timer? _cycleTimer;
+  bool _tickersEnabled = true;
 
   @override
   void initState() {
@@ -96,6 +97,12 @@ class _GreetingAvatarOrbState extends State<GreetingAvatarOrb>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _tickersEnabled = TickerMode.valuesOf(context).enabled;
+  }
+
+  @override
   void didUpdateWidget(covariant GreetingAvatarOrb oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.period != widget.period) {
@@ -112,7 +119,7 @@ class _GreetingAvatarOrbState extends State<GreetingAvatarOrb>
       CambodiaDayPeriod.night => 4600,
     };
     _blinkTimer = Timer.periodic(Duration(milliseconds: intervalMs), (_) {
-      if (!mounted) return;
+      if (!mounted || !_tickersEnabled) return;
       _blinkController.forward(from: 0.0);
     });
   }
@@ -120,7 +127,7 @@ class _GreetingAvatarOrbState extends State<GreetingAvatarOrb>
   void _scheduleCycleTimer() {
     _cycleTimer?.cancel();
     _cycleTimer = Timer.periodic(const Duration(milliseconds: 3600), (_) {
-      if (!mounted) return;
+      if (!mounted || !_tickersEnabled) return;
       _advanceExpression();
     });
   }

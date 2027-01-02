@@ -401,7 +401,14 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
                       _accumulatedScrollDelta = 0.0;
                     });
                   },
-                  children: _screens,
+                  children: [
+                    for (int i = 0; i < _screens.length; i++)
+                      TickerMode(
+                        enabled: _currentIndex == i ||
+                            (_pagePosition - i).abs() < 0.95,
+                        child: _screens[i],
+                      ),
+                  ],
                 ),
               ),
               Positioned(

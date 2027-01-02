@@ -407,10 +407,11 @@ class _SeasonalSurfaceEdgePainter extends CustomPainter {
     // 2. Realistic beaded water droplets that collect, swell, and drip downward
     final rng = math.Random(seed * 73 + 19);
     final dropCount = w > 220 ? 7 : (w > 110 ? 4 : 2);
+    // Lightweight translucent shadow (no real-time MaskFilter.blur per card)
+    // so Rainy mode stays cool and 120fps smooth across long job feeds.
     final shadowPaint = Paint()
       ..color = (isDark ? Colors.black : const Color(0xFF1E3A8A))
-          .withValues(alpha: isDark ? 0.34 : 0.16)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.4);
+          .withValues(alpha: isDark ? 0.24 : 0.12);
     final rimPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 0.65;

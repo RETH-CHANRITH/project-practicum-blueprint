@@ -165,6 +165,7 @@ class _ProfileHeroHeaderState extends State<ProfileHeroHeader>
                           'mem_${widget.customBannerBytes!.length}_${widget.accentColor?.toARGB32() ?? 0}',
                         ),
                         fit: BoxFit.cover,
+                        cacheWidth: 1080,
                         gaplessPlayback: true,
                       )
                     : remoteBannerUrl != null
@@ -172,6 +173,7 @@ class _ProfileHeroHeaderState extends State<ProfileHeroHeader>
                         remoteBannerUrl,
                         key: ValueKey(remoteBannerUrl),
                         fit: BoxFit.cover,
+                        cacheWidth: 1080,
                         gaplessPlayback: true,
                         errorBuilder: (_, _, _) => const SizedBox.shrink(),
                       )
@@ -179,6 +181,7 @@ class _ProfileHeroHeaderState extends State<ProfileHeroHeader>
                         templateAssetPath!,
                         key: ValueKey(templateAssetPath),
                         fit: BoxFit.cover,
+                        cacheWidth: 1080,
                         gaplessPlayback: true,
                         alignment: const Alignment(0, -0.15),
                       ),
@@ -417,6 +420,7 @@ class _ProfileHeroHeaderState extends State<ProfileHeroHeader>
                                     key: ValueKey(url),
                                     width: 100,
                                     height: 100,
+                                    cacheWidth: 300,
                                     fit: BoxFit.cover,
                                     errorBuilder: (_, _, _) => fallback,
                                     loadingBuilder: (context, child, progress) {

@@ -74,6 +74,8 @@ class _JobDetailScreenState extends State<JobDetailScreen>
   int? _pendingApplyUserId;
   bool _didLeaveAppForApply = false;
   bool _isConfirmDialogOpen = false;
+  String? _cachedParseKey;
+  ParsedJobDetails? _cachedParsed;
 
   @override
   void initState() {
@@ -234,11 +236,17 @@ class _JobDetailScreenState extends State<JobDetailScreen>
       hasApplied = context.watch<ApplyHistoryProvider>().hasApplied(job.id);
     } catch (_) {}
     final category = cleanJobCategory(job.jobCategory);
-    final parsed = JobDescriptionParser.parse(
-      rawDescription: job.description,
-      fallbackLocation: job.normalizedLocation ?? job.location,
-      knownDeadline: job.deadline,
-    );
+    final parseKey =
+        '${job.id}|${job.description ?? ''}|${job.normalizedLocation ?? job.location}|${job.deadline ?? ''}';
+    if (_cachedParsed == null || _cachedParseKey != parseKey) {
+      _cachedParseKey = parseKey;
+      _cachedParsed = JobDescriptionParser.parse(
+        rawDescription: job.description,
+        fallbackLocation: job.normalizedLocation ?? job.location,
+        knownDeadline: job.deadline,
+      );
+    }
+    final parsed = _cachedParsed!;
 
     final p = context.palette;
     final topContentPadding = FloatingGlassTopBar.contentTopPadding(context);

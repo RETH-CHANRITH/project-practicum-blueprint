@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/constants/app_constants.dart';
@@ -105,15 +104,9 @@ class FilterBottomSheet extends StatefulWidget {
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: () => Navigator.of(context).maybePop(),
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(
-                        sigmaX: 4.5 * v,
-                        sigmaY: 4.5 * v,
-                      ),
-                      child: Container(
-                        color: const Color(0xFF0F172A)
-                            .withValues(alpha: 0.44 * v),
-                      ),
+                    child: Container(
+                      color: const Color(0xFF0F172A)
+                          .withValues(alpha: 0.52 * v),
                     ),
                   ),
                 ),

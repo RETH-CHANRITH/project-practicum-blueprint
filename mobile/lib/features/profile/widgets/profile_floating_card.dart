@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -70,13 +69,8 @@ Future<T?> showProfileFloatingCard<T>({
         builder: (context, cachedChild) {
           final t = slideCurve.value.clamp(0.0, 1.0);
           final fade = fadeCurve.value.clamp(0.0, 1.0);
-          final blurSigma = 8.0 * fade;
           final scale = 0.91 + (0.09 * t);
           final slideDx = -1.04 * (1.0 - t);
-
-          final scrim = Container(
-            color: const Color(0xFF070E1C).withValues(alpha: 0.44 * fade),
-          );
 
           return Stack(
             children: [
@@ -84,15 +78,10 @@ Future<T?> showProfileFloatingCard<T>({
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => Navigator.of(context).maybePop(),
-                  child: blurSigma > 0.25
-                      ? BackdropFilter(
-                          filter: ImageFilter.blur(
-                            sigmaX: blurSigma,
-                            sigmaY: blurSigma,
-                          ),
-                          child: scrim,
-                        )
-                      : scrim,
+                  child: Container(
+                    color: const Color(0xFF070E1C)
+                        .withValues(alpha: 0.52 * fade),
+                  ),
                 ),
               ),
               FractionalTranslation(

@@ -205,7 +205,11 @@ class _ProfileBannerSheetState extends State<ProfileBannerSheet> {
                               width: 56,
                               height: 44,
                               child: customBytes != null
-                                  ? Image.memory(customBytes, fit: BoxFit.cover)
+                                  ? Image.memory(
+                                      customBytes,
+                                      fit: BoxFit.cover,
+                                      cacheWidth: 240,
+                                    )
                                   : DecoratedBox(
                                       decoration: BoxDecoration(
                                         color: p.accentSoft,
@@ -355,6 +359,7 @@ class _ProfileBannerSheetState extends State<ProfileBannerSheet> {
                                   Image.asset(
                                     tpl.assetPath!,
                                     fit: BoxFit.cover,
+                                    cacheWidth: 540,
                                     alignment: const Alignment(0, -0.15),
                                   ),
                                   DecoratedBox(
